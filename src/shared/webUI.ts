@@ -69,7 +69,7 @@ export function bookmarkURL(folder: string, query = '') {
 
 export function extensionView(url: string): string | undefined {
   const match =
-    /^arc:\/\/extensions(?:\/(shortcuts|configureCommands|sitePermissions(?:\/allSites)?)\/?|\/?(?:\?id=([a-p]{32})(?:#permissions)?)?)$/i.exec(
+    /^arc:\/\/extensions(?:\/(shortcuts|configureCommands|sitePermissions(?:\/allSites)?)\/?|\/?(?:\?id=([a-p]{32})(?:#(?:permissions|options))?)?)$/i.exec(
       url,
     )
   if (!match) return
@@ -136,7 +136,7 @@ export function webUIEntry(url: string): Entry | undefined {
   const ext = extensionView(url)
   if (ext)
     return {
-      url: extensionsURL(ext) + (/#permissions$/i.test(url) ? '#permissions' : ''),
+      url: extensionsURL(ext) + (/#(?:permissions|options)$/i.exec(url)?.[0].toLowerCase() ?? ''),
       title: 'Extensions',
     }
   return undefined

@@ -637,7 +637,7 @@ Restoring a local backup closes regular tabs and Peeks across regular windows. I
 
 ## Extensions
 
-Switch can reconnect an internal Extensions details tab to an extension listed in the same source Profile. It retains the ID and optional Permissions target only if you include **Extensions**. A manually reassigned archive group opens the general list instead. **View in saved switch** looks up the matching entry locally. Viewing it sends nothing to the store. A request to Google starts when you choose **Review…** for that package. You can cancel before installation.
+Switch can reconnect an internal Extensions details tab to an extension listed in the same source Profile. It retains the ID and optional Permissions or Options target only if you include **Extensions**. A saved package HTML page can identify a listed extension. Switch compares the path in memory with the old manifest’s settings page. It never uses that path to launch code or carries the original query or fragment into the tab. Opening **Extension options** uses the installed package’s own settings entry. A manually reassigned archive group opens the general list instead. **View in saved switch** looks up the matching entry locally. Viewing it sends nothing to the store. A request to Google starts when you choose **Review…** for that package. You can cancel before installation.
 
 Enabled extensions may run in the background when their Profile opens, including before you click an extension button. They can set timers and keep their own local preferences. A disabled extension brought over through Switch waits for you to turn it on before running its setup. A new copy can show its welcome page and ask you to sign in again.
 

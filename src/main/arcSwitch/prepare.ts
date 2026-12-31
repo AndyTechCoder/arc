@@ -48,7 +48,7 @@ import { restoreLayouts } from './windows'
 import { sourcePageKey } from './tabBindings'
 import type { ImportedNavigation } from '../navigation'
 import { stageBookmarkPage, type StagedBookmarks } from './bookmarkPages'
-import { extensionPageURL } from '../../shared/arcLocalPage'
+import { extensionPageURL, type ExtensionPages } from '../../shared/arcLocalPage'
 
 export type StagedSwitch = {
   data: Workspace
@@ -374,7 +374,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   const bookmarks = new Map<ID, StagedBookmarks>()
   const readingList = new Map<ID, StagedArticle[]>()
   const destinations = new Map<ID, SwitchDestination>()
-  const extensionIds = new Map<ID, ReadonlySet<string>>()
+  const extensionPages = new Map<ID, ExtensionPages>()
   const spaces = new Map(selected.flatMap((p) => p.spaces.map((space) => [space, p] as const)))
   const targetIds = new Map(
     selected.flatMap((p) => p.spaces.map((s, i) => [s, p.summary.spaces[i].id] as const)),
@@ -492,8 +492,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const sites = p.summary.littleSites?.filter((host) => approvedSites.has(host))
     if (sites?.length) littleSites.set(p.id, sites)
     destinations.set(p.id, destination)
-    if (destination.extensions.length)
-      extensionIds.set(p.id, new Set(destination.extensions.map((e) => e.id)))
+    if (destination.extensions.length) extensionPages.set(p.id, p.profile.extensionPages)
     report.profiles.push(destination)
     if (use('commands') && p.choices.length) choices.set(p.id, p.choices)
     if (use('actionUsage') && p.actions.length) actions.set(p.id, p.actions)
@@ -567,7 +566,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           stageBookmarkPage(page, bookmarks.get(p.id))
           const extensionPage = source.pages[index]?.extensionPage
           if (extensionPage) {
-            const url = extensionPageURL(extensionPage, extensionIds.get(p.id))
+            const url = extensionPageURL(extensionPage, extensionPages.get(p.id))
             if (page.home?.url === page.url) page.home.url = url
             page.url = url
           }
@@ -679,7 +678,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           const matched = original && original === space.arcSpaceId
           stageBookmarkPage(page, matched ? bookmarks.get(space.profileId) : undefined)
         },
-        extensionIds,
+        extensionPages,
       )
       data.archive = merged.archive
       if (plan.preview.archiveBackup && (data.archive.length || merged.archiveFolders?.length))

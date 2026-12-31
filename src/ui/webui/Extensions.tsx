@@ -127,16 +127,24 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
     else if ((root.current?.clientWidth ?? 0) > 1000) input.current?.focus({ preventScroll: true })
     else if (!query) root.current?.focus({ preventScroll: true })
   }, [page.id, view, reload])
+  const optionsTarget = page.url.endsWith('#options')
+  const optionsAvailable = !!item?.options && !item.disabled
   useLayoutEffect(() => {
-    if (item && page.url.endsWith('#permissions')) {
-      const target = body.current?.querySelector<HTMLElement>('[data-section="Permissions"]')
-      if (target && body.current)
-        body.current.scrollTop =
-          target.getBoundingClientRect().top -
-          body.current.getBoundingClientRect().top +
-          body.current.scrollTop
+    const main = body.current
+    if (!main || !item) return
+    if (optionsTarget && !optionsAvailable) {
+      main.scrollTop = 0
+      return
     }
-  }, [item?.id, page.url, reload])
+    const label = optionsTarget
+      ? 'Extension options'
+      : page.url.endsWith('#permissions')
+        ? 'Permissions'
+        : undefined
+    if (!label) return
+    const target = main.querySelector<HTMLElement>('[data-section="' + label + '"]')
+    if (target) main.scrollTop += target.getBoundingClientRect().top - main.getBoundingClientRect().top
+  }, [item?.id, page.url, reload, optionsTarget, optionsAvailable])
   useLayoutEffect(() => {
     if (dialog) return
     if (before.current?.isConnected) before.current.focus({ preventScroll: true })
@@ -258,7 +266,7 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
               <ExtensionShortcuts items={items} profile={profile} query={query} />
             ) : details ? (
               item ? (
-                <ExtensionDetails {...shared} key={item.id} item={item} />
+                <ExtensionDetails {...shared} key={item.id} item={item} optionsTarget={optionsTarget} />
               ) : (
                 !busy && (
                   <MissingExtension key={view} id={view} profile={profile} back={() => go('list')} />

@@ -133,6 +133,7 @@ test('the extension manager resolves explicit list, keyboard, site and extension
   const id = 'abcdefghijklmnop'.repeat(2)
   const detail = 'arc://extensions/?id=' + id
   assert.equal(asAddress('chrome://extensions/?id=' + id + '#permissions'), detail + '#permissions')
+  assert.equal(asAddress('chrome://extensions/?id=' + id + '#options'), detail + '#options')
   assert.equal(extensionsURL(id), detail)
   assert.equal(extensionView(detail), id)
   assert.equal(asAddress('chrome://extensions/shortcuts/'), extensionsURL('shortcuts'))

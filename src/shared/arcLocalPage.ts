@@ -5,8 +5,12 @@ import { documentSource } from './documentLinks'
 import { importedFilename, importedPDFPage, importedMediaTime } from './localFile'
 import { extensionView, extensionsURL, webDocumentURL, webUIEntry } from './webUI'
 import { uid } from './workspace'
+import { panelURL } from './extensionPanel'
 
-export type ExtensionPageTarget = { id: string; permissions: boolean }
+export type ExtensionPageTarget = { id: string; section?: 'permissions' | 'options'; path?: string }
+// A Profile's selected IDs and their original options paths. Paths never
+// leave the scan. Browser pages only store the corresponding local route.
+export type ExtensionPages = ReadonlyMap<string, string | undefined>
 export type ArcLocalPage = {
   url: string
   title: string
@@ -14,9 +18,33 @@ export type ArcLocalPage = {
   extensionPage?: ExtensionPageTarget
 }
 
-export function extensionPageURL(target: ExtensionPageTarget, ids?: ReadonlySet<string>) {
-  if (!ids?.has(target.id) || !/^[a-p]{32}$/.test(target.id)) return extensionsURL()
-  return extensionsURL(target.id) + (target.permissions ? '#permissions' : '')
+export function extensionPageURL(target: ExtensionPageTarget, pages?: ExtensionPages) {
+  if (!pages?.has(target.id) || !/^[a-p]{32}$/.test(target.id)) return extensionsURL()
+  const details = extensionsURL(target.id)
+  if (target.section === 'permissions') return details + '#permissions'
+  if (target.section === 'options' || (target.path && target.path === pages.get(target.id)))
+    return details + '#options'
+  return details
+}
+
+function extensionTarget(url: string): ExtensionPageTarget | undefined {
+  const option = /^arc:\/\/extensions\/?\?options=([a-p]{32})$/i.exec(url)
+  if (option) return { id: option[1].toLowerCase(), section: 'options' }
+  const document = /^chrome-extension:\/\/([a-p]{32})\/([^?#]+\.html?)(?:[?#].*)?$/i.exec(url)
+  if (document) {
+    const id = document[1].toLowerCase()
+    if (document[2].startsWith('/')) return
+    const path = panelURL(id, document[2])?.pathname
+    return path ? { id, path } : undefined
+  }
+  const id = extensionView(url)
+  if (!id || !/^[a-p]{32}$/.test(id)) return
+  const section = /#permissions$/i.test(url)
+    ? 'permissions'
+    : /#options$/i.test(url)
+      ? 'options'
+      : undefined
+  return { id, section }
 }
 
 function tourPage(): ArcLocalPage {
@@ -43,16 +71,10 @@ export function switchLocalPage(address: string, mode?: 'stage'): ArcLocalPage |
   if (address.length > 32_768 || /[\p{Cc}\p{Bidi_Control}]/u.test(address)) return
   if (/^arc:\/\/welcome\/?$/i.test(address)) return tourPage()
   const url = address.replace(/^chrome:/i, 'arc:')
-  if (mode === 'stage' && /^arc:\/\/extensions\/?\?/i.test(url)) {
-    // Keep an inert manager page until the destination Profile and
-    // selected categories are known. Use the same routes as the manager.
-    const id = extensionView(url)
-    if (id && /^[a-p]{32}$/.test(id))
-      return {
-        url: extensionsURL(),
-        title: 'Extensions',
-        extensionPage: { id, permissions: /#permissions$/i.test(url) },
-      }
+  if (mode === 'stage' && /^(?:arc:\/\/extensions\/?\?|chrome-extension:\/\/)/i.test(url)) {
+    // This inert manager page can never open a package on its own.
+    const extensionPage = extensionTarget(url)
+    if (extensionPage) return { url: extensionsURL(), title: 'Extensions', extensionPage }
   }
   if (
     /^arc:\/\/(?:about|acknowledgements|bookmarks|chrome-urls|credits|history|password-manager|settings|version)(?:[/?]|$)/i.test(
@@ -102,7 +124,11 @@ export function switchPageName(
 ) {
   // A raw address or generated tab label can contain the very search
   // terms removed above, or a folder ID belonging to the source Profile.
-  if (page.extensionPage && name?.toLowerCase().includes(page.extensionPage.id)) return
+  if (
+    page.extensionPage &&
+    (name?.toLowerCase().includes(page.extensionPage.id) || /chrome-extension:\/\//i.test(name ?? ''))
+  )
+    return
   if (
     !page.document &&
     page.url.startsWith('arc://') &&

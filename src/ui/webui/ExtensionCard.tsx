@@ -165,9 +165,24 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
     </div>
   )
 }
-function Link({ children, action }: { children: ReactNode; action: () => void }) {
+function Link({
+  children,
+  action,
+  section,
+  target,
+}: {
+  children: ReactNode
+  action: () => void
+  section?: string
+  target?: boolean
+}) {
   return (
-    <button className="ex-detail-link" onClick={action}>
+    <button
+      className="ex-detail-link"
+      data-section={section}
+      aria-current={target ? 'location' : undefined}
+      onClick={action}
+    >
       {children}
       <ExternalLink size={16} />
     </button>
@@ -224,7 +239,7 @@ function StoreUpdates({ item, run, busy }: ExtensionControls) {
     </div>
   )
 }
-export function ExtensionDetails(props: ExtensionControls) {
+export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boolean }) {
   const { item, profile, run, remove, go } = props
   const controlsSearch = profile.extensionSearch?.id === item.id
   const [size, setSize] = useState('')
@@ -260,6 +275,13 @@ export function ExtensionDetails(props: ExtensionControls) {
         <span>{item.disabled ? 'Off' : 'On'}</span>
         <Enable {...props} />
       </div>
+      {props.optionsTarget && (item.disabled || !item.options) && (
+        <Info label="Extension options">
+          {item.disabled
+            ? 'This extension is off. Its settings are unavailable.'
+            : 'This version has no options page.'}
+        </Info>
+      )}
       {item.limitedSites && <Info label="Site limits in Arc">{limitedSitesNotice}</Info>}
       {item.description && (
         <Info label="Description">
@@ -561,7 +583,11 @@ export function ExtensionDetails(props: ExtensionControls) {
       </div>
       {!item.disabled && item.popup && <Link action={() => run('open', item.id)}>Open extension</Link>}
       {!item.disabled && item.options && (
-        <Link action={() => run('options', item.id)}>
+        <Link
+          section="Extension options"
+          target={props.optionsTarget}
+          action={() => run('options', item.id)}
+        >
           <span>Extension options</span>
         </Link>
       )}

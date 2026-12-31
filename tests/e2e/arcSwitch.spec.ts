@@ -22,6 +22,7 @@ import {
   addBookmarkManagerPages,
   addBrowserPages,
   addExtensionPages,
+  addExtensionOptions,
   addOlderDownloads,
   addLiveFixture,
   addSavedPulls,
@@ -423,6 +424,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
   const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const id = publisherID(key.publicKey.export({ type: 'spki', format: 'der' }))
   addExtensionPages(root, id)
+  addExtensionOptions(root, id)
   for (const file of ['Preferences', 'Secure Preferences']) {
     const path = join(root, 'User Data', 'Profile 2', file)
     const source = JSON.parse((await readFile(path, 'utf8')).replaceAll(arcAddon, id))
@@ -700,6 +702,18 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await expect(details.locator('[data-section="Permissions"]')).toBeInViewport({ ratio: 0.95 })
   await expect(details.getByRole('button', { name: 'View in saved switch' })).toHaveCount(0)
   await d.snap(info.outputPath('switch-addon-installed.png'))
+  await d.page.locator('.side-row').filter({ hasText: 'Clipper options' }).click()
+  const restored = details.getByRole('button', { name: 'Extension options' })
+  await expect(restored).toBeInViewport({ ratio: 0.98 })
+  await expect(restored).toHaveAttribute('aria-current', 'location')
+  expect(settings()).toHaveLength(0)
+  expect(JSON.stringify(await d.snapshot())).not.toMatch(
+    /legacy\.html|old-section|old-mode|private-word|dashboard\.html/,
+  )
+  await d.snap(info.outputPath('switch-addon-options.png'))
+  await restored.click()
+  await d.ready('Notebook settings')
+  expect(await d.guest('location.href')).toBe('chrome-extension://' + id + '/options.html#restore')
   await d.restart()
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect(
