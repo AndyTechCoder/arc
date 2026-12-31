@@ -9,9 +9,11 @@ type Cache = 'SidebarItemsFaviconCache' | 'ArchiveItemsFaviconCache'
 // Arc uses the hexadecimal MD5 of an item ID as a legacy filename.
 // Match only regular PNG files in the chosen folder. No ID becomes a
 // path and no icon is fetched, even when a Profile has no Chromium cache.
-export function itemIcons(files: SourceFolder, folder: Cache): TabIconReader {
+export function itemIcons(files: SourceFolder, folder?: Cache): TabIconReader {
   const names = new Map<string, string>()
-  const entries = files.optional('Tab icons', () => files.filenames([folder])) ?? []
+  // Dated Archives can carry their own PNG but must never resolve an
+  // old identifier against the current cache.
+  const entries = folder ? (files.optional('Tab icons', () => files.filenames([folder])) ?? []) : []
   for (const name of entries) {
     if (/^[a-f\d]{32}(?:\.png)?$/i.test(name)) names.set(name.slice(0, 32).toLowerCase(), name)
   }
@@ -41,7 +43,7 @@ export function itemIcons(files: SourceFolder, folder: Cache): TabIconReader {
     const raw = unwrap(tab.savedFaviconPNGData)
     const embedded = typeof raw === 'string' && sanitized(raw)
     if (embedded) return keep(embedded)
-    if (!names.size) return
+    if (!folder || !names.size) return
     for (const id of ids) {
       if (!/^[\w-]{1,128}$/.test(id)) continue
       const cached = referenced.get(id)

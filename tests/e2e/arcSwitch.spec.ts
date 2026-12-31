@@ -8758,3 +8758,59 @@ test('Switch keeps a precise location block in its own Profile after restarting'
   })
   expect(await readFile(path, 'utf8')).toBe(raw)
 })
+
+test('Switch restores exact Archive website icons across restart only inside their own Profile', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const { historyIcon } = addWebsiteIcons(root)
+  const file = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(await readFile(file, 'utf8'))
+  const url = 'https://coast.example:8443/guide?id=7#sand'
+  for (const [i, title] of ['Glowing sand', 'Different Profile'].entries()) {
+    const item = rows.items[i].sidebarItem.data.tab
+    item.savedURL = url
+    item.savedTitle = title
+  }
+  await writeFile(file, JSON.stringify(rows))
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  try {
+    db.prepare('INSERT INTO icon_mapping VALUES(?,1)').run(url)
+    db.prepare('INSERT INTO icon_mapping VALUES(?,2)').run(url.split('#')[0])
+  } finally {
+    db.close()
+  }
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const archived = data.archive.filter((row) => row.tab.pages[0].url === url)
+  expect(archived).toHaveLength(2)
+  expect(archived.find((row) => row.tab.pages[0].title === 'Glowing sand')?.tab.pages[0].favicon).toBe(
+    historyIcon,
+  )
+  const other = archived.find((row) => row.tab.pages[0].title === 'Different Profile')
+  expect(other).toBeDefined()
+  expect(other?.tab.pages[0].favicon).toBeUndefined()
+  const p = d.page
+  const space = p.getByRole('button', { name: 'Switch to Fieldwork', exact: true })
+  if ((await space.getAttribute('aria-pressed')) !== 'true') await space.click()
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByText('Archived Tabs', { exact: true }).first().click()
+  await p.getByLabel('Search Archive').fill('Glowing sand')
+  const mark = p
+    .locator('.library-row')
+    .filter({ hasText: 'Glowing sand' })
+    .locator('.archive-image img.favicon')
+  await expect(mark).toHaveAttribute('src', historyIcon)
+  await expect.poll(() => mark.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(32)
+  await d.snap(info.outputPath('switch-archive-site-icon.png'))
+})

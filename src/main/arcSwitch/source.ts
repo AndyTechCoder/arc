@@ -6,6 +6,7 @@ import type {
   SwitchCategory,
 } from '../../shared/arcSwitch'
 import { switchCategories } from '../../shared/arcSwitch'
+import { webURL } from '../../shared/urls'
 import { webDataFile } from './webData'
 import { sidebarRecords, windowSidebar } from '../../shared/arcContainers'
 import { savedOwner } from '../../shared/arcProfile'
@@ -52,7 +53,7 @@ import { livePulls } from './livePulls'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits, type PinVisit } from './tabVisits'
 import { readingLists } from './readingList'
-import { indexArchivedDocuments, documentLinks } from './documents'
+import { indexArchivedPages, documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
 import { itemIcons } from './itemIcons'
 import { currentSidebar, exportedLinks, savedVersions } from './versions'
@@ -357,7 +358,7 @@ function archiveInput(files: SourceFolder, privateSpaces: Set<string>, backup?: 
     return readArchivedTabs(
       archiveFile,
       Date.now(),
-      backup ? undefined : itemIcons(files, 'ArchiveItemsFaviconCache'),
+      itemIcons(files, backup ? undefined : 'ArchiveItemsFaviconCache'),
       true,
       privateSpaces,
     )
@@ -537,7 +538,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       delete source.original
     }
   }
-  const archived = indexArchivedDocuments(archive, order)
+  const archived = indexArchivedPages(archive, order)
+  let archiveIconBudget = 8 * MB
   let step = 0
   const articles = readingLists(files)
   const found = [...groups].map(([directory, spaces]) => {
@@ -678,17 +680,37 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const articleURLs = new Set(readingList.map((item) => item.url))
     const wanted = new Set([...urls, ...articleURLs, ...panels.map((p) => p.url)])
     for (const w of blanks) for (const tab of w.tabs) for (const page of tab.pages) wanted.add(page.url)
+    // Resolve only exact web addresses in uniquely matched Spaces.
+    // The Archive's own embedded or per-item icon always takes priority.
+    const closed = spaces
+      .flatMap((space) => archived.get(space) ?? [])
+      .filter((page) => !page.favicon && webURL(page.url))
     const webDataStamp = webDataFile(files, directory)?.stamp
-    const tables = profileTables(
+    const { archiveIcons: closedIcons, ...tables } = profileTables(
       files,
       directory,
       id,
-      wanted,
-      pinned,
-      history?.hasPage,
+      {
+        wanted,
+        sidebar: pinned,
+        visited: history?.hasPage,
+        archived: new Set(closed.map((page) => page.url)),
+      },
       downloadHints,
       where.locale,
     )
+    // Repeated visits can share a bitmap in the source but each Archive
+    // entry stores its own copy. Limit their total size across Profiles.
+    for (const page of closed) {
+      const icon = closedIcons.get(page.url)
+      if (!icon) continue
+      if (icon.length > archiveIconBudget) {
+        files.problem('Some archived website icons exceeded the local import limits.')
+        break
+      }
+      archiveIconBudget -= icon.length
+      page.favicon = icon
+    }
     includeDefaultSearch(
       tables.searches,
       profile.defaultSearch,

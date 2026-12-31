@@ -50,7 +50,7 @@ interface ArchivedList extends ArchivedInfo {
   open: boolean
   split?: never
 }
-interface ArchivedPage extends ArchivedInfo, ArcLocalPage {
+export interface ArchivedPage extends ArchivedInfo, ArcLocalPage {
   favicon?: string
   muted: boolean
   split?: ReturnType<typeof splitLayout> & { panes: ArchivedPage[] }
@@ -161,12 +161,16 @@ function joinChildren(
 }
 
 // A split's outer title and URL are a preview of its active pane. Only
-// its real panes can own document references.
-export function* archiveDocuments(source: Source) {
+// its real panes can own document references or website icons.
+export function* archivePages(source: Source) {
   for (const row of source.rows) {
     if ('folder' in row) continue
-    for (const page of row.split?.panes ?? [row]) if (page.document) yield page
+    yield* row.split?.panes ?? [row]
   }
+}
+
+export function* archiveDocuments(source: Source) {
+  for (const page of archivePages(source)) if (page.document) yield page
 }
 
 export function archiveIcons(row: ImportedRow) {
