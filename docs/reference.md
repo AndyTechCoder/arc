@@ -5252,3 +5252,15 @@ The [desktop check](../tests/e2e/historySearch.spec.ts) holds a completed respon
 In the [Arc recording](https://github.com/crabrowser/cra/issues/3240) at 60 fps, the New Tab row lights up and the page loses its fill on frame 102, counting from zero. The rows exchange fills again on 163. The Command Bar is gone on 164. The same change repeats through nine more pairs of clicks. The [sidebar](../src/ui/sidebar/Sidebar.tsx) now keeps the open page’s identity separate from the highlighted row. Changes between those two fills and shadows take effect in one frame.
 
 The [outside-click handler](../src/ui/index.tsx) lets the button handle its own second click. Dismissing on press caused a second open on release. The [tests](../tests/e2e/command.spec.ts) check the styles when the selection first changes, restore a page’s text selection, cancel a typed search and release the pointer outside the row. Leaving the button before releasing keeps the search and its highlighted text available.
+
+### 0.147.0 · Pictures in repacked Notes
+
+The [Notes importer](../src/main/arcSwitch/noteExport.ts) indexes the selected ZIP before opening pictures. Only a visible image reference inside a recognized HTML document can select a relative PNG. The [archive tests](../tests/unit/noteExport.test.ts) cover ambiguous names, virtual subfolders, checksums and repeated references against both the Note and batch limits. In a formatted Note, deleting a picture creates an undo step separate from the preceding typing. The [clipboard test](../tests/e2e/library.spec.ts) changes the selection and deletes the picture in one editor command, before the next selection event.
+
+### 0.148.0 · Full-length Notes
+
+The exported HTML heading can take 200 characters on top of a million-character body. The worker now checks the length after identifying that heading. The [export tests](../tests/unit/noteExport.test.ts) round-trip a full-length formatted Note, a multibyte Markdown body, escaped HTML text and a picture without style ranges. The [document limits](privacy.md#notes) keep the aggregate at 16 MiB.
+
+### 0.149.0 · Retina sidebar labels
+
+The [Mac measurements](https://github.com/AndyTechCoder/arc/actions/runs/52998865788) compare 160 combinations at twice the display scale with [pinned and Developer Mode titles](https://github.com/crabrowser/cra/issues/139), a [long hovered title](https://github.com/crabrowser/cra/issues/243) and a short “Example Domain” title. Normalizing the foreground against its row background lets dark and light captures share the same scale. In those four ordinary label crops the mean absolute errors fell from 6.89, 10.05, 7.11 and 3.67 to 2.75, 2.70, 2.44 and 2.39. The slash also has a half-point paint offset to prevent the rasterizer rounding its top down to 11 pt. The [row checks](../tests/e2e/sidebarDetails.spec.ts) keep the original 1× tracking and check the hostname stays inside its label at 2×.
