@@ -37,6 +37,7 @@ export function optionalRights(manifest: Manifest) {
         'browsingData',
         'pageCapture',
         'favicon',
+        'privacy',
         'fontSettings',
         'contentSettings',
         'contextMenus',

@@ -46,6 +46,11 @@ function reserve() {
   )
     Object.assign(api, { topSites: {} })
   if (
+    !api.privacy &&
+    (manifest.permissions?.includes('privacy') || manifest.optional_permissions?.includes('privacy'))
+  )
+    Object.assign(api, { privacy: { network: {}, websites: {} } })
+  if (
     !api.fontSettings &&
     (manifest.permissions?.includes('fontSettings') ||
       manifest.optional_permissions?.includes('fontSettings'))

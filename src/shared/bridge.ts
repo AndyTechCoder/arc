@@ -204,6 +204,8 @@ export interface ExtensionInfo {
   topSitesAccess?: boolean
   notificationAccess?: boolean
   sessionsAccess?: boolean
+  privacyAccess?: boolean
+  privacySettings?: import('./extensionPrivacy').PrivacyValues
   fontSettingsAccess?: boolean
   fontSettingCount?: number
   siteRulesAccess?: boolean
@@ -722,6 +724,8 @@ export interface Requests {
         | 'revokeOptional'
         | 'grantHistory'
         | 'revokeHistory'
+        | 'grantPrivacy'
+        | 'revokePrivacy'
         | 'grantFontSettings'
         | 'revokeFontSettings'
         | 'grantSiteRules'

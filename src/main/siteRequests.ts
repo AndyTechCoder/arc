@@ -27,10 +27,11 @@ function signal(ses: Session, name: 'global-privacy-control' | 'do-not-track', o
 export function siteRequests(
   ses: Session,
   profile: Pick<Profile, 'doNotTrack' | 'globalPrivacyControl' | 'hyperlinkAuditing'>,
+  restrictPings = false,
 ) {
   const dnt = profile.doNotTrack === true
   const gpc = profile.globalPrivacyControl === true
-  const blockPings = profile.hyperlinkAuditing === false
+  const blockPings = restrictPings || profile.hyperlinkAuditing === false
   const prior = active.get(ses)
   if (dnt === !!prior?.dnt && gpc === !!prior?.gpc && blockPings === !!prior?.blockPings) return
   if (dnt !== !!prior?.dnt) signal(ses, 'do-not-track', dnt)

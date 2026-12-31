@@ -4,6 +4,7 @@ import { documentDefaults } from '../shared/pageDefaults'
 import { playAfterHandoff } from './playbackHandoff'
 import { bindScriptFonts } from './pageFonts'
 import { extensionFonts } from './extensionFonts'
+import { extensionPrivacy } from './extensionPrivacy'
 import { monitorCPU } from '../shared/backgroundCPU'
 import { backgroundVisibility } from './backgroundCPU'
 import { dismissExtensionPopup } from './extensionWindow'
@@ -192,6 +193,7 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
         !ownsPage(ctx, source)
       )
         return
+      if (extensionPrivacy(guest.session)?.blocked('networkPredictionEnabled')) return
       const level = ctx.store.data.profiles.find((p) => p.id === source.profileId)?.preloadPages
       if (level !== 'standard' && level !== 'extended') return
       return { level, page: guest.getURL() }

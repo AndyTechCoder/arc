@@ -883,6 +883,7 @@ export class LibraryDB {
     this.put('extension-bookmarks-' + id, {})
     this.put('extension-readingList-' + id, {})
     this.put('extension-fonts-' + id, [])
+    this.put('extension-privacy-' + id, [])
     this.put('extension-omnibox-' + id, {})
     this.put('extension-versions-' + id, {})
     // Content restrictions have one record per package. Match the entire

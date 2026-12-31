@@ -389,6 +389,22 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
           </p>
         </div>
       )}
+      {item.privacyAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow privacy settings"
+            value={item.privacyAccess}
+            disabled={props.busy || (!!item.disabled && !item.privacyAccess)}
+            toggle={() => run(item.privacyAccess ? 'revokePrivacy' : 'grantPrivacy', item.id)}
+          >
+            Allow privacy settings
+          </ExtensionSwitch>
+          <p>
+            See and restrict hyperlink auditing and page preloading in this Profile. Turning this off
+            restores your settings.
+          </p>
+        </div>
+      )}
       {item.fontSettingsAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch

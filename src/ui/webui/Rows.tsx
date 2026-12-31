@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { BrowserSwitch } from './BrowserSwitch'
+import { ExtensionIndicator } from './ExtensionIndicator'
 import { SiteIcon, type SiteIconName } from './SettingsIcons'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
 import type { SettingsRoute } from '../../shared/browserSettings'
@@ -96,11 +97,17 @@ export function Switch({
   value,
   change,
   disabled,
+  enforcedBy,
   ...props
-}: RowProps & { value: boolean; change: (value: boolean) => void; disabled?: boolean }) {
+}: RowProps & {
+  value: boolean
+  change: (value: boolean) => void
+  disabled?: boolean
+  enforcedBy?: string
+}) {
   // Keep the help link separate from the switch's button and its drag
   // target. A click on the rest of the row still changes the preference.
-  if (props.learnMore)
+  if (props.learnMore || enforcedBy)
     return (
       <div
         className="ws-row ws-help-toggle"
@@ -109,6 +116,7 @@ export function Switch({
         }}
       >
         <Title {...props} />
+        {enforcedBy && <ExtensionIndicator label={props.label} name={enforcedBy} />}
         <BrowserSwitch
           className="ws-toggle-control"
           label={props.label}

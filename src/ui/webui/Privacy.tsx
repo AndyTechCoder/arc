@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Cookie, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { execute } from '../browser/actions'
+import { useExtensions } from '../browser/Utility'
 import { patchWorkspace, useUI } from '../store'
 import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
 import { editProfile, Group, Jump, Setting, Switch, type SectionProps } from './Rows'
@@ -23,6 +24,10 @@ function Protection({ name, label, detail }: { name: BlockingSwitch; label: stri
 }
 
 function SiteRequests({ profile }: SectionProps) {
+  const { items } = useExtensions(profile.id, true, true)
+  const controller = items.find(
+    (item) => !item.disabled && item.privacySettings?.hyperlinkAuditingEnabled === false,
+  )
   const [confirming, confirm] = useState(false)
   const set = (enabled: boolean) => {
     confirm(false)
@@ -51,11 +56,14 @@ function SiteRequests({ profile }: SectionProps) {
           })
         }
       />
-      {typeof profile.hyperlinkAuditing === 'boolean' && (
+      {(controller || typeof profile.hyperlinkAuditing === 'boolean') && (
         <Switch
           label="Allow hyperlink auditing"
           detail="Sites can send a separate request when you follow a link"
-          value={profile.hyperlinkAuditing}
+          icon="settings20:link"
+          enforcedBy={controller?.name}
+          value={!controller && profile.hyperlinkAuditing === true}
+          disabled={!!controller}
           change={(on) =>
             editProfile(profile.id, (p) => {
               p.hyperlinkAuditing = on
