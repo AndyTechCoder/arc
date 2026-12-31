@@ -794,6 +794,17 @@
   gap: 20px;
 }
 
+.ws-memory-options .ws-timer {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 20px;
+}
+.ws-memory-options .ws-row {
+  padding-block: 8px;
+  min-height: 48px;
+}
+
 /* Chromium's site page has a 48 pt row pitch. The first-line label
    starts 96 pt into a desktop card. */
 /* Site information uses a 40px indent for storage and a second 36px

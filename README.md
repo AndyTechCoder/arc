@@ -320,6 +320,8 @@ Use **Appearance → Font size** or open `arc://settings/fonts` to choose type f
 
 For web PDFs, choose **More Settings → Privacy and security → Site settings → Additional content settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. Open a saved PDF from Finder, or view it inline. Press ⌘F to find text and ⇧⌘S to save a PDF copy, including text entered into a form. For a local document, choose a different filename to keep the original.
 
+Under **More Settings → Performance**, choose a Memory Saver level. Moderate waits six hours, Balanced four hours and Maximum two hours. Repeatedly revisited tabs can stay live longer. Use **Custom timer** for a fixed delay. Turning Memory Saver off remembers your selection. [How Memory Saver works](docs/privacy.md#inactive-tabs)
+
 In **More Settings → Performance → Always keep these sites active**, choose **Add** to keep an open site running or enter a rule manually. Use `example.com` for a domain and its subdomains, `.example.com` for one host or `https://.example.com/desk` for a path on that host. These exceptions apply to Memory Saver in the current Profile. Auto-Archive has its own timer.
 
 Under **More Settings → Performance**, Energy Saver turns on at 20% battery while unplugged. You can choose to use it whenever your computer is unplugged or turn it off. [What it changes](docs/reference.md#battery-saver)

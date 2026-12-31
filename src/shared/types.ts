@@ -403,6 +403,7 @@ export interface Preferences {
   spellcheck: boolean
   clipboardConfirmations: boolean
   sleepMinutes: number
+  memorySaver?: import('./memorySaver').MemorySaver
   energySaver: boolean
   saveWhenUnplugged: boolean
 }

@@ -1,3 +1,4 @@
+import { memoryLevel, sleepDelay } from './memorySaver'
 import { alwaysActive } from './activeSites'
 import { documentURL, webURL } from './urls'
 import { lastActive } from './tabTimes'
@@ -8,6 +9,7 @@ interface Runtime {
   autoDiscardable?: boolean
   profileId: ID
   lastUsed: number
+  revisits?: number
 }
 type Awake = Record<ID, Runtime>
 
@@ -149,7 +151,8 @@ export function pagesToSleep(
   savingPower = false,
 ) {
   const ids: ID[] = []
-  const minutes = savingPower ? Math.min(5, data.settings.sleepMinutes) : data.settings.sleepMinutes
+  const minutes = sleepDelay(data.settings, savingPower)
+  const maxRevisits = memoryLevel(data.settings)?.revisits ?? Infinity
   if (!(minutes > 0) || !Object.keys(awake).length) return ids
   const before = now - minutes * 60000
   const rules = new Map(data.profiles.map((profile) => [profile.id, profile.activeSites]))
@@ -161,6 +164,7 @@ export function pagesToSleep(
         !runtime ||
         runtime.profileId !== owner ||
         runtime.lastUsed > before ||
+        (runtime.revisits ?? 0) > maxRevisits ||
         runtime.autoDiscardable === false ||
         keepAlive(page.url, rules.get(owner))
       )

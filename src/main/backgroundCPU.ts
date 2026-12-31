@@ -1,6 +1,7 @@
 import { app, webContents, type WebContents } from 'electron'
 import { lastActive } from '../shared/tabTimes'
 import { sampleBackground, sampleInterval, sustainedCPU, type CPUHistory } from '../shared/backgroundCPU'
+import { sleepDelay } from '../shared/memorySaver'
 import { keepAlive } from '../shared/pageRetention'
 import { webURL } from '../shared/urls'
 import { launches, guestPreferences } from './guestInfo'
@@ -180,7 +181,7 @@ function eligible(guest: WebContents, page: Activity, protect: Set<string>) {
   if (
     !ctx?.ready ||
     ctx.options.mode !== 'browser' ||
-    !ctx.store.data.settings.sleepMinutes ||
+    !sleepDelay(ctx.store.data.settings) ||
     protect.has(page.pageId) ||
     page.edited()
   )

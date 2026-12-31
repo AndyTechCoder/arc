@@ -177,6 +177,7 @@ export interface GuestState {
   media?: MediaStatus
   mediaStarted?: number
   lastVisibleSpace?: ID
+  revisits?: number
   waitingForPicture?: number
   playerDismissed?: boolean
   color?: string
@@ -729,6 +730,20 @@ function reconcile(s: BrowserState, previous?: Workspace) {
 function reconciled(next: BrowserState, local = false) {
   return produce(next, (s) => {
     reconcile(s, state.data)
+    const timer = next.data.settings.memorySaver
+    const old = state.data.settings.memorySaver
+    if (
+      timer?.enabled &&
+      (!old?.enabled ||
+        old.level !== timer.level ||
+        (timer.level === 'timer' &&
+          next.data.settings.sleepMinutes !== state.data.settings.sleepMinutes))
+    ) {
+      // As in Chromium, enabling the policy or changing the level
+      // starts a fresh interval even on an already hidden page.
+      const now = Date.now()
+      for (const live of Object.values(s.awake)) live.lastUsed = now
+    }
     const previous = current(state).tab
     const before = previous?.id
     const tab = selection(s, next.data).tab
@@ -749,7 +764,17 @@ function reconciled(next: BrowserState, local = false) {
       // live pane appeared in this window, even past the recent-tab limit.
       for (const page of previous?.pages ?? []) {
         const live = s.awake[page.id]
-        if (live) live.lastVisibleSpace = state.spaceId
+        if (live) {
+          live.lastVisibleSpace = state.spaceId
+          if (!tab?.pages.some((p) => p.id === page.id)) live.lastUsed = Date.now()
+        }
+      }
+      // A pane that stays visible in a shared Favorite hasn't been
+      // revisited. Count returns only while the same page stays live.
+      for (const page of tab?.pages ?? []) {
+        const live = s.awake[page.id]
+        if (live?.lastVisibleSpace && !previous?.pages.some((p) => p.id === page.id))
+          live.revisits = Math.min(16, (live.revisits ?? 0) + 1)
       }
       s.previousTabs = [
         { spaceId: state.spaceId, id: before },

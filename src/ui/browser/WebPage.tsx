@@ -823,6 +823,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     runtime?.ticket,
     runtime?.tabZoom,
     settings.sleepMinutes,
+    settings.memorySaver,
     settings.peek,
     settings.optionLittle,
     settings.captureGesture,

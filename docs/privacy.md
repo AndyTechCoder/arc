@@ -860,7 +860,11 @@ The browser stores this one choice on this device, separately from Profiles, sid
 
 Leaving a tab hides its page and lets Chromium pause animation frames and limit timers in the background. The browser asks Chromium to keep the page hidden when it updates a tab preview. Audio can keep playing.
 
-Memory Saver in More Settings → Performance unloads inactive pages while leaving their tabs in the sidebar. It starts at 30 minutes. Active pages, playback, calls, shared screens, parked previews and edited forms are protected. Several frequently updated apps stay live, including Notion, Slack workspaces, Google documents, Gmail, Outlook, Linear and some messaging sites. A live page can still run scripts and use the network. Close it to stop that document.
+Memory Saver in More Settings → Performance unloads inactive pages while leaving their tabs in the sidebar. A new workspace starts with a 30-minute custom timer. Moderate waits six hours, Balanced four hours and Maximum two hours. Changing the level or re-enabling Memory Saver starts a fresh interval. While Energy Saver is active it can shorten that interval to five minutes.
+
+For each live page in a window, the browser counts how often you come back to it. Moderate protects pages you’ve returned to more than five times. Balanced and Maximum protect pages you’ve returned to more than fifteen times. The counters stay in memory and disappear when the page is unloaded or the window closes. A custom timer skips the return count.
+
+Active pages, playback, calls, shared screens, parked previews and edited forms are protected. Several frequently updated apps stay live, including Notion, Slack workspaces, Google documents, Gmail, Outlook, Linear and some messaging sites. A live page can still run scripts and use the network. Close it to stop that document.
 
 An extension can ask Memory Saver to keep one running tab in memory. This choice follows the tab into another window and ends when the extension releases it or is disabled. Your Auto-Archive timer, manual closes and the site exception list still work independently. Extensions can also tell when Chromium has frozen a busy background page.
 

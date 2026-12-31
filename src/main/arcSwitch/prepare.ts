@@ -1030,6 +1030,9 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
   }
   // The existing browser window has its own layout. A per-window setting
   // takes precedence, then the global toolbar preference applies immediately.
+  // An older Arc timer is an explicit choice, including Off. Don't
+  // leave a level from a previous switch in charge of that timer.
+  if (settings.sleepMinutes !== undefined && !settings.memorySaver) delete next.settings.memorySaver
   if (settings.toolbar !== undefined && report.layout?.toolbar === undefined)
     report.layout = { ...report.layout, toolbar: settings.toolbar }
   const appliedSettings =
