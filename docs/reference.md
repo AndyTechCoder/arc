@@ -4884,3 +4884,9 @@ The [Little Arc window observations](https://github.com/crabrowser/cra/blob/main
 When a loaded calendar presents a visible time range, Arc Rebuilt can use the language of that event or its container. The [label reader](../src/shared/calendarLabels.ts) recognizes short and long month names, today and common response labels in Dutch, French, German, Italian, Portuguese and Spanish. It uses the browser’s local calendar data. A numeric date such as 8/9 remains ambiguous and a pair of numbers such as 10–11 needs a clock marker or a local time phrase. Explicit timestamps take precedence.
 
 [Calendar tests](../tests/unit/calendar.test.ts) exercise 144 month and language combinations, adjacent dates, overnight ranges and shared AM/PM markers. [Rendered fixtures](../tests/e2e/appPreview.spec.ts) mix French and German rows in Google, Outlook and Notion Calendar. The tests check which call appears, which invitations stay on the grid, whether a declined meeting is hidden and that titles stay out of the saved workspace.
+
+### 0.107.0 · Reset and shortcut hints
+
+In [Arc’s Actions list](https://github.com/crabrowser/cra/issues/3208), **Reveal Current Tab** shows ⌃␣ and **New Folder…** has no keycap. The [Mac test](../tests/e2e/commandActions.spec.ts) also checks the accessible name of the Space key and verifies that a shortcut assigned to New Folder appears on its row. The existing default shortcut still works.
+
+**Reset all tabs in this Space** follows the tabs that the [operation](../src/main/tabBatch.ts) can reset. A Favorite or a pin in a closed folder counts. Today tabs and empty folders leave the menu item disabled and the action out of the list. That last case is a usability inference.
