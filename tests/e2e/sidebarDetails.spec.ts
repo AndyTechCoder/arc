@@ -1010,18 +1010,27 @@ test('closed folders share the Space symbol tint and keep their two panels on th
           const pixels = image.toBitmap()
           const at = (x: number, y: number) => pixels[4 * (width * y + x) + 1]
           let brightest = 0
-          for (let y = 15 * scale; y < 31 * scale; y++)
-            for (let x = 18 * scale; x < 34 * scale; x++) brightest = Math.max(brightest, at(x, y))
+          let ink = 0
+          for (let y = 15 * scale; y < 31 * scale; y++) {
+            for (let x = 18 * scale; x < 34 * scale; x++) {
+              const value = at(x, y)
+              brightest = Math.max(brightest, value)
+              ink += (value - 24) / (240 - 24)
+            }
+          }
           // Away from the curves, at 2x the four rows in the rear tab
           // should be a flat midtone with two solid rows of ink above.
           const strip = (center: number) =>
             Array.from({ length: 10 }, (_, i) => at(23 * scale, (center - 9) * scale + i))
-          return { brightest, strip: [64, 105, 146].map(strip) }
+          return { brightest, ink: ink / (scale * scale), strip: [64, 105, 146].map(strip) }
         },
         { png, scale },
       )
       expect(Math.abs(sample.brightest - 240)).toBeLessThanOrEqual(2)
+      // The 2× black and red reference bolts cover 69 and 69.4 pt².
+      // The unadjusted SVG is about 64 pt².
       if (scale === 2) {
+        expect(Math.abs(sample.ink - 69)).toBeLessThan(2.5)
         for (const strip of sample.strip) {
           expect(strip.slice(0, 2)).toEqual([240, 240])
           expect(strip.slice(3, 7)).toEqual([150, 150, 150, 150])
