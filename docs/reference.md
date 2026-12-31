@@ -5484,3 +5484,11 @@ A history extension in Chrome for Testing 159.0.8154.107 saw four `typed` visits
 [Desktop tests](../tests/e2e/extensionHistory.spec.ts) read visits through an extension with only History access, compare Command Bar counts and install the extension after relaunch. They include a POST followed by a GET, returning to a typed redirect and restarting a single-page tab twice.
 
 A [cache test](../tests/unit/topSitesCache.test.ts) reproduces the late search error seen during a restart. Closing the reader invalidates pending Top Sites lookups in every Profile. A canceled read now returns the same empty result as a stale success. Active reads still report failures and allow a fresh attempt.
+
+### 0.187.0 · Favorite tile corners
+
+[The later Mac measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#sidebar-corner-curves-arc-11770-15-dec-2026) give the 47 pt Favorite a continuous 12 pt corner. That also fits the selected and idle edges in [the paired windows](https://github.com/crabrowser/cra/issues/1396) more closely than the earlier estimate of a 13 pt circular radius. The mask comes from our own blank white Core Animation layer on black. Each 17 pt corner stays fixed as the tile stretches. The shadow, badge, drag target and keyboard focus remain independent.
+
+For the dark YouTube test tile, the sum of absolute differences in fractional red coverage per corner fell from 5.61 to 0.12 square points at 1× and from 5.57 to 0.05 at 2×. This compares the outer edge of the rendered tile to the Core Animation sample, excluding the inner edge of the 2 pt rim. The desktop test checks five edge pixels, alongside the fill, gradient and shadow checks.
+
+To regenerate the two masks, collect `reference-corners.png` from the [sample script](../scripts/corner-samples.swift) on a GitHub-hosted Mac and `browser-corners.png` from `corners.spec.ts`, then run `node scripts/verify-corners.mjs browser-corners.png reference-corners.png --export-favorites`. Omitting the flag only compares the two sheets.

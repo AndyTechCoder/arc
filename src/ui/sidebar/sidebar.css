@@ -650,10 +650,23 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  background: var(--tile-fill);
 }
-.favorite:hover {
+/* Slice our Core Animation samples through the flat part of the edge.
+   Only the paint layer is masked. Drop indicators, focus rings, badges
+   and the lifting shadow must remain free to extend outside the tile. */
+.favorite-surface,
+.favorite-panes {
+  -webkit-mask-box-image: image-set(url('./favorite-mask-1x.png') 1x, url('./favorite-mask-2x.png') 2x)
+    17 fill / 17px stretch;
+}
+.favorite-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--tile-fill);
+  transition: background 150ms ease-out;
+}
+.favorite:hover .favorite-surface {
   background: var(--tile-hover);
 }
 .favorite-icon [data-tray-icon='github'] {
@@ -1927,12 +1940,12 @@
     opacity 0.15s ease-in-out,
     transform 0.15s var(--spring);
 }
-.favorite,
 .drag-image.favorite-drag {
   border-radius: 13px;
   corner-shape: round;
 }
 .address,
+.favorite,
 .side-row,
 .space-heading,
 .drag-image {
@@ -1954,6 +1967,9 @@
     transform 0.13s var(--spring);
 }
 .favorite.current {
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+}
+.favorite.current .favorite-surface {
   background: transparent;
 }
 /* Keep a separate layer for the home artwork. Drag markers, media controls,
@@ -1963,20 +1979,23 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  border-radius: inherit;
-  corner-shape: inherit;
 }
 .favorite-selection {
   opacity: 0;
   transition: opacity 150ms ease-out;
   background: rgb(255 255 255 / 68%);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
 }
 .favorite.current .favorite-selection {
   opacity: 1;
 }
 .favorite-selection::after {
   content: '';
+  /* The surface already clips the outside of the rim. Keep only the
+     inner edge of this cutout inside it to avoid a second soft edge. */
+  inset: -2px;
+  border: 2px solid transparent;
+  border-radius: calc(var(--curve-12) + 2px);
+  corner-shape: var(--continuous);
   padding: 2px;
   mask:
     linear-gradient(black, black) content-box,
@@ -2494,7 +2513,7 @@
 .drag-image.first-favorite > * {
   filter: brightness(0.9);
 }
-.favorite.split:has(.favorite-panes):not(.current) {
+.favorite.split:has(.favorite-panes) .favorite-surface {
   background: transparent;
 }
 .favorite-panes {
@@ -2502,8 +2521,6 @@
   inset: 0;
   display: flex;
   gap: 2px;
-  border-radius: inherit;
-  corner-shape: inherit;
   overflow: hidden;
 }
 .favorite-panes.vertical {

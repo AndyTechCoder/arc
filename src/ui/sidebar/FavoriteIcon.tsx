@@ -39,19 +39,20 @@ export function FavoriteSelection({ home, icon }: { home?: Bookmark; icon?: stri
   }, [image])
   const tint = emoji ?? mark ?? (image && sample?.src === image ? sample.tint : undefined)
   return (
-    <span
-      aria-hidden
-      className="favorite-selection"
-      style={
-        tint
-          ? ({
-              '--favorite-light-rim': tint.lightRim,
-              '--favorite-dark-rim': tint.darkRim,
-              '--favorite-dark-fill': tint.darkFill,
-            } as CSSProperties)
-          : undefined
-      }
-    />
+    <span className="favorite-surface" aria-hidden>
+      <span
+        className="favorite-selection"
+        style={
+          tint
+            ? ({
+                '--favorite-light-rim': tint.lightRim,
+                '--favorite-dark-rim': tint.darkRim,
+                '--favorite-dark-fill': tint.darkFill,
+              } as CSSProperties)
+            : undefined
+        }
+      />
+    </span>
   )
 }
 
