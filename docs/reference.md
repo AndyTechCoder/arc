@@ -5458,3 +5458,11 @@ Arc’s [Export as Image](https://resources.arc.net/hc/en-us/articles/2558385160
 [The Notes reader](../src/main/arcSwitch/noteExport.ts) combines explicitly selected ZIPs and loose Notes in picker order. Only display names get a ZIP prefix. Titles and picture lookups use each archive’s own contents. All ZIPs share the same count and byte limits, including decoded and repeated pictures. [Tests](../tests/unit/noteExport.test.ts) exercise identical filenames under different roots, missing pictures, a damaged final ZIP and totals across files.
 
 [The review](../src/ui/setup/ReviewNotes.tsx) filters by source before searching and paging. Explicit assignments survive a change to the suggested destination. [The desktop test](../tests/e2e/arcSwitch.spec.ts) assigns 43 work Notes, leaves one out through search, assigns a second ZIP and reconnects a loose file to its pin. A failed replacement retains the original review. After restart the two same-named Notes still have separate owners and bodies.
+
+### 0.184.0 · How an extension sees an address typed in the Command Bar
+
+A local test extension in Chrome for Testing 159.0.8154.107 saw `typed` and `from_address_bar` on a new address. A 302 added `server_redirect` on arrival. Back and Forward restored the original type with `forward_back`, even when the previous entry was a fragment or the page had used pushState. Reload changed the type for the next traversal. Retyping the address kept `typed`.
+
+[Navigation kinds](../src/main/navigationKinds.ts) pair a Command Bar action with a single main frame start. A veto or an unrelated load cancels the hint. [The adapter](../src/main/extensionNavigation.ts) keeps observed entries with the live tab and forgets them on history deletion. A restored stack has no saved transition labels. Electron exposes positions and URLs, so a new link to the identical address at the identical forward position can still resemble traversal.
+
+[The desktop tests](../tests/e2e/extensionNavigation.spec.ts) check the event type and ordered qualifiers through redirects, reloading, in-page changes and a new address after Back. [Unit tests](../tests/unit/navigationKinds.test.ts) exercise cancellation, repeated addresses and changes to the size of the history list.

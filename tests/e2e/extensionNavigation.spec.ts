@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Page } from 'playwright'
-import { test, expect } from './browser'
+import { test, expect, type Desktop } from './browser'
 import { installNotebook, notebook } from './notebook'
 import { focusNativeWindow } from './nativeMenu'
 
@@ -391,12 +391,16 @@ test('webNavigation distinguishes a redirected link from a reload and a history 
   await d.ready('Hotel de Russie')
   await expect
     .poll(async () => (await commits())[2])
-    .toMatchObject({ url: d.url, transitionQualifiers: ['forward_back'] })
+    .toMatchObject({
+      url: d.url,
+      transitionType: 'typed',
+      transitionQualifiers: ['forward_back', 'from_address_bar'],
+    })
   await panel.evaluate((id) => chrome.tabs.goForward(id), tabId)
   await d.ready('Italian Gardens')
   await expect
     .poll(async () => (await commits())[3])
-    .toMatchObject({ url, transitionQualifiers: ['forward_back'] })
+    .toMatchObject({ url, transitionType: 'reload', transitionQualifiers: ['forward_back'] })
 })
 
 test('replacing one extension document discards its listeners and keeps a second listener alive', async ({
@@ -507,4 +511,92 @@ test('failed Back, Forward and Reload report Chrome navigation errors in extensi
   })
   await d.ready('Hotel de Russie')
   expect(await d.guest('window.untouched')).toBe(true)
+})
+
+async function navigationTrip(d: Desktop, path: string) {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  await observe(panel)
+  await focusNativeWindow(d, d.page)
+  const entries = async () =>
+    (await visits(panel)).filter(
+      (e) => e.frameId === 0 && ['commit', 'fragment', 'history'].includes(e.kind),
+    )
+  let index = 0
+  async function next(
+    kind: 'commit' | 'fragment' | 'history',
+    path: string,
+    transitionType: string,
+    ...transitionQualifiers: string[]
+  ) {
+    await expect
+      .poll(async () => (await entries())[index])
+      .toMatchObject({
+        kind,
+        url: d.url + path,
+        transitionType,
+        transitionQualifiers,
+      })
+    index++
+  }
+  await d.open(d.url + path)
+  await d.ready('A postcard from Rome')
+  await next('commit', path, 'typed', 'from_address_bar')
+  const id = (await entries())[0].tabId
+  return {
+    next,
+    back: () => panel.evaluate((id) => chrome.tabs.goBack(id), id),
+    forward: () => panel.evaluate((id) => chrome.tabs.goForward(id), id),
+    reload: () => panel.evaluate((id) => chrome.tabs.reload(id), id),
+    enter: async (target: string) => {
+      await d.page.locator('.address-body').click()
+      await d.enter(d.url + target)
+    },
+  }
+}
+
+test('webNavigation remembers typed addresses across redirects, page links and a forward trip', async ({
+  desktop: d,
+}) => {
+  const { next, back, forward, reload, enter } = await navigationTrip(d, 'typed-start')
+  await enter('redirect')
+  await d.ready('Italian Gardens')
+  await next('commit', 'next', 'typed', 'server_redirect', 'from_address_bar')
+  await d.guest("location.assign('/from-link');true")
+  await next('commit', 'from-link', 'link')
+  await back()
+  await next('commit', 'next', 'typed', 'forward_back', 'from_address_bar')
+  await back()
+  await next('commit', 'typed-start', 'typed', 'forward_back', 'from_address_bar')
+  await forward()
+  await next('commit', 'next', 'typed', 'forward_back', 'from_address_bar')
+  await reload()
+  await next('commit', 'next', 'reload')
+  await forward()
+  await next('commit', 'from-link', 'link', 'forward_back')
+  await back()
+  await next('commit', 'next', 'reload', 'forward_back')
+})
+
+test('webNavigation follows same-document history and a new address replacing Forward', async ({
+  desktop: d,
+}) => {
+  const { next, back, forward, enter } = await navigationTrip(d, 'typed-history')
+  await d.guest("location.hash='more';true")
+  await next('fragment', 'typed-history#more', 'link')
+  await back()
+  await next('fragment', 'typed-history', 'typed', 'forward_back', 'from_address_bar')
+  await d.guest("history.pushState({},'', '/city');history.replaceState({},'', '/another');true")
+  await next('history', 'city', 'link')
+  await next('history', 'another', 'link')
+  await back()
+  await next('history', 'typed-history', 'typed', 'forward_back', 'from_address_bar')
+  await forward()
+  await next('history', 'another', 'link', 'forward_back')
+  await back()
+  await next('history', 'typed-history', 'typed', 'forward_back', 'from_address_bar')
+  // A new document can take the old forward position with exactly the same URL.
+  await enter('another')
+  await next('commit', 'another', 'typed', 'from_address_bar')
+  await enter('another')
+  await next('commit', 'another', 'typed', 'from_address_bar')
 })

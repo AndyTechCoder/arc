@@ -1,0 +1,110 @@
+import type { WebContents } from 'electron'
+import type { VisitKind } from '../shared/historyImport'
+import { webURL } from '../shared/webURL'
+
+type Position = { index: number; count: number; url?: string }
+type Entry = { url: string; kind: VisitKind }
+type Navigation = {
+  committed: boolean
+  redirected?: boolean
+  intent?: VisitKind
+  urlAt?: (index: number) => string | undefined
+}
+
+const intents = new WeakMap<WebContents, Entry>()
+
+export function addressIntent(tab: WebContents, url: string, kind?: VisitKind) {
+  intents.delete(tab)
+  if (kind !== 'typed' && kind !== 'generated' && kind !== 'keyword' && kind !== 'auto_bookmark')
+    return undefined
+  const target = webURL(url)
+  if (!target) return undefined
+  const entry = { url: target.href, kind }
+  intents.set(tab, entry)
+  // A beforeunload veto can prevent even did-start-navigation. A previous
+  // request settling late must not cancel the next address in the same tab.
+  return () => {
+    if (intents.get(tab) === entry) intents.delete(tab)
+  }
+}
+
+// Claim the intent only at the start of the corresponding main-frame
+// navigation. The eventual commit may be on another host after a 302.
+export function takeAddressIntent(tab: WebContents, url: string) {
+  const hint = intents.get(tab)
+  intents.delete(tab)
+  return hint && hint.url === webURL(url)?.href ? hint.kind : undefined
+}
+
+export const liveKinds = new WeakMap<WebContents, NavigationKinds>()
+
+// Chromium reports the original kind again on history traversal, but a
+// reload replaces that kind and a redirect applies only to its own trip.
+// Mirror the active tab's observed entries in memory, never the Sidebar.
+export class NavigationKinds {
+  private entries: (Entry | undefined)[] = []
+  constructor(private previous: Position) {}
+
+  forget(index?: number) {
+    if (index === undefined) {
+      this.entries = []
+      this.previous = { index: -1, count: 0 }
+    } else if (index === this.previous.index) {
+      // Deleting a visit leaves the current document open.
+      this.entries[index] = undefined
+    } else if (index >= 0 && index < this.previous.count) {
+      this.entries.splice(index, 1)
+      this.previous = {
+        ...this.previous,
+        count: this.previous.count - 1,
+        index: this.previous.index - Number(index < this.previous.index),
+      }
+    }
+  }
+
+  update(current: Position, { committed, redirected, intent, urlAt }: Navigation) {
+    const { index, count, url } = current
+    const previous = this.previous
+    const valid = index >= 0 && index < count
+    // At Chromium's limit, appending and replacing both leave the same
+    // index and length. Check just the preceding URL when ambiguous.
+    if (
+      valid &&
+      index > 0 &&
+      index === count - 1 &&
+      index === previous.index &&
+      count === previous.count &&
+      previous.url &&
+      previous.url !== url &&
+      this.entries[index - 1]?.url !== previous.url &&
+      urlAt?.(index - 1) === previous.url
+    )
+      this.entries.shift()
+
+    const existing = this.entries[index]
+    const traversal =
+      valid &&
+      !intent &&
+      previous.index >= 0 &&
+      previous.count === count &&
+      previous.index !== index &&
+      (!existing || existing.url === url)
+    const reload = valid && committed && !!url && previous.url === url && previous.index === index
+    const kind = intent ?? (traversal ? (existing?.kind ?? 'link') : reload ? 'reload' : 'link')
+
+    // A new page after Back discards the forward branch, even if the
+    // resulting list has exactly as many entries as the preceding one.
+    if (valid) {
+      this.entries.length = !traversal && index > previous.index ? index + 1 : count
+      this.entries[index] = url ? { url, kind } : undefined
+      this.previous = current
+    } else this.forget()
+
+    const qualifiers: string[] = []
+    if (redirected) qualifiers.push('server_redirect')
+    if (traversal) qualifiers.push('forward_back')
+    if (kind === 'typed' || kind === 'generated' || kind === 'keyword')
+      qualifiers.push('from_address_bar')
+    return { transitionType: kind, transitionQualifiers: qualifiers }
+  }
+}

@@ -1039,7 +1039,7 @@ function jumpToSelection() {
 
 export async function operateGuest(
   ctx: WindowContext,
-  { id, op, index, expectedURL, playerOrigin }: Requests['guest'][0],
+  { id, op, index, expectedURL, playerOrigin, transition }: Requests['guest'][0],
 ) {
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
@@ -1144,6 +1144,19 @@ export async function operateGuest(
       if (!(await editFromBar(ctx, guest, op, expectedURL)))
         send(ctx, 'toast', 'Reopen Actions on the page you want to edit.')
       break
+    case 'openAddress': {
+      const launch = launches.get(guest)
+      if (
+        expectedURL &&
+        webURL(expectedURL) &&
+        launch &&
+        !localFile(launch.url) &&
+        !hasExtensionDocument(guest)
+      ) {
+        void loadDocument(guest, expectedURL, transition).catch(() => {})
+      }
+      break
+    }
     case 'loadSource': {
       const launch = launches.get(guest)
       const source = expectedURL && sourceURL(expectedURL)

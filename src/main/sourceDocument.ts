@@ -1,5 +1,7 @@
 import type { NavigationEntry, WebContents } from 'electron'
 import { sourceURL } from '../shared/urls'
+import type { VisitKind } from '../shared/historyImport'
+import { addressIntent } from './navigationKinds'
 
 // Electron reports the network URL for a source document's frame,
 // navigation events and history entries. Only getURL() retains the
@@ -8,14 +10,16 @@ import { sourceURL } from '../shared/urls'
 const requests = new WeakMap<WebContents, Set<string>>()
 const prefix = 'view-source:'
 
-export function loadDocument(guest: WebContents, url: string) {
+export function loadDocument(guest: WebContents, url: string, transition?: VisitKind) {
   const source = sourceURL(url)
   if (source) {
     const addresses = requests.get(guest) ?? new Set<string>()
     addresses.add(source.href.slice(prefix.length))
     requests.set(guest, addresses)
   }
-  return guest.loadURL(url)
+  const cancel = addressIntent(guest, url, transition)
+  const request = guest.loadURL(url)
+  return cancel ? request.finally(cancel) : request
 }
 
 export function possibleSource(guest: WebContents, url: string) {

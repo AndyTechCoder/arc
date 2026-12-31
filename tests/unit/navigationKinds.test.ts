@@ -1,0 +1,121 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import type { WebContents } from 'electron'
+import { addressIntent, takeAddressIntent, NavigationKinds } from '../../src/main/navigationKinds'
+
+const position = (index: number, path: string, count = index + 1) => ({
+  index,
+  url: 'https://example.org/' + path,
+  count,
+})
+const blank = () => new NavigationKinds({ index: -1, count: 0 })
+const result = (transitionType: string, ...transitionQualifiers: string[]) => ({
+  transitionType,
+  transitionQualifiers,
+})
+
+test('an address belongs to exactly one start in its own tab and can be cancelled before loading', () => {
+  const tab = {} as WebContents
+  const other = {} as WebContents
+  const url = position(0, '').url
+  const first = addressIntent(tab, 'https://EXAMPLE.org', 'typed')
+  const second = addressIntent(tab, url, 'generated')
+  first?.()
+  assert.equal(takeAddressIntent(other, url), undefined)
+  assert.equal(takeAddressIntent(tab, url), 'generated')
+  second?.()
+  assert.equal(takeAddressIntent(tab, url), undefined)
+  const cancel = addressIntent(tab, url, 'typed')
+  cancel?.()
+  assert.equal(takeAddressIntent(tab, url), undefined)
+  addressIntent(tab, url, 'typed')
+  assert.equal(takeAddressIntent(tab, url + 'another'), undefined)
+  assert.equal(takeAddressIntent(tab, url), undefined)
+  addressIntent(tab, 'https://example.org', 'typed')
+  assert.equal(takeAddressIntent(tab, url), 'typed')
+  for (const kind of ['reload', 'form_submit', 'link'] as const) {
+    addressIntent(tab, url, kind)
+    assert.equal(takeAddressIntent(tab, url), undefined)
+  }
+  addressIntent(tab, 'file:///book.html', 'typed')
+  assert.equal(takeAddressIntent(tab, 'file:///book.html'), undefined)
+})
+
+test('redirect qualifiers are per trip, a reload changes the entry, and the same URL can have two kinds', () => {
+  const trail = blank()
+  const at = (index: number, count?: number) => position(index, 'repeat', count)
+  const page = { committed: true }
+  assert.deepEqual(
+    trail.update(at(0), { ...page, intent: 'keyword', redirected: true }),
+    result('keyword', 'server_redirect', 'from_address_bar'),
+  )
+  assert.deepEqual(trail.update(at(1), { ...page, intent: 'auto_bookmark' }), result('auto_bookmark'))
+  assert.deepEqual(trail.update(at(0, 2), page), result('keyword', 'forward_back', 'from_address_bar'))
+  assert.deepEqual(trail.update(at(0, 2), page), result('reload'))
+  assert.deepEqual(trail.update(at(1), page), result('auto_bookmark', 'forward_back'))
+  assert.deepEqual(trail.update(at(0, 2), page), result('reload', 'forward_back'))
+})
+
+test('replacing the last forward entry cannot inherit a typed visit or a traversal flag', () => {
+  const trail = blank()
+  const page = { committed: true }
+  const typed = { ...page, intent: 'typed' } as const
+  trail.update(position(0, 'one'), typed)
+  trail.update(position(1, 'two'), typed)
+  trail.update(position(0, 'one', 2), page)
+  assert.deepEqual(trail.update(position(1, 'different'), page), result('link'))
+  trail.update(position(0, 'one', 2), page)
+  assert.deepEqual(trail.update(position(1, 'different'), typed), result('typed', 'from_address_bar'))
+  assert.deepEqual(trail.update(position(1, 'different#one'), { committed: false }), result('link'))
+  assert.deepEqual(
+    trail.update(position(0, 'one', 2), { committed: false }),
+    result('typed', 'forward_back', 'from_address_bar'),
+  )
+  assert.deepEqual(
+    trail.update(position(1, 'different#one'), { committed: false }),
+    result('link', 'forward_back'),
+  )
+})
+
+test('rolling off the oldest page shifts the remaining entries only when the old tail moved', () => {
+  const trail = blank()
+  const page = { committed: true }
+  trail.update(position(0, 'one'), page)
+  trail.update(position(1, 'two'), { ...page, intent: 'typed' })
+  trail.update(position(2, 'three'), { ...page, intent: 'generated' })
+  const urlAt = (i: number) => position(i, ['two', 'three', 'four'][i]).url
+  trail.update(position(2, 'four'), { ...page, urlAt })
+  trail.update(position(2, 'changed'), { committed: false, urlAt })
+  assert.deepEqual(
+    trail.update(position(1, 'three', 3), page),
+    result('generated', 'forward_back', 'from_address_bar'),
+  )
+  assert.deepEqual(
+    trail.update(position(0, 'two', 3), page),
+    result('typed', 'forward_back', 'from_address_bar'),
+  )
+})
+
+test('forgetting an address shifts the other positions, clearing all history discards remembered kinds', () => {
+  const trail = blank()
+  const page = { committed: true }
+  trail.update(position(0, 'one'), page)
+  trail.update(position(1, 'two'), { ...page, intent: 'generated' })
+  trail.update(position(2, 'three'), { ...page, intent: 'typed' })
+  trail.forget(0)
+  assert.deepEqual(
+    trail.update(position(0, 'two', 2), page),
+    result('generated', 'forward_back', 'from_address_bar'),
+  )
+  trail.forget(0)
+  assert.deepEqual(
+    trail.update(position(1, 'three'), page),
+    result('typed', 'forward_back', 'from_address_bar'),
+  )
+  assert.deepEqual(trail.update(position(0, 'two', 2), page), result('link', 'forward_back'))
+  trail.forget()
+  assert.deepEqual(trail.update(position(0, 'two'), page), result('link'))
+  assert.deepEqual(trail.update(position(1, 'three'), page), result('link'))
+  assert.deepEqual(trail.update({ index: -1, count: 0 }, page), result('link'))
+  assert.deepEqual(trail.update(position(0, 'two'), page), result('link'))
+})

@@ -3,6 +3,9 @@ import { randomBytes } from 'node:crypto'
 import { webFrameMain, type Session, type WebContents, type WebFrameMain } from 'electron'
 import { sourceURL, webURL } from '../shared/urls'
 import { possibleSource } from './sourceDocument'
+import { liveKinds, NavigationKinds, takeAddressIntent } from './navigationKinds'
+import type { VisitKind } from '../shared/historyImport'
+import { whenMainNavigation } from './windows'
 import { extensionCaller, extensionHost, handleBrowserRequest } from './extensionHost'
 
 type DocumentState = {
@@ -112,31 +115,29 @@ export function bindExtensionNavigation(ses: Session) {
   })
 
   // Electron exposes redirects, history positions and frame lifetimes,
-  // but no PageTransition enum. Keep the last active entry only, in memory.
+  // but no PageTransition enum. A browser action supplies its own kind.
   const redirects = new WeakMap<WebContents, Set<number>>()
   const position = (tab: WebContents) => ({
     index: tab.navigationHistory.getActiveIndex(),
     count: tab.navigationHistory.length(),
     url: webURL(tab.getURL())?.href,
   })
-  const positions = new WeakMap<WebContents, ReturnType<typeof position>>()
-  function transition(tab: WebContents, frame: WebFrameMain, url: string, committed: boolean) {
-    const transitionQualifiers: string[] = []
-    if (committed && redirects.get(tab)?.delete(numberOf(frame)))
-      transitionQualifiers.push('server_redirect')
-    if (frame.parent) return { transitionType: 'auto_subframe', transitionQualifiers }
-    const previous = positions.get(tab)
-    const current = position(tab)
-    positions.set(tab, current)
-    if (
-      previous &&
-      current.count === previous.count &&
-      current.index !== previous.index &&
-      previous.index >= 0
-    )
-      transitionQualifiers.push('forward_back')
-    const reload = committed && previous?.url === url && previous.index === current.index
-    return { transitionType: reload ? 'reload' : 'link', transitionQualifiers }
+  const started = new WeakMap<WebContents, VisitKind>()
+  function transition(tab: WebContents, frame: WebFrameMain, committed: boolean) {
+    const redirected = !!(committed && redirects.get(tab)?.delete(numberOf(frame)))
+    if (frame.parent)
+      return {
+        transitionType: 'auto_subframe',
+        transitionQualifiers: redirected ? ['server_redirect'] : [],
+      }
+    const kind = started.get(tab)
+    started.delete(tab)
+    return liveKinds.get(tab)?.update(position(tab), {
+      committed,
+      redirected,
+      intent: kind,
+      urlAt: (index) => tab.navigationHistory.getEntryAtIndex(index)?.url,
+    })
   }
 
   // Some versions of the host expose this namespace to every extension.
@@ -192,7 +193,7 @@ export function bindExtensionNavigation(ses: Session) {
         name = 'webNavigation.onReferenceFragmentUpdated'
       page.url = url
     }
-    const changes = committed || inPage ? transition(tab, frame, url, committed) : undefined
+    const changes = committed || inPage ? transition(tab, frame, committed) : undefined
     if (!inspectable(frame)) return
     if (name === 'webNavigation.onDOMContentLoaded') {
       if (page.ready) return
@@ -214,7 +215,12 @@ export function bindExtensionNavigation(ses: Session) {
   store.on('tab-added', (tab) => {
     if (!tracked(tab)) return
     if (live(tab.mainFrame)) pageFor(tab.mainFrame)
-    positions.set(tab, position(tab))
+    liveKinds.set(tab, new NavigationKinds(position(tab)))
+    whenMainNavigation(tab, ({ url }) => {
+      const intent = takeAddressIntent(tab, url)
+      if (intent) started.set(tab, intent)
+      else started.delete(tab)
+    })
     const pending = new Set<number>()
     redirects.set(tab, pending)
     tab.on('did-redirect-navigation', ({ frame, isSameDocument }) => {
@@ -222,6 +228,7 @@ export function bindExtensionNavigation(ses: Session) {
     })
     tab.on('did-stop-loading', () => {
       deferred.delete(tab)
+      started.delete(tab)
       pending.clear()
     })
     tab.on('did-fail-load', (_event, code, description, url, main, pid, routing) => {
@@ -238,7 +245,10 @@ export function bindExtensionNavigation(ses: Session) {
       const failed = code !== -3 && frame.url === url ? newDocument(frame, url) : undefined
       if (failed) {
         failed.error = true
-        if (main) positions.set(tab, position(tab))
+        if (main) {
+          started.delete(tab)
+          liveKinds.get(tab)?.update(position(tab), { committed: true })
+        }
       }
       send('webNavigation.onErrorOccurred', {
         ...ancestry(frame),
