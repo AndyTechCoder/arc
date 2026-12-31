@@ -60,7 +60,15 @@ export function hasOptional(ses: Session, ext: Identity, permission: string) {
 }
 
 type Tracked =
-  'favicon' | 'downloads' | 'downloads.open' | 'tts' | 'tabGroups' | 'browsingData' | 'pageCapture'
+  | 'favicon'
+  | 'downloads'
+  | 'downloads.open'
+  | 'downloads.ui'
+  | 'downloads.shelf'
+  | 'tts'
+  | 'tabGroups'
+  | 'browsingData'
+  | 'pageCapture'
 const invalidations = new WeakMap<Session, Map<string, (id: string) => void>>()
 
 export function hasExtensionPermission(

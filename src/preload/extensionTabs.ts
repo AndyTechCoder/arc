@@ -134,6 +134,8 @@ function install(api: {
   downloadsResume: (id: number) => Promise<void>
   downloadsCancel: (id: number) => Promise<void>
   downloadsOpen: (id: number) => Promise<void>
+  downloadsSetUiOptions: (enabled: boolean) => Promise<void>
+  downloadsSetShelfEnabled: (enabled: boolean) => Promise<void>
   downloadsShow: (id: number) => Promise<void>
   downloadsShowFolder: () => Promise<void>
   panelGet: (options: unknown) => Promise<unknown>
@@ -797,6 +799,42 @@ function install(api: {
       resume: method(api.downloadsResume),
       cancel: method(api.downloadsCancel),
       open: method(api.downloadsOpen),
+      setUiOptions(options: chrome.downloads.UiOptions, callback?: () => void) {
+        const name =
+          'Error in invocation of downloads.setUiOptions(downloads.UiOptions options, optional function callback): '
+        if (
+          !options ||
+          typeof options !== 'object' ||
+          Array.isArray(options) ||
+          arguments.length > 2 ||
+          (callback != null && typeof callback !== 'function')
+        )
+          throw TypeError(name + 'No matching signature.')
+        const prefix = name + "Error at parameter 'options': "
+        const extra = Object.keys(options).find((key) => key !== 'enabled')
+        if (extra !== undefined) throw TypeError(prefix + "Unexpected property: '" + extra + "'.")
+        const enabled = options.enabled
+        if (enabled == null) throw TypeError(prefix + "Missing required property 'enabled'.")
+        if (typeof enabled !== 'boolean') {
+          const type = Array.isArray(enabled)
+            ? 'array'
+            : Number.isInteger(enabled)
+              ? 'integer'
+              : typeof enabled
+          throw TypeError(
+            prefix + "Error at property 'enabled': Invalid type: expected boolean, found " + type + '.',
+          )
+        }
+        // A successful void callback receives no positional result.
+        return invoke(api.downloadsSetUiOptions(enabled), callback ? () => callback() : undefined)
+      },
+      setShelfEnabled(enabled: boolean) {
+        if (arguments.length !== 1 || typeof enabled !== 'boolean')
+          throw TypeError(
+            'Error in invocation of downloads.setShelfEnabled(boolean enabled): No matching signature.',
+          )
+        void api.downloadsSetShelfEnabled(enabled).catch(() => {})
+      },
       show(id: number) {
         if (arguments.length !== 1 || !Number.isInteger(id) || id < -2147483648 || id > 2147483647)
           throw new TypeError(
@@ -1563,6 +1601,10 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     downloadsResume: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.resume', id),
     downloadsCancel: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.cancel', id),
     downloadsOpen: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.open', id),
+    downloadsSetUiOptions: (enabled: boolean) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.setUiOptions', enabled),
+    downloadsSetShelfEnabled: (enabled: boolean) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.setShelfEnabled', enabled),
     downloadsShow: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.show', id),
     downloadsShowFolder: () => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.showDefaultFolder'),
     panelGet: (options: unknown) =>

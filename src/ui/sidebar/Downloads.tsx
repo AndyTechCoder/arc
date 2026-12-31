@@ -51,6 +51,7 @@ export function DownloadFlights() {
   const [approaching, approach] = useState<string>()
   const s = useUI()
   const little = s.options.mode === 'little'
+  const quiet = s.quietDownloadProfiles?.includes(current(s).profile.id)
   useEffect(() => {
     const cleanup = new Set<Animation>()
     const stop = window.arc.on('downloadStarted', ({ id, profileId, point }) => {
@@ -62,6 +63,19 @@ export function DownloadFlights() {
         state.mediaFullscreen
       )
         return
+      const file = state.downloads.find((d) => d.id === id)
+      // A manager can replace automatic progress, never a blocked-file
+      // review or the user's own choice to open Downloads in the Library.
+      if (
+        state.quietDownloadProfiles?.includes(profileId) &&
+        file?.state !== 'blocked' &&
+        !file?.insecure
+      ) {
+        update((d) => {
+          d.libraryDownload = id
+        })
+        return
+      }
       const hidden = state.layout.sidebarHidden && !state.edge
       const reduced =
         !state.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -116,7 +130,7 @@ export function DownloadFlights() {
       stop()
       for (const animation of cleanup) animation.cancel()
     }
-  }, [little])
+  }, [little, quiet])
   const popup = s.downloadPopup
   const file = popup && s.downloads.find((d) => d.id === popup.id)
   const phase = file?.state
@@ -190,6 +204,8 @@ export function DownloadFlights() {
 function badgeFile(s: ReturnType<typeof get>) {
   if (s.library) return
   const profileId = current(s).profile.id
+  const quiet = s.quietDownloadProfiles?.includes(profileId)
+  const visible = (d: Download) => !quiet || d.state === 'blocked' || d.insecure
   const popup = s.downloadPopup
   const latest =
     popup &&
@@ -197,17 +213,18 @@ function badgeFile(s: ReturnType<typeof get>) {
       (d) =>
         d.id === popup.id &&
         d.profileId === profileId &&
+        visible(d) &&
         (d.state === 'completed' || runningDownload(d)),
     )
   if (s.options.mode === 'little') {
     // When a second, short transfer finishes, keep the first one in reach.
     for (const id of s.littleTransfers ?? []) {
       const file = s.downloads.find((d) => d.id === id && d.profileId === profileId)
-      if (file && runningDownload(file)) return file
+      if (file && visible(file) && runningDownload(file)) return file
     }
     return latest
   }
-  return latest ?? s.downloads.find((d) => d.profileId === profileId && runningDownload(d))
+  return latest ?? s.downloads.find((d) => d.profileId === profileId && visible(d) && runningDownload(d))
 }
 
 function TransferName({ name }: { name: string }) {

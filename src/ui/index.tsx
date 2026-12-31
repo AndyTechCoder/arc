@@ -877,6 +877,15 @@ async function start() {
       s.quietPermissions = s.quietPermissions.filter((p) => p.id !== id)
     }),
   )
+  on('quietDownloadsChanged', (profiles) => {
+    update((s) => {
+      s.quietDownloadProfiles = profiles
+      const popup = s.downloadPopup
+      if (!popup || !profiles.includes(popup.profileId)) return
+      const file = s.downloads.find((d) => d.id === popup.id)
+      if (!file?.insecure && file?.state !== 'blocked') s.downloadPopup = undefined
+    })
+  })
   on('download', (d) => {
     update((s) => {
       const index = s.downloads.findIndex((v) => v.id === d.id)

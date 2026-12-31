@@ -34,6 +34,8 @@ export function optionalRights(manifest: Manifest) {
         'notifications',
         'downloads',
         'downloads.open',
+        'downloads.ui',
+        'downloads.shelf',
         'browsingData',
         'pageCapture',
         'favicon',

@@ -125,6 +125,7 @@ export interface Bootstrap extends Snapshot {
   accent?: string
   recovered: boolean
   downloads: Download[]
+  quietDownloadProfiles?: ID[]
   defaultBrowser: boolean
   firstDay?: string
   hasCardPrint?: boolean
@@ -925,6 +926,7 @@ export interface Events {
   downloadLinks: Download[]
   downloadRenamed: { id: ID; profileId: ID; original: string; name: string }
   downloadNavigation: { pageId: ID; guestId: number }
+  quietDownloadsChanged: ID[]
   downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }
   removeDownload: string | string[]
   fullscreen: { active: boolean; remind: boolean }
