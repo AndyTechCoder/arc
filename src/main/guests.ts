@@ -1,6 +1,7 @@
 import { shortcutCode } from '../shared/shortcutCode'
 import { webFontPreferences } from '../shared/pageFonts'
 import { documentDefaults } from '../shared/pageDefaults'
+import { playAfterHandoff } from './playbackHandoff'
 import { bindScriptFonts } from './pageFonts'
 import { extensionFonts } from './extensionFonts'
 import { monitorCPU } from '../shared/backgroundCPU'
@@ -510,6 +511,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
             nodeIntegration: false,
             webviewTag: false,
             session: guest.session,
+            autoplayPolicy: 'document-user-activation-required',
             ...documentDefaults(
               source && ctx.store.data.profiles.find((p) => p.id === source.profileId),
             ),
@@ -776,9 +778,13 @@ function pagePreferences(
   const file = localFile(url)
   return {
     ...webFontPreferences(pageFontSettings(ctx, profileId, session), mac),
+    // Electron permits audible autoplay by default. Let Blink enforce
+    // the desktop browser policy for ordinary documents and their frames.
     ...(!file &&
-      !extensionDocumentId(url) &&
-      documentDefaults(ctx.store.data.profiles.find((p) => p.id === profileId))),
+      !extensionDocumentId(url) && {
+        autoplayPolicy: 'document-user-activation-required' as const,
+        ...documentDefaults(ctx.store.data.profiles.find((p) => p.id === profileId)),
+      }),
     nodeIntegration: false,
     nodeIntegrationInSubFrames: false,
     nodeIntegrationInWorker: false,
@@ -1032,6 +1038,10 @@ export async function operateGuest(
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
   switch (op) {
+    case 'playAfterHandoff':
+      if (ctx.window.isFocused() && guestPreferences.get(id)?.active)
+        await playAfterHandoff(guest, expectedURL)
+      break
     case 'pictureInPicture': {
       const cancel = markPlayerOrigin(guest, playerOrigin)
       if (!(await picture(guest, 'toggle'))) {

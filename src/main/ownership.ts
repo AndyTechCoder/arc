@@ -334,7 +334,15 @@ export function attachPage(context: WindowContext, source: Source, guest: WebCon
       seat.pendingPlayback = undefined
       if (playback && group.get(source.pageId) === seat && sameDocument(context, source)) {
         seat.played = true
-        resumePlayback(guest, source.url, playback)
+        void resumePlayback(guest, source.url, playback).then((blocked) => {
+          if (
+            blocked &&
+            !guest.isDestroyed() &&
+            group.get(source.pageId) === seat &&
+            sameDocument(context, source)
+          )
+            send(context, 'playbackBlocked', { guestId: guest.id, pageId: source.pageId })
+        })
       }
     })
   whenMainCommit(guest, (url) => {

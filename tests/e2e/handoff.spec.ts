@@ -420,10 +420,20 @@ test('regular windows pass the current recording, volume and speed while a relau
     .poll(() => read(b, '[track.currentTime,track.volume,track.playbackRate,track.paused]'))
     .toEqual([17, 0.37, 1.25, true])
   await expect(a.locator('webview')).toHaveCount(0)
-  await read(b, 'track.play().then(()=>true)')
+  // Start playback deliberately in the second window. The embedded
+  // fallback loads a new document that has no prior user activation.
+  await b
+    .locator('.page-frame.active.visible webview')
+    .evaluate((el: Electron.WebviewTag) => el.executeJavaScript('track.play().then(()=>true)', true))
   await expect.poll(() => read(b, 'track.currentTime')).toBeGreaterThan(17.1)
   await focus(d, a)
-  await d.ready('Night Train')
+  await expect.poll(() => read(a, 'document.title')).toBe('Night Train')
+  const resume = a.getByRole('button', { name: 'Resume', exact: true })
+  if (process.env.ARC_NATIVE_PAGES === '0') {
+    await expect(resume).toBeVisible()
+    expect(await read(a, '[track.paused,navigator.userActivation.hasBeenActive]')).toEqual([true, false])
+    await resume.click()
+  } else await expect(resume).toHaveCount(0)
   await expect.poll(() => read(a, 'track.paused')).toBe(false)
   expect(await read(a, 'track.currentTime')).toBeGreaterThan(17)
   expect(await read(a, '[track.playbackRate,track.volume]')).toEqual([1.25, 0.37])

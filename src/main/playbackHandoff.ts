@@ -55,9 +55,24 @@ async function playback(url: string, restore?: PlaybackPoint[]) {
   const controller = new AbortController()
   const { signal } = controller
   const seen = new WeakSet<HTMLMediaElement>()
+  // A reloaded fallback view has lost the original document's activation.
+  // Keep the blocked element and its source inside this isolated world.
+  const world = globalThis as typeof globalThis & { resumeBlockedMedia?: (play: boolean) => boolean }
+  let report!: (blocked: boolean) => void
+  const blocked = new Promise<boolean>((resolve) => {
+    report = resolve
+  })
   const stop = () => controller.abort()
   const timer = setTimeout(stop, 5000)
-  signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  signal.addEventListener(
+    'abort',
+    () => {
+      clearTimeout(timer)
+      delete world.resumeBlockedMedia
+      report(false)
+    },
+    { once: true },
+  )
   // Interacting with the new page takes precedence over a late player.
   for (const type of ['pointerdown', 'keydown', 'pagehide'])
     window.addEventListener(type, stop, { signal, capture: true })
@@ -74,8 +89,40 @@ async function playback(url: string, restore?: PlaybackPoint[]) {
     el.muted = point.muted
     el.playbackRate = point.speed
     el.currentTime = Math.min(el.duration, point.seconds)
-    if (point.playing && el.paused) void el.play().catch(() => {})
-    if (!restore!.length) stop()
+    if (point.playing && el.paused) {
+      const source = el.currentSrc
+      try {
+        await el.play()
+      } catch (error) {
+        if (
+          error instanceof DOMException &&
+          error.name === 'NotAllowedError' &&
+          !signal.aborted &&
+          !world.resumeBlockedMedia
+        ) {
+          world.resumeBlockedMedia = (play) => {
+            if (
+              signal.aborted ||
+              document.hidden ||
+              location.href !== url ||
+              !el.isConnected ||
+              el.currentSrc !== source ||
+              !el.paused ||
+              !ready(el)
+            )
+              return false
+            if (play) {
+              stop()
+              void el.play().catch(() => {})
+            }
+            return true
+          }
+          el.addEventListener('play', stop, { once: true, signal })
+          el.addEventListener('emptied', stop, { once: true, signal })
+          report(true)
+        }
+      }
+    }
   }
   document.addEventListener(
     'loadedmetadata',
@@ -85,7 +132,7 @@ async function playback(url: string, restore?: PlaybackPoint[]) {
     { signal, capture: true },
   )
   for (const el of media()) void match(el).catch(() => {})
-  return
+  return blocked
 }
 
 function run(guest: WebContents, url: string, points?: PlaybackPoint[]) {
@@ -104,6 +151,24 @@ export async function readPlayback(
   return Array.isArray(points) && points.length ? points : undefined
 }
 
-export function resumePlayback(guest: WebContents, url: string, points: PlaybackPoint[]) {
-  if (!guest.isDestroyed() && guest.getURL() === url) void run(guest, url, points)
+export async function resumePlayback(guest: WebContents, url: string, points: PlaybackPoint[]) {
+  if (guest.isDestroyed() || guest.getURL() !== url) return false
+  return (await run(guest, url, points)) === true
+}
+
+// Only the shell's Resume button supplies activation. A stale notice must
+// never activate a replacement document or a different media source.
+export async function playAfterHandoff(guest: WebContents, url: string | undefined) {
+  const valid = () => !guest.isDestroyed() && !guest.isLoadingMainFrame() && guest.getURL() === url
+  if (!valid()) return
+  const frame = guest.mainFrame
+  const attempt = (play: boolean) =>
+    guest
+      .executeJavaScriptInIsolatedWorld(
+        218,
+        [{ code: 'globalThis.resumeBlockedMedia?.(' + play + ')' }],
+        play,
+      )
+      .catch(() => false)
+  if ((await attempt(false)) && valid() && guest.mainFrame === frame) await attempt(true)
 }
