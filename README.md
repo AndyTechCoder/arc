@@ -146,6 +146,8 @@ An extension with `downloads.open` can also ask to open a downloaded document or
 
 In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. To use a named command in other apps, change **In Arc** to **Global** and approve the key for this Profile. Choose **In Arc** again to release the system shortcut.
 
+To inspect an extension page, turn on **Developer mode** at `arc://extensions`. **Inspect views** opens DevTools for the named document. If an extension has more than one page open, use **Details** to see them all. For a toolbar popup that closes when you click away, right-click inside the popup and choose **Inspect**. The same menu works in an options window or side panel. Extension service workers have no inspection link.
+
 For a Chrome Web Store extension, open **Details → Check for updates** or turn on **Automatic updates** for that extension in this Profile. Use **Review update** if a new version requests more access. Turn on **Developer mode** to load an unpacked folder, pack an extension or check all enabled extensions at once. Extensions that require `history`, `sessions`, `topSites` or `contentSettings` at install time also need your approval under **Details**. If an extension asks for optional access while you use it, check the Profile and the list before choosing **Allow**. You can share just the ten most visited pages in this Profile and revoke that access in **Details**. See [extension access and compatibility](docs/privacy.md#extensions) before loading code or sharing a package.
 
 In Little Arc, right-click a link and choose **Open Link in New Tab** to keep reading while the link opens in the matching Space. If no regular window is open, Arc Rebuilt opens one.

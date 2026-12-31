@@ -26,6 +26,7 @@ import type { Events, Requests } from '../shared/bridge'
 import { littleTabTarget, openSourceTab, watchChildLinks } from './childLinks'
 import { quoteSelection } from '../shared/quotes'
 import { extensionDocumentId } from '../shared/extensionOptions'
+import { watchExtensionView } from './extensionViews'
 import { extensionPage } from '../shared/extensionPanel'
 import {
   hasExtensionDocument,
@@ -941,6 +942,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       return
     if (!launchExtensionDocument(guest, launch.url))
       startNavigation(ctx, guest, launch, handoff, adopted)
+    else if (extension) watchExtensionView(ctx.shared, launch.profileId, extension, guest, 'tab')
   }
 }
 

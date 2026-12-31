@@ -4,6 +4,7 @@ import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
 import { closingControls, deferDuringFocus, focusChild, foreground } from './desktopFrame'
 import { send, type WindowContext } from './windows'
+import { watchExtensionView } from './extensionViews'
 
 type Frame = { width: number; covered: boolean }
 type Options = {
@@ -53,6 +54,7 @@ export class ExtensionPanelView {
     this.clip.addChildView(this.view)
     options.ctx.window.contentView.addChildView(this.clip)
     const page = this.view.webContents
+    watchExtensionView(options.ctx.shared, profileId, id, page, 'panel', () => options.ctx.window)
     const own = (href: string) => extensionPage(id, URL.parse(href))
     const link = (href: string) => {
       const value = webURL(href)

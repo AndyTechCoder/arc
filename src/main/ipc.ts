@@ -102,6 +102,7 @@ import {
 import { spelling } from './spelling'
 import { spellingSource, switchArc } from './arcSwitch/coordinator'
 import { receipts } from './arcSwitch/receipts'
+import { extensionViews } from './extensionViews'
 import { openEasels } from './easelFiles'
 import {
   easelPicture,
@@ -1009,6 +1010,7 @@ export function serveIPC(
     extensions,
     keywordInput: (ctx, args) => keywordInput(ctx, args, profileSession),
     siteRestrictions,
+    extensionViews,
     extensionSize,
     extensionMenu,
     extensionPanel: (ctx, input) => {

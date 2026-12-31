@@ -35,6 +35,7 @@ import {
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { emailAddressToCopy } from '../shared/appLinks'
 import { pageLabels, type PageCaption } from './pageLabels'
+import { editItems } from './editItems'
 import { printableSelection, selectedWebAddress } from './menuSelection'
 import { maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
@@ -787,22 +788,7 @@ export function pageMenu(
       items.push({ label: caption('Emoji and symbols'), click: () => app.showEmojiPanel() }, divider)
     items.push(
       ...(fill ? [fill, divider] : []),
-      { label: caption('Undo'), enabled: p.editFlags.canUndo, click: () => guest.undo() },
-      { label: caption('Redo'), enabled: p.editFlags.canRedo, click: () => guest.redo() },
-      divider,
-      { label: caption('Cut'), enabled: p.editFlags.canCut, click: () => guest.cut() },
-      { label: caption('Copy'), enabled: p.editFlags.canCopy, click: () => guest.copy() },
-      { label: caption('Paste'), enabled: p.editFlags.canPaste, click: () => guest.paste() },
-      {
-        label: caption('Paste and Match Style'),
-        enabled: p.editFlags.canPaste,
-        click: () => guest.pasteAndMatchStyle(),
-      },
-      {
-        label: caption('Select All'),
-        enabled: p.editFlags.canSelectAll,
-        click: () => guest.selectAll(),
-      },
+      ...editItems(guest, p.editFlags, caption),
       divider,
       command('Language Settings', 'settings:Advanced/Languages'),
       {
