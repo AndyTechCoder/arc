@@ -430,9 +430,21 @@ test('the scaled page behind Peek stays live, then drops its temporary frames', 
   await expect(owner.locator('img.still')).toHaveCount(0)
   await p.getByLabel('Close Peek').click()
   await expect(p.locator('.page-frame.peek')).toHaveCount(0)
+  await leaveOwnerLink(d, await owner.evaluate((v: Electron.WebviewTag) => v.getWebContentsId()))
   await expect(owner.locator('video,iframe,img.still')).toHaveCount(0)
   expect(await d.guest('document.body.style.backgroundColor')).toBe('rgb(49, 85, 255)')
 })
+
+// Chromium can restore hover on the clicked anchor when macOS raises
+// the owner again. Its URL label needs a separate live strip until the
+// pointer leaves. Move the native pointer off the link before checking
+// that the last layer and stream have been retired.
+async function leaveOwnerLink(d: Desktop, id: number) {
+  await d.app.evaluate(({ webContents }, id) => {
+    webContents.fromId(id)!.sendInputEvent({ type: 'mouseMove', x: 12, y: 12 })
+  }, id)
+  await expect(d.page.locator('.status-pill')).toHaveCount(0)
+}
 
 test('a transient compositor loss and an empty frame recover before the live Peek background paints', async ({
   desktop: d,
@@ -449,18 +461,24 @@ test('a transient compositor loss and an empty frame recover before the live Pee
   await p.evaluate(() => {
     const video = HTMLVideoElement.prototype
     const request = video.requestVideoFrameCallback
+    // Subscribe immediately and hold the notification. A static page
+    // may deliver its only frame before the test releases the gate.
+    let resume!: () => void
+    const ready = new Promise<void>((done) => (resume = done))
     video.requestVideoFrameCallback = function (callback) {
-      if (!this.classList.contains('page-layer')) return request.call(this, callback)
+      if (!this.matches('.page-frame:not(.peek) video.page-layer')) return request.call(this, callback)
       this.dataset.held = 'true'
       this.addEventListener(
         'resume-layer',
         () => {
           video.requestVideoFrameCallback = request
-          request.call(this, callback)
+          resume()
         },
         { once: true },
       )
-      return 0
+      return request.call(this, (time, metadata) => {
+        void ready.then(() => callback(time, metadata))
+      })
     }
   })
   const attempts = await d.app.evaluateHandle(({ webContents, nativeImage }, id) => {
@@ -507,6 +525,8 @@ test('a transient compositor loss and an empty frame recover before the live Pee
     await expect(still).toHaveCount(0)
     await p.getByLabel('Close Peek').click()
     await d.ready('Hotel de Russie')
+    await expect(p.locator('.page-frame.peek')).toHaveCount(0)
+    await leaveOwnerLink(d, id)
     await expect(owner.locator('img.still,iframe,video')).toHaveCount(0)
   } finally {
     await attempts.dispose()
