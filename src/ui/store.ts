@@ -196,6 +196,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   previousTabs: { spaceId: ID; id?: ID }[]
   favoriteOnReturn?: { spaceId: ID; profileId: ID; tabId: ID; fallback: ID | null }
   awake: Record<ID, GuestState>
+  inactivePages: Record<ID, { profileId: ID; discardedURL: string }>
   commandEditor?: { guestId: number; scope: import('../shared/commands').CommandEditScope }
   webUIHistory: Record<ID, PageHistory & { reload?: number; typedAt?: number; profileId?: ID }>
   multi: ID[]
@@ -513,6 +514,7 @@ export function guestState(page: Page, profileId: ID): GuestState {
   }
 }
 export function wake(s: BrowserState, page: Page, profileId: ID) {
+  if (s.inactivePages[page.id]) delete s.inactivePages[page.id]
   const runtime = s.awake[page.id]
   if (
     documentURL(page.url) &&
@@ -700,6 +702,12 @@ function reconcile(s: BrowserState, previous?: Workspace) {
     }
   }
   const live = livePages(data, isDraft(s.awake) ? original(s.awake)! : s.awake)
+  if (data !== previous) {
+    const markers = isDraft(s.inactivePages) ? original(s.inactivePages)! : s.inactivePages
+    const retained = livePages(data, markers)
+    for (const id of Object.keys(markers))
+      if (!retained.has(id) || live.has(id)) delete s.inactivePages[id]
+  }
   if (s.libraryPreview?.under) live.add(s.libraryPreview.under.id)
   for (const [owner, preview] of Object.entries(s.parked)) {
     const parent = tabById(data, owner)
@@ -1012,6 +1020,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       )
       s.selectedPanes = {}
       s.awake = {}
+      s.inactivePages = {}
       s.mru = []
       s.pendingTabs = []
       s.tabActivity = []
@@ -1095,6 +1104,7 @@ export function init(boot: Bootstrap) {
         .map((i) => i.id),
     ].slice(0, 80),
     awake: {},
+    inactivePages: {},
     webUIHistory: {},
     parked: {},
     sharing: [],

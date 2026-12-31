@@ -2389,6 +2389,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
   write('User Data/Local State', (v) => {
     v.settings = { toast: { alert_level: 1 } }
     v.performance_tuning = {
+      discard_ring_treatment: { enabled: true },
       battery_saver_mode: { state: 2 },
       high_efficiency_mode: { state: 2, time_before_discard_in_minutes: 120 },
     }
@@ -2412,6 +2413,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
     'Google Calendar · On',
     'Outlook Mail · Off',
   ])
+  assert.ok(src.preview.settings.includes('Inactive tabs appearance · On'))
   assert.ok(src.preview.settings.includes('Memory Saver · 120 minutes'))
   assert.ok(src.preview.settings.includes('Copied to clipboard confirmations · Off'))
   const selected: SwitchChoice = {
@@ -2427,6 +2429,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
   assert.equal(imported.settings.saveWhenUnplugged, true)
   assert.equal(imported.settings.appearance, 'dark')
   assert.equal(imported.settings.sleepMinutes, 120)
+  assert.equal(imported.settings.inactiveTabAppearance, true)
   assert.equal(imported.settings.clipboardConfirmations, false)
   assert.equal(imported.profiles[0].siteSearchSpace, undefined)
   assert.equal(imported.profiles[1].siteSearchSpace, true)
@@ -2438,6 +2441,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
   assert.equal(other.report.counts.previews, 3)
   assert.equal(other.report.counts.preferences, undefined)
   assert.equal(opted.settings.sleepMinutes, 30)
+  assert.equal(opted.settings.inactiveTabAppearance, false)
   assert.equal(opted.settings.clipboardConfirmations, true)
   assert.equal(opted.profiles[1].siteSearchSpace, undefined)
 })

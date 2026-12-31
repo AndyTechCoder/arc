@@ -223,7 +223,14 @@ async function maintain() {
     if (autoArchive(s.data, now, protectedIds).length) archived = s.data.archive[0]?.id
     for (const id of idle) {
       const guest = s.awake[id]
-      if (!guest?.discardKey || guest.hasDocument) delete s.awake[id]
+      if (!guest || (guest.discardKey && !guest.hasDocument)) continue
+      // An unopened import, a closed pin and a page being shown in another
+      // window haven't been unloaded by Memory Saver in this window.
+      if (guest.hasDocument && !guest.elsewhere && !guest.error) {
+        const entry = findPage(state.data, id)
+        if (entry) s.inactivePages[id] = { profileId: guest.profileId, discardedURL: entry.page.url }
+      }
+      delete s.awake[id]
     }
   })
   if (archived) void request('archivedAutomatically', archived).catch(notifyError)

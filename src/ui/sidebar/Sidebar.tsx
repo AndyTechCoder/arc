@@ -11,6 +11,7 @@ import { UnreadDot } from './UnreadDot'
 import { MusicNotes } from './MusicNotes'
 import { RecordingDot, recordingIn } from '../common/RecordingDot'
 import { FavoriteIcon, FavoriteSelection } from './FavoriteIcon'
+import { inactiveDescription, InactiveIcon, showInactive } from './InactiveIcon'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
 import { pasteAndGo, usePasteURLHint } from '../browser/pasteURL'
@@ -343,6 +344,7 @@ function Favorite({ item }: { item: Tab }) {
   const { tab, space, profile, primary } = useListSelection()
   const page = tab?.id === item.id && primary ? primary : activePage(item)
   const unread = unreadBadge(item, profile)
+  const inactive = tab?.id !== item.id && showInactive(s, page.id)
   const selected =
     tab?.id === item.id &&
     !(
@@ -376,7 +378,7 @@ function Favorite({ item }: { item: Tab }) {
       role="button"
       aria-pressed={selected}
       aria-label={title}
-      aria-description={unread ? 'Unread messages' : undefined}
+      aria-description={inactiveDescription(inactive, unread ? 'Unread messages' : undefined)}
       data-tip={split ? undefined : title}
       data-tip-cursor
       onClick={(e) => select(e, item.id)}
@@ -391,29 +393,31 @@ function Favorite({ item }: { item: Tab }) {
       <FavoriteSelection home={split ? undefined : home} icon={item.icon} />
       {split && !item.icon ? (
         <div className={'favorite-panes ' + item.axis}>
-          {item.pages.map((part) => (
-            <button
-              key={part.id}
-              data-part={part.id}
-              aria-pressed={selected && part.id === page.id}
-              data-sharing={s.sharing.some((share) => share.sharedPage === part.id) || undefined}
-              aria-label={pageLabel(part)}
-              data-tip={pageLabel(part)}
-              data-tip-cursor
-              onClick={(event) => select(event, item.id, part.id)}
-            >
-              {recording(part) && <RecordingDot />}
-              <Favicon
-                placeholder
-                {...(part.home ?? part)}
-                icon={part.pane?.icon}
-                size={item.pages.length > 2 ? 12 : 16}
-              />
-            </button>
-          ))}
+          {item.pages.map((part) => {
+            const unloaded = tab?.id !== item.id && showInactive(s, part.id)
+            const size = item.pages.length > 2 ? 12 : 16
+            return (
+              <button
+                key={part.id}
+                data-part={part.id}
+                aria-pressed={selected && part.id === page.id}
+                data-sharing={s.sharing.some((share) => share.sharedPage === part.id) || undefined}
+                aria-label={pageLabel(part)}
+                aria-description={inactiveDescription(unloaded)}
+                data-tip={pageLabel(part)}
+                data-tip-cursor
+                onClick={(event) => select(event, item.id, part.id)}
+              >
+                {recording(part) && <RecordingDot />}
+                <InactiveIcon inactive={unloaded} size={size}>
+                  <Favicon placeholder {...(part.home ?? part)} icon={part.pane?.icon} size={size} />
+                </InactiveIcon>
+              </button>
+            )
+          })}
         </div>
       ) : (
-        <FavoriteIcon home={home} icon={item.icon} />
+        <FavoriteIcon home={home} icon={item.icon} inactive={inactive} />
       )}
       <UnreadDot app={unread} animate={s.data.settings.animations && !savingPower(s)} />
       {!split && <CalendarTime item={item} />}
@@ -616,7 +620,17 @@ import {
 } from '../../shared/sidebar'
 import { displayURL, hostOf } from '../../shared/urls'
 
-function PinIcon({ id, page, icon }: { id: ID; page: Page; icon?: string }) {
+function PinIcon({
+  id,
+  page,
+  icon,
+  inactive,
+}: {
+  id: ID
+  page: Page
+  icon?: string
+  inactive: boolean
+}) {
   const [hover, setHover] = useState<'reset' | 'separate'>()
   useEffect(() => {
     if (!hover) return
@@ -660,7 +674,9 @@ function PinIcon({ id, page, icon }: { id: ID; page: Page; icon?: string }) {
       {hover === 'reset' ? (
         <Favicon placeholder {...(page.home ?? page)} icon={icon} />
       ) : (
-        <Favicon placeholder {...page} />
+        <InactiveIcon inactive={inactive}>
+          <Favicon placeholder {...page} />
+        </InactiveIcon>
       )}
       <span className="pin-slash" aria-hidden>
         /
@@ -780,6 +796,7 @@ function Row({
       space.id === s.spaceId &&
       (choosingNewTab(s) || (s.instant?.spaceId === space.id && s.instant.active))
     )
+  const inactive = !!page && tab?.id !== item.id && showInactive(s, page.id)
   const away = !split && page && page.home && page.url !== page.home.url
   const live = !folder && sidebarPull(s.data, item, space.profileId)
   const byline = live && !away && showPullAuthor(s.data, live)
@@ -862,7 +879,7 @@ function Row({
         role="button"
         tabIndex={0}
         aria-label={title}
-        aria-description={unread ? 'Unread tab' : undefined}
+        aria-description={inactiveDescription(inactive, unread ? 'Unread tab' : undefined)}
         aria-pressed={s.multi.includes(item.id) || (folder ? undefined : selected)}
         aria-expanded={folder ? open : undefined}
         {...itemEvents(item.id)}
@@ -879,52 +896,59 @@ function Row({
       >
         {split && !item.name && !item.icon && !editing ? (
           <span className="pane-chips">
-            {item.pages.map((p) => (
-              <button
-                key={p.id}
-                data-page={p.id}
-                aria-label={pageLabel(p)}
-                aria-pressed={selected && p.id === primary?.id}
-                className={'pane-chip' + (page && p.id === page.id ? ' active' : '')}
-                data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
-                onClick={(e) => select(e, item.id, p.id)}
-                data-tip={pageLabel(p)}
-                data-tip-cursor
-              >
-                {recording(p) && <RecordingDot />}
-                {p.muted || s.awake[p.id]?.audible ? (
-                  <TabSound chip tab={item} page={p} />
-                ) : (
-                  <Favicon placeholder {...p} icon={p.pane?.icon} />
-                )}
-                <span className="truncate">{pageLabel(p)}</span>
-                {paneClose && (
-                  <span
-                    className="pane-archive row-close"
-                    role="button"
-                    tabIndex={-1}
-                    aria-label={'Archive ' + pageLabel(p)}
-                    data-tip="Archive this item"
-                    data-tip-option="Separate from Split View"
-                    aria-description={
-                      (s.platform === 'darwin' ? 'Option' : 'Alt') + '-click to separate from Split View'
-                    }
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      separate(item.id, p.id, !e.altKey)
-                    }}
-                  >
-                    <ArchiveIcon />
-                  </span>
-                )}
-              </button>
-            ))}
+            {item.pages.map((p) => {
+              const unloaded = tab?.id !== item.id && showInactive(s, p.id)
+              return (
+                <button
+                  key={p.id}
+                  aria-description={inactiveDescription(unloaded)}
+                  data-page={p.id}
+                  aria-label={pageLabel(p)}
+                  aria-pressed={selected && p.id === primary?.id}
+                  className={'pane-chip' + (page && p.id === page.id ? ' active' : '')}
+                  data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
+                  onClick={(e) => select(e, item.id, p.id)}
+                  data-tip={pageLabel(p)}
+                  data-tip-cursor
+                >
+                  {recording(p) && <RecordingDot />}
+                  {p.muted || s.awake[p.id]?.audible ? (
+                    <TabSound chip tab={item} page={p} />
+                  ) : (
+                    <InactiveIcon inactive={unloaded}>
+                      <Favicon placeholder {...p} icon={p.pane?.icon} />
+                    </InactiveIcon>
+                  )}
+                  <span className="truncate">{pageLabel(p)}</span>
+                  {paneClose && (
+                    <span
+                      className="pane-archive row-close"
+                      role="button"
+                      tabIndex={-1}
+                      aria-label={'Archive ' + pageLabel(p)}
+                      data-tip="Archive this item"
+                      data-tip-option="Separate from Split View"
+                      aria-description={
+                        (s.platform === 'darwin' ? 'Option' : 'Alt') +
+                        '-click to separate from Split View'
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        separate(item.id, p.id, !e.altKey)
+                      }}
+                    >
+                      <ArchiveIcon />
+                    </span>
+                  )}
+                </button>
+              )
+            })}
           </span>
         ) : (
           <>
             {!folder && item.pages.some(recording) && <RecordingDot />}
             {away && page && !editing ? (
-              <PinIcon id={item.id} page={page} icon={icon} />
+              <PinIcon id={item.id} page={page} icon={icon} inactive={inactive} />
             ) : (
               <span className="row-icon">
                 {folder ? (
@@ -943,14 +967,18 @@ function Row({
                       }
                     />
                   )
-                ) : live && !icon ? (
-                  <GithubMark />
                 ) : (
-                  <Favicon
-                    placeholder
-                    {...((page && (page.home ?? page)) || activePage(item))}
-                    icon={icon}
-                  />
+                  <InactiveIcon inactive={inactive}>
+                    {live && !icon ? (
+                      <GithubMark />
+                    ) : (
+                      <Favicon
+                        placeholder
+                        {...((page && (page.home ?? page)) || activePage(item))}
+                        icon={icon}
+                      />
+                    )}
+                  </InactiveIcon>
                 )}
                 {status?.loading && <span className="loader" />}
               </span>

@@ -81,7 +81,10 @@ function walk(data: Workspace, visit: (tab: Tab, profileId: ID) => void) {
 // The tab's sleep state, page URL and guest Profile are always read live.
 const positions = new WeakMap<object, Map<ID, { tab: ID; owner: ID; pane: number }>>()
 
-export function livePages(data: Workspace, awake: Awake) {
+// Inactive markers describe a specific unloaded page. Reuse the same
+// ownership index for them, dropping a marker if a different URL takes
+// the place of the old one (for instance after resetting a pinned tab).
+export function livePages(data: Workspace, awake: Record<ID, { profileId: ID; discardedURL?: string }>) {
   const live = new Set<ID>()
   const pages = Object.keys(awake)
   if (!pages.length) return live
@@ -101,7 +104,13 @@ export function livePages(data: Workspace, awake: Awake) {
     const tab = data.items[position.tab]
     if (tab?.kind !== 'tab' || tab.sleeping) continue
     const page = tab.pages[position.pane]
-    if (page?.id === id && documentURL(page.url)) live.add(id)
+    const discardedURL = awake[id].discardedURL
+    if (
+      page?.id === id &&
+      (discardedURL === undefined || discardedURL === page.url) &&
+      documentURL(page.url)
+    )
+      live.add(id)
   }
   return live
 }

@@ -161,8 +161,13 @@ test('discard from a worker reports replacement without revealing the page and a
   })
   const tab = d.page.locator('.today .side-row').filter({ hasText: 'Hotel de Russie' })
   await expect(tab).toHaveCount(1)
+  await d.open('arc://settings/performance')
+  await d.page.locator('.web-settings').getByRole('switch', { name: 'Inactive tabs appearance' }).click()
+  const marker = tab.locator('.inactive-site-icon')
+  await expect(marker).toBeVisible()
   await tab.click()
   await d.ready('Hotel de Russie')
+  await expect(marker).toHaveCount(0)
   await expect
     .poll(() => panel.evaluate((id) => chrome.tabs.get(id), slot.id))
     .toMatchObject({ id: slot.id, active: true, discarded: false, status: 'complete' })
