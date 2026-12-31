@@ -4,6 +4,7 @@ import { recentService } from '../../shared/preview'
 import { sidebarPull } from '../../shared/pulls'
 import { activePage } from '../../shared/workspace'
 import { current, dismiss, get, present, update, type Panel } from '../store'
+import { trackingSidebarSwipe } from '../browser/historySwipe'
 import { focusContent } from '../browser/navigation'
 
 function preview(panel = get().panel) {
@@ -17,6 +18,7 @@ function preview(panel = get().panel) {
 
 function candidate(row: HTMLElement): Panel | undefined {
   const s = get()
+  if (s.library || trackingSidebarSwipe()) return
   const id = row.dataset.item
   if (!id || (s.panel && !preview()) || !s.focused || s.drag || s.editing || s.find || s.multi.length)
     return
@@ -189,7 +191,7 @@ export function usePreviewHover() {
         exit(true)
       }
     }
-    function resize() {
+    function clear() {
       cancelEnter()
       cancelExit()
       exit(true)
@@ -198,7 +200,8 @@ export function usePreviewHover() {
     document.addEventListener('pointerout', onOut, true)
     document.addEventListener('pointerdown', down, true)
     document.addEventListener('scroll', scroll, true)
-    window.addEventListener('resize', resize)
+    document.addEventListener('arc:sidebar-swipe', clear)
+    window.addEventListener('resize', clear)
     return () => {
       cancelEnter()
       cancelExit()
@@ -206,7 +209,8 @@ export function usePreviewHover() {
       document.removeEventListener('pointerout', onOut, true)
       document.removeEventListener('pointerdown', down, true)
       document.removeEventListener('scroll', scroll, true)
-      window.removeEventListener('resize', resize)
+      document.removeEventListener('arc:sidebar-swipe', clear)
+      window.removeEventListener('resize', clear)
     }
   }, [])
 }

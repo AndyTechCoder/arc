@@ -4874,3 +4874,7 @@ Delayed video work could leave Cast showing **Connecting** or sending stale pict
 ### 0.107.0 · Closing a group of Little Arc windows
 
 The [Little Arc window observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L822) place **Close Little Arc Windows** in Window. Window and Actions offer it while at least one Little Arc window is available. Typing the same words into ordinary search remains a search. Both use the Dock’s close operation, which checks every document before closing the first window. [The browser test](../tests/e2e/unload.spec.ts) cancels from Window, checks the unsent draft and both panels, then confirms from Actions and checks both Archive entries. The optional switch of Command Bar preferences recognizes the corresponding action counts for this and Join Meeting.
+
+### 0.107.0 · Swiping past a preview
+
+[The hover problem](https://github.com/crabrowser/cra/issues/3210) suggested checking both a title tip and the interactive card anchored to a sidebar row. In the reconstruction, opening a folder by hovering prevented a swipe into Library. The [test](../tests/e2e/previews.spec.ts) now opens and closes Library under the same pointer, checks the Archive search field and follows a discrete Mac swipe to the next Space. A search opened with the folder’s own button keeps its query and keyboard focus. A hover preview yields at the start of the swipe, including when a native gesture arrives without a wheel event.

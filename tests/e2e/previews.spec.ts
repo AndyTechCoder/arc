@@ -50,6 +50,14 @@ test('closed folder opens at its row, preserves keyboard choice under the pointe
   await expect(field).not.toBeAttached()
   await folder.getByLabel('Preview Folder').click()
   await expect(field).toBeFocused()
+  await field.fill('shortcuts')
+  // An explicit search, unlike a hover, owns its input until dismissed.
+  const unhandled = await folder.evaluate((row) =>
+    row.dispatchEvent(new WheelEvent('wheel', { deltaX: -235, bubbles: true, cancelable: true })),
+  )
+  expect(unhandled).toBe(true)
+  await expect(field).toHaveValue('shortcuts')
+  await expect(field).toBeFocused()
   await p.keyboard.press('Escape')
   await folder.click()
   await p.mouse.move(737, 430)
@@ -250,5 +258,47 @@ test('a Notion Favorite shows both eras of the app from this Profile without loa
     (profileId) => window.arc.request('clear', { profileId, kinds: ['history'] }),
     profileId,
   )
+  await expect(card).toHaveCount(0)
+})
+
+test('a horizontal swipe clears a tab title or folder preview and hands focus to Library', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const title = p.locator('.today .side-row.tab.current .row-title')
+  const tip = p.getByRole('tooltip')
+  const folder = p.getByRole('button', { name: 'Arc Basics', exact: true })
+  const card = p.getByRole('dialog', { name: 'Preview Folder' })
+  const search = p.getByLabel('Search Archive')
+  const swipe = async () => {
+    await p.mouse.wheel(-235, 0)
+    await expect(search).toBeFocused()
+    await expect(tip).toHaveCount(0)
+    await expect(card).toHaveCount(0)
+    await p.mouse.wheel(235, 0)
+    await expect(p.locator('.library')).toHaveCount(0)
+    await expect(p.locator('.app')).not.toHaveClass(/with-library/)
+    await expect(tip).toHaveCount(0)
+    await expect(card).toHaveCount(0)
+  }
+  await title.hover()
+  await expect(tip).toContainText('Hotel de Russie')
+  await swipe()
+  await folder.hover()
+  await expect(card.getByRole('combobox')).toBeFocused()
+  await swipe()
+  await p.mouse.move(45, 547)
+  await folder.hover()
+  await expect(card.getByRole('combobox')).toBeFocused()
+  // The discrete macOS gesture may have no corresponding DOM wheel.
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) =>
+    w.webContents.send('arc:notice:swipe', { x: 40, y: 165, direction: 'left' }),
+  )
+  await win.dispose()
+  await expect(p.locator('.space-name')).toHaveText('Work')
   await expect(card).toHaveCount(0)
 })

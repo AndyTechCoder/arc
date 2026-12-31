@@ -29,7 +29,12 @@ import {
   showLibrary,
   type LibrarySection,
 } from '../store'
-import { markSidebarSwipe, trackSidebarSwipe, trackingPageSwipe } from '../browser/historySwipe'
+import {
+  allowsSidebarSwipe,
+  markSidebarSwipe,
+  trackSidebarSwipe,
+  trackingPageSwipe,
+} from '../browser/historySwipe'
 import { focusContent, focusSpace } from '../browser/navigation'
 
 type Route =
@@ -254,14 +259,7 @@ export function usePaging() {
       const rail = target.closest('.space-dots')
       if (rail && (rail.scrollWidth > rail.clientWidth || rail.matches('.dragging-space'))) return
       const s = get()
-      if (
-        s.drag ||
-        s.editing ||
-        (s.panel && s.panel.kind !== 'theme' && !followsSpace(s)) ||
-        s.mediaFullscreen ||
-        s.intro ||
-        !s.focused
-      )
+      if (s.drag || s.editing || !allowsSidebarSwipe(s) || s.mediaFullscreen || s.intro || !s.focused)
         return
       const shift = e.shiftKey && !e.deltaX
       const dx =

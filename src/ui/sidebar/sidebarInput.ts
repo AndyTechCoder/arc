@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import { SidebarWheel } from '../../shared/paging'
-import { markSidebarSwipe } from '../browser/historySwipe'
+import { allowsSidebarSwipe, markSidebarSwipe } from '../browser/historySwipe'
 import { focusContent, moveSpace } from '../browser/navigation'
-import { get, request, showLibrary, followsSpace } from '../store'
+import { get, request, showLibrary } from '../store'
 
 // During a keyboard toggle, the painted lights travel in the same row
 // as the address controls. Hand them back to AppKit when the actual
@@ -77,13 +77,14 @@ function overSidebar(el: Element | null) {
     !s.drag &&
     !s.mediaFullscreen &&
     !s.editing &&
-    (!s.panel || s.panel.kind === 'theme' || followsSpace(s)) &&
+    allowsSidebarSwipe(s) &&
     !!el?.closest('.sidebar,.library') &&
     !el.closest('.media-layer,.dragging-space')
   )
 }
 
 export function stepSidebar(direction: number) {
+  markSidebarSwipe()
   const s = get()
   if (s.library) {
     if (direction > 0) {
@@ -115,10 +116,7 @@ export function observeSidebarInput(app: HTMLElement, tracking: () => boolean) {
       }
     }
     const direction = wheel.add(amount, time)
-    if (direction) {
-      markSidebarSwipe()
-      stepSidebar(direction)
-    }
+    if (direction) stepSidebar(direction)
   }
   function button(e: MouseEvent) {
     if ((e.button !== 3 && e.button !== 4) || !(e.target instanceof Element) || !overSidebar(e.target))

@@ -1,6 +1,14 @@
 import { historyDistance, type HistoryPhase } from '../../shared/historySwipe'
 import { backToReferrer } from '../../shared/workspace'
-import { current, get, followsSpace, liveViews, pageById, showLibrary } from '../store'
+import {
+  current,
+  get,
+  followsSpace,
+  liveViews,
+  pageById,
+  showLibrary,
+  type BrowserState,
+} from '../store'
 import { guestAction, moveSpace, focusContent } from './navigation'
 
 export function windowHistoryPhases(notify: (phase: HistoryPhase) => void) {
@@ -14,8 +22,28 @@ export function windowHistoryPhases(notify: (phase: HistoryPhase) => void) {
 
 let lastGesture = -Infinity
 let sidebarTracking = false
+// A hover preview belongs to its row. An explicit folder search, a menu
+// or an editor keeps the gesture until the user dismisses it.
+export function allowsSidebarSwipe(s: BrowserState) {
+  const panel = s.panel
+  if (!panel || panel.kind === 'theme' || followsSpace(s)) return true
+  return (
+    (panel.kind === 'recentPages' ||
+      panel.kind === 'appPreview' ||
+      panel.kind === 'pull' ||
+      (panel.kind === 'folder' && panel.hover === true)) &&
+    !document.querySelector('.tab-preview[data-menu]')
+  )
+}
+
+export function trackingSidebarSwipe() {
+  return sidebarTracking
+}
+
 export function markSidebarSwipe() {
   lastGesture = performance.now()
+  // Native gestures and side buttons don't necessarily send a DOM wheel.
+  document.dispatchEvent(new Event('arc:sidebar-swipe'))
 }
 
 // A held swipe outlives the short suppression interval for duplicate
@@ -23,7 +51,8 @@ export function markSidebarSwipe() {
 export function trackSidebarSwipe(active: boolean) {
   if (active === sidebarTracking) return
   sidebarTracking = active
-  markSidebarSwipe()
+  if (active) markSidebarSwipe()
+  else lastGesture = performance.now()
 }
 export function trackingPageSwipe() {
   return !!document.querySelector('.page-frame.visible .history-swipe.shown')
@@ -39,7 +68,7 @@ export function nativeSwipe({ x, y, direction }: { x: number; y: number; directi
     performance.now() - lastGesture < 250 ||
     trackingPageSwipe() ||
     !s.focused ||
-    (s.panel && s.panel.kind !== 'theme' && !followsSpace(s)) ||
+    !allowsSidebarSwipe(s) ||
     s.editing ||
     s.drag ||
     s.intro ||
@@ -53,6 +82,7 @@ export function nativeSwipe({ x, y, direction }: { x: number; y: number; directi
     if (!target) return
   }
   if (target?.closest('.sidebar,.library')) {
+    markSidebarSwipe()
     if (s.library && direction === 'left') {
       showLibrary()
       focusContent()
