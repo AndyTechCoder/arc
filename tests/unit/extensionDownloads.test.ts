@@ -125,7 +125,7 @@ test('numeric transfer handles stay in one Profile and are never recycled after 
   }
 })
 
-test('a requested extension download can only suggest one visible file and a web GET', () => {
+test('a requested extension download can only suggest a visible file and a web GET', () => {
   const url = 'https://files.example/Trip%20notes.txt?save=1#notes'
   assert.deepEqual(extensionDownload({ url }), {
     name: 'Trip notes.txt',
@@ -141,6 +141,10 @@ test('a requested extension download can only suggest one visible file and a web
     }).name,
     '泊まる.pdf',
   )
+  assert.equal(
+    extensionDownload({ url, filename: 'Trip.txt', conflictAction: 'overwrite' }).preferExisting,
+    true,
+  )
   for (const suffix of ['', '.%2E', '.env', 'foo%2Fbar', 'foo%5Cbar', '%', 'a%00', '%E2%80%AEexe.txt'])
     assert.equal(extensionDownload({ url: 'https://files.example/' + suffix }).name, 'Download')
   for (const patch of [
@@ -153,7 +157,7 @@ test('a requested extension download can only suggest one visible file and a web
     { method: 'POST' },
     { headers: [] },
     { body: 'text' },
-    { conflictAction: 'overwrite' },
+    { conflictAction: 'replace' },
     { saveAs: 0 },
     ...[
       '',
@@ -162,7 +166,7 @@ test('a requested extension download can only suggest one visible file and a web
       '.hidden',
       'file.',
       ' ',
-      'a/b',
+      'a/../b',
       'a\\b',
       'a:b',
       'a\nb',
@@ -202,7 +206,10 @@ test('download managers may suggest a stem, keeping the type and the user’s co
   for (const filename of [
     '../Private.txt',
     '/tmp/Private.txt',
-    'Folder/Private.txt',
+    'Folder/../Private.txt',
+    'App.app/Private.txt',
+    'Folder/Private.command',
+    'Folder/.hidden.txt',
     'Folder\\Private.txt',
     '.secrets.txt',
     'Notes.command',
@@ -239,4 +246,61 @@ test('download managers may suggest a stem, keeping the type and the user’s co
     'Web.html',
   ])
     assert.equal(filenameSuggestion(name, { filename: 'New' + name }), undefined)
+})
+
+test('extension download suggestions may name visible subfolders but never a path outside the download root', () => {
+  const url = 'https://art.example/work'
+  const to = (filename: string) => extensionDownload({ url, filename, saveAs: true })
+  assert.deepEqual(to('Travel albums/Italia 2026/泊まる.pdf'), {
+    address: new URL(url),
+    name: '泊まる.pdf',
+    folders: ['Travel albums', 'Italia 2026'],
+  })
+  for (const name of [
+    '/etc/hosts',
+    '~/Desktop/x.txt',
+    'C:/Users/me/x.txt',
+    'C:\\Users\\me\\x.txt',
+    '/x.txt',
+    'art//x.txt',
+    'art\\old/x.txt',
+    '.hidden/a.jpg',
+    'x/./a.jpg',
+    'art/../x',
+    'x/',
+    'art/.tmp',
+    'art/ x.txt',
+    'art/..',
+    'art /.file',
+    'art\u202e/x.txt',
+    'arc／work/x.txt',
+    '．．/x.txt',
+    'App.app/Contents/Info.plist',
+    'A.APP／Contents/x',
+    'Tool.APP/Contents/x',
+    'Archive.photoslibrary/2026/test.jpg',
+    'A.workflow/script.txt',
+    'Artists/com1.txt',
+    'con/NUL.zip',
+    'art/link.LNK',
+    'photo.scf',
+    'test.local/x.txt',
+    'art.{a}',
+    'aux/review.pdf',
+    'file.url',
+    'a/'.repeat(40) + 'x.txt',
+    'cafe/＂e.jpg',
+    'x'.repeat(221) + '/file.jpg',
+  ])
+    assert.throws(() => to(name), name)
+  assert.deepEqual(to('Travel 50%/Plate%20.jpg'), {
+    address: new URL(url),
+    folders: ['Travel 50_'],
+    name: 'Plate_20.jpg',
+  })
+  assert.deepEqual(filenameSuggestion('Photo.jpg', { filename: 'Summer/50%/Photo.jpg' }), {
+    filename: 'Photo.jpg',
+    folders: ['Summer', '50%'],
+    prompt: true,
+  })
 })

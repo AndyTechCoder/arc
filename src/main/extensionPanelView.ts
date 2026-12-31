@@ -1,10 +1,13 @@
 import { View, WebContentsView, type Extension } from 'electron'
+import { keyStroke } from '../shared/commands'
 import { extensionPage, panelTop, maxPanelWidth, type PanelHeading } from '../shared/extensionPanel'
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
 import { closingControls, deferDuringFocus, focusChild, foreground } from './desktopFrame'
 import { send, type WindowContext } from './windows'
 import { watchExtensionView } from './extensionViews'
+import { handleExtensionKey } from './menus'
+import { sheetActive } from './sheets'
 
 type Frame = { width: number; covered: boolean }
 type Options = {
@@ -80,15 +83,31 @@ export class ExtensionPanelView {
     page.on('before-mouse-event', (_e, input) => {
       if (input.type === 'mouseDown' && this.visible && this.frame && !this.frame.covered) gesture()
     })
-    page.on('before-input-event', (_e, input) => {
+    page.on('before-input-event', (event, input) => {
       if (
-        input.type === 'keyDown' &&
-        !input.isAutoRepeat &&
-        this.visible &&
-        this.frame &&
-        !this.frame.covered
+        input.type !== 'keyDown' ||
+        !this.visible ||
+        !this.frame ||
+        this.frame.covered ||
+        !page.isFocused()
       )
-        gesture()
+        return
+      const { ctx } = options
+      if (ctx.shieldPages || ctx.commandBarShield !== undefined || sheetActive(ctx)) return
+      // The panel can be the first responder. Resolve a bound shortcut
+      // before its document consumes the key, without granting a second
+      // user gesture to the extension hosting the focused editor.
+      if (
+        (input.meta || input.control || input.alt) &&
+        handleExtensionKey(
+          ctx,
+          event,
+          input,
+          keyStroke(input, process.platform === 'darwin', ctx.store.data.settings.shortcuts),
+        )
+      )
+        return
+      if (!input.isAutoRepeat) gesture()
     })
     page.on('page-title-updated', (_e, title) => {
       if (this.disposed) return

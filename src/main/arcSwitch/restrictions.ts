@@ -1,3 +1,4 @@
+import type { SwitchContentRule } from '../../shared/arcSwitch'
 import type { SitePreferences } from '../../shared/types'
 import { dict, type Dict } from '../../shared/arcFormat'
 import {
@@ -73,6 +74,36 @@ function expiration(row: Dict): number | undefined {
   return chromiumTime(row.expiration, true)
 }
 
+// Only ordinary content controls can be re-approved during Switch.
+// Keep this allowlist independent from the much larger set of blocks.
+const reviewable = new Map<string, SwitchContentRule['key']>([
+  ['javascript', 'javascript'],
+  ['images', 'images'],
+  ['sound', 'sound'],
+  ['popups', 'popups'],
+  ['background_sync', 'background-sync'],
+])
+
+// Chromium writes an explicit port, including :443 and :80. Require
+// that spelling for a grant. In particular, never turn a trailing dot,
+// Unicode lookalike or implicit wildcard into a different allowed site.
+function reviewRule(address: string, row: Dict, decisions: Map<string, boolean>) {
+  if (!address.endsWith(',*')) return
+  const raw = address.slice(0, -2)
+  const scope = contentPattern(raw)
+  if (!scope || !('origin' in scope)) return
+  const { origin } = scope
+  const url = new URL(origin)
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80')
+  const exact = url.protocol + '//' + url.hostname + ':' + port
+  // Different spellings of a decision for the same origin are ambiguous,
+  // even when encountered in reverse order. Never override a block.
+  decisions.set(
+    origin,
+    !decisions.has(origin) && row.setting === 1 && expiration(row) === 0 && raw === exact,
+  )
+}
+
 export function readRestrictions(
   profile: Dict,
   site: (origin: string, create?: boolean) => SitePreferences | undefined,
@@ -82,15 +113,23 @@ export function readRestrictions(
   const limits = new Set<string>()
   const patterns: PatternBlocks = {}
   const deadlines: TimedSiteBlocks = {}
+  const contentRules: Omit<SwitchContentRule, 'id'>[] = []
+  let tooManyRules = false
   const now = Date.now()
   let patternCount = 0
   let skipped = 0
   for (const [key, ...names] of rules) {
+    const permission = reviewable.get(key)
+    const decisions = new Map<string, boolean>()
     const fallback = restriction(key, defaults[key])
     if (fallback === 'block') for (const name of names) limits.add(name)
     if (fallback === 'partial') skipped++
     for (const [address, value] of Object.entries(dict(exceptions[key]))) {
       const row = dict(value)
+      if (permission && !tooManyRules) {
+        reviewRule(address, row, decisions)
+        if (decisions.size > patternLimit) tooManyRules = true
+      }
       const action = restriction(key, row.setting)
       if (!action) continue
       // A secondary origin restricts the exception to one embedder.
@@ -145,6 +184,15 @@ export function readRestrictions(
       }
       if (key === 'sound') target.muted = true
     }
+    if (permission && !tooManyRules)
+      for (const [origin, eligible] of decisions) {
+        if (!eligible) continue
+        if (contentRules.length >= patternLimit) {
+          tooManyRules = true
+          break
+        }
+        contentRules.push({ origin, key: permission })
+      }
   }
   // Permanent, exact-origin blocks are saved with the other site
   // preferences. Reconcile aliases in either order without creating a
@@ -158,5 +206,13 @@ export function readRestrictions(
       patternCount--
     }
   }
-  return { limits, skipped, patterns, deadlines, patternCount }
+  return {
+    limits,
+    skipped,
+    patterns,
+    deadlines,
+    patternCount,
+    contentRules: tooManyRules ? [] : contentRules,
+    tooManyRules,
+  }
 }

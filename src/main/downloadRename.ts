@@ -12,7 +12,7 @@ export interface NameInput {
 const supported =
   /^\.(?:pdf|txt|md|csv|rtf|docx|xlsx|pptx|odt|ods|odp|png|jpe?g|heic|avif|gif|webp|tiff?|mp4|m4a|mp3|wav|mov|webm|flac|zip)$/i
 const forbidden = /[\\/:*?"<>|\p{Cc}\p{Cf}\p{Cs}]/u
-const reserved = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:[. ]|$)/i
+export const reservedDownloadName = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:[. ]|$)/i
 const opaque =
   /^(?:(?:img|image|screenshot|download|untitled|file|document|attachment|report|invoice|statement|receipt|scan|export|data|photo|dsc)[ _-]*\d*|[0-9a-f_-]{10,}|\d+)$/i
 const generic =
@@ -25,7 +25,7 @@ export function nameInput(filename: string, title: string, host: string): NameIn
     name.startsWith('.') ||
     !supported.test(ext) ||
     forbidden.test(filename) ||
-    reserved.test(name) ||
+    reservedDownloadName.test(name) ||
     basename(filename) !== filename ||
     filename.length > 244
   )
@@ -38,7 +38,7 @@ function validatedStem(value: unknown) {
   const name = value.normalize('NFC').replace(/\s+/gu, ' ').trim()
   if (
     !/[\p{L}\p{N}]/u.test(name) ||
-    reserved.test(name) ||
+    reservedDownloadName.test(name) ||
     generic.test(name) ||
     name.startsWith('-') ||
     Buffer.byteLength(name) > 170 ||

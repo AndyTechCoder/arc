@@ -1,7 +1,6 @@
-import type { BigIntStats } from 'node:fs'
-import { lstat, opendir, realpath } from 'node:fs/promises'
+import { lstat, opendir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { archiveIdentity } from '../archiveResources'
+import { asDirectory, packageFolder, sameDirectory, type Directory } from '../downloadDirectory'
 import { downloadKey } from './downloadNames'
 
 export interface DownloadScan {
@@ -16,56 +15,10 @@ export class FolderLimit extends Error {
   }
 }
 
-interface Directory {
-  path: string
-  identity: string
-  device: bigint
-  depth: number
-  parent?: Directory
-}
-
-const asDirectory = (path: string, stat: BigIntStats, parent?: Directory): Directory => ({
-  path,
-  identity: archiveIdentity(stat),
-  device: stat.dev,
-  depth: parent ? parent.depth + 1 : 0,
-  parent,
-})
-
-// The file can keep its identity when a parent is replaced with a link to
-// the old directory. Check the directory chain as well as the final file.
-export async function sameDirectory(folder: Directory): Promise<boolean> {
-  try {
-    if (folder.parent && !(await sameDirectory(folder.parent))) return false
-    const stat = await lstat(folder.path, { bigint: true })
-    return (
-      stat.isDirectory() &&
-      archiveIdentity(stat) === folder.identity &&
-      (folder.parent !== undefined || (await realpath(folder.path)) === folder.path)
-    )
-  } catch {
-    return false
-  }
-}
-
 export interface DownloadCandidate {
   key: string
   path: string
   parent: Directory
-}
-
-// Only descend into ordinary folders. Never treat a Mac package as a
-// collection of downloads. Directory names come from the chooser and
-// directory entries, never from imported paths.
-const packageFolder =
-  /\.(?:app|appex|bundle|pkg|mpkg|framework|plugin|kext|sparsebundle|photoslibrary|photolibrary|musiclibrary|imovielibrary|pages|numbers|key|rtfd|xcodeproj|xcworkspace)$/i
-
-// Hold the identity from the chooser before any asynchronous paging
-// through the Profile's download history.
-export async function downloadRoot(folder: string) {
-  const stat = await lstat(folder, { bigint: true })
-  if (!stat.isDirectory()) throw Error('Choose a folder.')
-  return asDirectory(await realpath(folder), stat)
 }
 
 export async function downloadCandidates(

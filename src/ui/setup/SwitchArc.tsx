@@ -74,7 +74,7 @@ import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
 import { BlockListInvitation, ReviewBlockLists } from './ReviewBlocking'
-import { LittleSites, SiteChoices } from './SiteChoices'
+import { ContentRules, LittleSites, SiteChoices } from './SiteChoices'
 import { DNSInvitation, ReviewDNS } from './ReviewDNS'
 import { GraphicsInvitation, ReviewGraphics } from './ReviewGraphics'
 import { CookieInvitation, ReviewCookies } from './ReviewCookies'
@@ -808,6 +808,11 @@ function Options({
           )}
         </section>
       )}
+      <ContentRules
+        profiles={selected}
+        checked={choice.contentRules ?? []}
+        onChange={(contentRules) => update({ ...choice, contentRules })}
+      />
       {selected.some((p) => p.cookieReview) && (
         <section className="switch-card switch-list">
           {selected.map(
@@ -1371,6 +1376,7 @@ function Receipt({
               quantity(r.spaces, 'Space'),
               quantity(r.pages, 'page'),
               quantity(r.folders, 'folder'),
+              ...(r.contentRuleCount ? [quantity(r.contentRuleCount, 'site exception')] : []),
               ...(r.littleSiteCount ? [quantity(r.littleSiteCount, 'Little Arc site')] : []),
               ...switchCategories.flatMap(([k, title]) =>
                 r.counts[k]
@@ -2165,6 +2171,9 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                 }}
                 toggle={() => {
                   const profiles = change(choice.profiles, p.id)
+                  const removedRules = new Set(
+                    profiles.includes(p.id) ? [] : p.contentRules?.map((rule) => rule.id),
+                  )
                   const available = new Set(
                     preview.profiles
                       .filter((p) => profiles.includes(p.id))
@@ -2181,6 +2190,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                       Object.fromEntries(
                         Object.entries(choice.resumePins).filter(([id]) => profiles.includes(id)),
                       ),
+                    contentRules: choice.contentRules?.filter((id) => !removedRules.has(id)),
                     littleSites: profiles.includes(p.id)
                       ? choice.littleSites
                       : choice.littleSites?.filter((site) => !p.littleSites?.includes(site)),

@@ -1,5 +1,5 @@
 import type { Page } from 'playwright'
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, writeFile, readdir, realpath, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 import { focusNativeWindow } from './nativeMenu'
@@ -997,5 +997,257 @@ test('an extension overwrite hint requires a native decision and declining keeps
     for (const name of ['Guide.txt', 'Existing (1).txt'])
       await expect(readFile(join(d.profile, name))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(requests()).toBe(1)
+  })
+})
+
+test('an extension can suggest subfolders, with no transfer or new default without approval', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const url = await d.guest<string>('document.querySelector("#file").href')
+    const root = await realpath(d.profile)
+    const folder = join(root, 'Travel', 'Rome 2026')
+    const file = join(folder, 'Image.txt')
+    await mkdir(join(root, 'Travel'))
+    await d.app.evaluate(({ dialog }) => {
+      const questions: Electron.MessageBoxOptions[] = []
+      const saves: Electron.SaveDialogOptions[] = []
+      Reflect.set(globalThis, 'reviews', { questions, saves })
+      dialog.showMessageBox = async (_win, options?: Electron.MessageBoxOptions) => {
+        questions.push(options!)
+        return { response: questions.length === 1 ? 0 : 1, checkboxChecked: false }
+      }
+      dialog.showSaveDialog = async (_win, options?: Electron.SaveDialogOptions) => {
+        saves.push(options!)
+        const allow = saves.length === 2
+        return { canceled: !allow, filePath: allow ? options!.defaultPath! : '' }
+      }
+    })
+    const start = (filename = 'Travel/Rome 2026/Image.txt') =>
+      options.evaluate(
+        async ({ url, filename }) => {
+          try {
+            return await chrome.downloads.download({ url, filename })
+          } catch {
+            return 'cancelled'
+          }
+        },
+        { url, filename },
+      )
+    const reviews = () => d.app.evaluate(() => Reflect.get(globalThis, 'reviews'))
+    expect(await start()).toBe('cancelled')
+    expect(await readdir(join(root, 'Travel'))).toEqual([])
+    expect(await reviews()).toMatchObject({
+      questions: [
+        {
+          message: 'Create folders for this download?',
+          detail: expect.stringContaining('Travel / Rome 2026'),
+          defaultId: 0,
+          cancelId: 0,
+        },
+      ],
+      saves: [],
+    })
+    expect((await reviews()).questions[0].detail).toContain(
+      new URL(url).origin + ' requested by “Transfer manager”',
+    )
+    expect(await start()).toBe('cancelled')
+    expect((await reviews()).saves[0].defaultPath).toBe(file)
+    expect(await readdir(join(root, 'Travel'))).toEqual([])
+    expect(requests()).toBe(0)
+    await mkdir(folder)
+    await writeFile(file, 'Keep')
+    const id = await start()
+    expect(id).toBeGreaterThan(0)
+    if (typeof id !== 'number') throw Error('Missing download')
+    expect(requests()).toBe(1)
+    finish()
+    const output = join(folder, 'Image (1).txt')
+    await expect
+      .poll(() => search(options, id))
+      .toMatchObject([{ filename: 'Image (1).txt', state: 'complete' }])
+    expect(await readFile(file, 'utf8')).toBe('Keep')
+    expect(await readFile(output, 'utf8')).toBe('A'.repeat(64000) + 'B'.repeat(96000))
+    expect(JSON.stringify(await events(options))).not.toContain('Rome 2026')
+    expect(await start('Another.txt')).toBe('cancelled')
+    const { questions, saves } = await reviews()
+    expect(questions).toHaveLength(2)
+    expect(saves.map((item: Electron.SaveDialogOptions) => item.defaultPath)).toEqual([
+      file,
+      output,
+      join(d.profile, 'Another.txt'),
+    ])
+    expect(requests()).toBe(1)
+  })
+})
+
+test('changing a suggested parent folder after approval cannot redirect the incoming file', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const url = await d.guest<string>('document.querySelector("#file").href')
+    const root = await realpath(d.profile)
+    const folder = join(root, 'Photos')
+    const held = join(root, 'Held')
+    await mkdir(folder)
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showSaveDialog = async (_win, options?: Electron.SaveDialogOptions) => ({
+        canceled: false,
+        filePath: options!.defaultPath!,
+      })
+    })
+    const id = await options.evaluate(
+      (url) => chrome.downloads.download({ url, filename: 'Photos/Spring.txt' }),
+      url,
+    )
+    expect(requests()).toBe(1)
+    await rename(folder, held)
+    await mkdir(folder)
+    finish()
+    await expect.poll(() => search(options, id)).toMatchObject([{ state: 'interrupted' }])
+    expect(await readdir(folder)).toEqual([])
+    expect(await readdir(held)).toEqual([])
+  })
+})
+
+test('the user picks the file when an extension suggests replacement in a subfolder', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = await realpath(d.profile)
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), root)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+  const output = join(root, 'Holiday', 'Outline.txt')
+  await d.app.evaluate(({ dialog }) => {
+    const confirmed: Electron.SaveDialogOptions[] = []
+    Reflect.set(globalThis, 'filesAsked', confirmed)
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+    dialog.showSaveDialog = async (_win, opts?: Electron.SaveDialogOptions) => {
+      confirmed.push(opts!)
+      const cancel = confirmed.length === 2
+      return { canceled: cancel, filePath: cancel ? '' : opts!.defaultPath! }
+    }
+  })
+  const start = () =>
+    options.evaluate(async (url) => {
+      try {
+        return await chrome.downloads.download({
+          url,
+          filename: 'Holiday/Outline.txt',
+          conflictAction: 'overwrite',
+          saveAs: false,
+        })
+      } catch {
+        return 'cancelled'
+      }
+    }, d.url + 'download')
+  const first = await start()
+  expect(first).toBeGreaterThan(0)
+  await expect
+    .poll(() => search(options, Number(first)))
+    .toMatchObject([{ filename: 'Outline.txt', state: 'complete' }])
+  expect(await readFile(output, 'utf8')).toBe('Travel journal')
+  await writeFile(output, 'Keep my edits')
+  expect(await start()).toBe('cancelled')
+  expect(await readFile(output, 'utf8')).toBe('Keep my edits')
+  expect(await search(options)).toHaveLength(1)
+  const replacement = await start()
+  expect(replacement).toBeGreaterThan(0)
+  await expect
+    .poll(() => search(options, Number(replacement)))
+    .toMatchObject([{ filename: 'Outline.txt', state: 'complete' }])
+  expect(await readFile(output, 'utf8')).toBe('Travel journal')
+  expect(await readdir(join(root, 'Holiday'))).toEqual(['Outline.txt'])
+  const choices: Electron.SaveDialogOptions[] = await d.app.evaluate(() =>
+    Reflect.get(globalThis, 'filesAsked'),
+  )
+  expect(choices.map((c) => c.defaultPath)).toEqual([output, output, output])
+  for (const choice of choices) {
+    expect(choice.message).toContain('Transfer manager')
+    expect(choice.message).toContain('replace')
+    expect(choice.properties).toContain('showOverwriteConfirmation')
+  }
+})
+
+test('page downloads honor a manager’s subfolder only after saving, and keep local directories private', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const root = await realpath(d.profile)
+    const folder = join(root, 'Lectures', 'Art 50%')
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showSaveDialog = async (_win, opts?: Electron.SaveDialogOptions) => {
+        Reflect.set(globalThis, 'nestedChoice', opts)
+        return new Promise((resolve) =>
+          Reflect.set(globalThis, 'saveNested', () =>
+            resolve({ canceled: false, filePath: opts!.defaultPath! }),
+          ),
+        )
+      }
+    })
+    await options.evaluate(() => {
+      chrome.downloads.onDeterminingFilename.addListener((_, suggest) => {
+        suggest({ filename: 'Lectures/Art 50%/Sketch.txt', conflictAction: 'uniquify' })
+      })
+    })
+    await d.guestClick('#file')
+    await expect
+      .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'nestedChoice')))
+      .toMatchObject({
+        defaultPath: join(folder, 'Sketch.txt'),
+        message: 'Filename suggested by Transfer manager',
+      })
+    finish()
+    // The server can finish while the native picker still owns the file.
+    expect(await readdir(folder)).toEqual([])
+    await d.app.evaluate(() => Reflect.get(globalThis, 'saveNested')())
+    await expect
+      .poll(() => search(options))
+      .toMatchObject([{ filename: 'Sketch.txt', state: 'complete' }])
+    expect((await readFile(join(folder, 'Sketch.txt'))).length).toBe(160000)
+    expect(requests()).toBe(1)
+    const all = JSON.stringify(await events(options))
+    expect(all).not.toContain('Lectures')
+    expect(all).not.toContain(d.profile)
+  })
+})
+
+test('revoking a download manager while its proposed folders await approval leaves the disk unchanged', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const { options, review, remove } = await optionalManager(d)
+    await options.evaluate(() => {
+      chrome.downloads.onDeterminingFilename.addListener((_, suggest) => {
+        suggest({ filename: 'Reading/Itinerary.txt' })
+      })
+    })
+    await review('Allow')
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () =>
+        new Promise((resolve) =>
+          Reflect.set(globalThis, 'approveFolders', () =>
+            resolve({ response: 1, checkboxChecked: false }),
+          ),
+        )
+      dialog.showSaveDialog = async () => {
+        Reflect.set(globalThis, 'staleSave', true)
+        return { canceled: true, filePath: '' }
+      }
+    })
+    await d.guestClick('#file')
+    await expect.poll(() => d.app.evaluate(() => Reflect.has(globalThis, 'approveFolders'))).toBe(true)
+    await remove()
+    finish()
+    await d.app.evaluate(() => Reflect.get(globalThis, 'approveFolders')())
+    await review('Allow')
+    await expect.poll(() => search(options)).toEqual([])
+    expect(await d.app.evaluate(() => Reflect.has(globalThis, 'staleSave'))).toBe(false)
+    expect((await readdir(d.profile)).includes('Reading')).toBe(false)
   })
 })

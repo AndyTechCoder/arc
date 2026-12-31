@@ -2,6 +2,7 @@ import { lstatSync, mkdtempSync, rmSync, rmdirSync } from 'node:fs'
 import { lstat, mkdtemp, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join, parse } from 'node:path'
 import { publishNew } from './pageArchive'
+import { sameDirectory, type Directory } from './downloadDirectory'
 import { fileStamp } from './downloadRename'
 
 // Compare in-flight claims before Chromium has created any files. On
@@ -60,18 +61,22 @@ export function freeDownloadPath(directory: string, filename: string, active: st
 export interface DownloadTarget {
   path: string
   replace?: string
+  parent?: Directory
 }
 
 // A native Save panel can authorize replacement. An automatic filename
 // can only ever create a new file.
-export async function chosenDownload(path: string): Promise<DownloadTarget> {
+export async function chosenDownload(path: string, parent?: Directory): Promise<DownloadTarget> {
+  if (parent && (dirname(path) !== parent.path || !(await sameDirectory(parent))))
+    throw Error('The destination folder changed.')
   const stat = await lstat(path, { bigint: true }).catch((e) => {
     if (e.code !== 'ENOENT') throw e
     return undefined
   })
-  if (!stat) return { path }
+  const target: DownloadTarget = parent ? { path, parent } : { path }
+  if (!stat) return target
   if (!stat.isFile() || stat.nlink !== 1n) throw Error('Choose a regular file.')
-  return { path, replace: [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join(':') }
+  return { ...target, replace: [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join(':') }
 }
 
 // An automatic transfer writes beside its destination to keep the bytes
@@ -147,6 +152,7 @@ export function holdDownload(root: string, filename: string, besideDestination =
       holding.get(directory) !== slot ||
       !original(directory, slot) ||
       !(await fileStamp(path, bytes)) ||
+      (target.parent && !(await sameDirectory(target.parent))) ||
       !current() ||
       !original(directory, slot)
     )
@@ -159,7 +165,7 @@ export function holdDownload(root: string, filename: string, besideDestination =
     try {
       const prepared = join(scratch, basename(target.path))
       await publishNew(path, prepared)
-      const now = await chosenDownload(target.path)
+      const now = await chosenDownload(target.path, target.parent)
       if (!current() || now.replace !== target.replace)
         throw Error('The destination changed during the download.')
       await rename(prepared, target.path)

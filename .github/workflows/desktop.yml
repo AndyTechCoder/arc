@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Actions type on Mac and test editing ordinary and rich fields
+      - name: Check panel shortcuts, folder consent, naming and reviewed site exceptions on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts commandPaint.spec.ts arcSwitch.spec.ts actionSample.spec.ts pasteAndGo.spec.ts -g 'Back and Forward resolve|Actions scrolls|Actions cuts|Actions edits|Actions shows|window actions keep|commandPaint.spec.ts|command usage from Arc|Mac command symbol optical samples|pasteAndGo.spec.ts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPanel.spec.ts extensionDownloads.spec.ts arcSwitch.spec.ts -g 'the first shortcut in a focused|revoking a download manager|page downloads honor|the user picks the file when|an extension overwrite hint|an extension can suggest subfolders|changing a suggested parent|same-URL page|a worker gets a real tray|Switch can check subfolders|Switch reconnects local downloads|Switch restores only reviewed|Little Arc site review restores|reviewing ad blocker lists' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -1,4 +1,5 @@
 import type { Download } from '../shared/types'
+import { suggestedFile, visibleName } from './downloadDirectory'
 import { openableDownload, runningDownload } from '../shared/downloads'
 import { webURL } from '../shared/webURL'
 
@@ -187,26 +188,14 @@ export function downloadFilter(raw: unknown) {
   }
 }
 
-// A requested filename is one visible component. Do not let an extension
-// choose a directory, disguise the suffix with bidi controls, or pass
-// text to the Save panel that a filesystem would silently truncate.
-function visibleName(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.trim() === value &&
-    !!value &&
-    !/^[.]|[.]$|[\\/:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value) &&
-    value.isWellFormed() &&
-    Buffer.byteLength(value) <= 220
-  )
-}
-
 export function extensionDownload(raw: unknown) {
   function unsupported(): never {
-    throw Error('Choose an HTTPS link and a plain filename for this download.')
+    throw Error('Choose an HTTPS link and a visible relative filename for this download.')
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) unsupported()
   const { url, filename, method, saveAs, conflictAction } = raw as Record<string, unknown>
+  // Chromium strips percent signs from the download creator’s proposal.
+  const file = typeof filename === 'string' ? suggestedFile(filename.replaceAll('%', '_')) : undefined
   if (
     Object.keys(raw).some(
       (key) => !['url', 'filename', 'method', 'saveAs', 'conflictAction'].includes(key),
@@ -214,10 +203,13 @@ export function extensionDownload(raw: unknown) {
     typeof url !== 'string' ||
     url.length > 16_384 ||
     /[\p{Cc}\\]/u.test(url) ||
-    (filename !== undefined && !visibleName(filename)) ||
+    (filename !== undefined && !file) ||
     (saveAs !== undefined && typeof saveAs !== 'boolean') ||
     (method !== undefined && method !== 'GET') ||
-    (conflictAction !== undefined && conflictAction !== 'uniquify' && conflictAction !== 'prompt')
+    (conflictAction !== undefined &&
+      conflictAction !== 'uniquify' &&
+      conflictAction !== 'prompt' &&
+      conflictAction !== 'overwrite')
   )
     unsupported()
   const address = webURL(url)
@@ -233,21 +225,25 @@ export function extensionDownload(raw: unknown) {
   } catch {
     /* use the default name */
   }
-  return { address, name: filename ?? (visibleName(suggested) ? suggested : 'Download') }
+  return {
+    address,
+    ...(file ?? { name: visibleName(suggested) ? suggested : 'Download' }),
+    ...(conflictAction === 'overwrite' && { preferExisting: true }),
+  }
 }
 
 // A manager may change the visible stem of a document, image or media
-// file. It cannot change the type, select a directory, hide the file
-// or authorize replacement. "overwrite" needs the same native approval
-// as "prompt", even when automatic saving is enabled in the Profile.
+// file. It cannot change the type, hide the file or authorize replacement.
+// A subfolder or overwrite hint always opens the native Save panel.
 export function filenameSuggestion(original: string, value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return
-  const { filename, conflictAction } = value as Record<string, unknown>
+  const { filename: path, conflictAction } = value as Record<string, unknown>
+  const file = suggestedFile(path)
+  if (!file) return
+  const { name: filename, folders } = file
   if (
     !visibleName(original) ||
     !openableDownload({ path: original }) ||
-    !visibleName(filename) ||
-    !visibleName(filename.normalize('NFKC')) ||
     !filename.endsWith(original.slice(original.lastIndexOf('.'))) ||
     filename.slice(0, filename.lastIndexOf('.')).trimEnd().endsWith('.') ||
     Object.keys(value).some((key) => key !== 'filename' && key !== 'conflictAction') ||
@@ -255,5 +251,9 @@ export function filenameSuggestion(original: string, value: unknown) {
       !['uniquify', 'prompt', 'overwrite'].some((action) => action === conflictAction))
   )
     return
-  return { filename, prompt: conflictAction === 'prompt' || conflictAction === 'overwrite' }
+  return {
+    filename,
+    ...(folders && { folders }),
+    prompt: !!folders || conflictAction === 'prompt' || conflictAction === 'overwrite',
+  }
 }

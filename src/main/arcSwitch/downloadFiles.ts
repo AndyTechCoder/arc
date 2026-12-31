@@ -4,13 +4,8 @@ import { open } from 'node:fs/promises'
 import { basename } from 'node:path'
 import type { Download } from '../../shared/types'
 import { archiveVersion } from '../archiveResources'
-import {
-  downloadCandidates,
-  downloadRoot,
-  sameDirectory,
-  type DownloadCandidate,
-  type DownloadScan,
-} from './downloadTree'
+import { downloadRoot, sameDirectory } from '../downloadDirectory'
+import { downloadCandidates, type DownloadCandidate, type DownloadScan } from './downloadTree'
 import { fileStamp } from '../downloadRename'
 import { downloadKey, sameDownloadType } from './downloadNames'
 

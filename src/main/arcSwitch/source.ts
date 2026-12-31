@@ -563,6 +563,10 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       },
       developer,
     )
+    if (profile.tooManyRules)
+      files.problem(
+        directory + ' · Too many site exceptions to review. Check Site settings after switching.',
+      )
     if (profile.skippedRestrictions)
       files.problem(
         directory +
@@ -733,6 +737,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       avatarColors: profile.changes.avatarColors,
       littleSites: prefs.littleSites.byProfile.get(directory),
       searchOrigin: profile.defaultSearch?.origin,
+      ...(profile.contentRules.length && {
+        contentRules: profile.contentRules.map((rule) => ({ ...rule, id: uid() })),
+      }),
       cookieReview: profile.cookieReview,
       archiveHours: profile.changes.archiveHours,
       downloadFolder: profile.downloadFolder,

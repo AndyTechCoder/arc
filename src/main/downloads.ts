@@ -1,4 +1,5 @@
-import { askApplicationSync } from './browserQuestions'
+import { askApplication, askApplicationSync } from './browserQuestions'
+import { downloadRoot, prepareDownloadFolders, sameDirectory } from './downloadDirectory'
 import { insecureDownload } from './insecureDownload'
 import { downloadReview } from './downloadReview'
 import { canUseMax } from './maxPolicy'
@@ -230,22 +231,73 @@ export function chooseHeldFile(
   profileId: ID,
   name: string,
   current: () => boolean,
-  message?: string,
+  {
+    message,
+    folders,
+    preferExisting,
+  }: { message?: string; folders?: readonly string[]; preferExisting?: boolean } = {},
 ) {
   const panel = (panels.get(ctx) ?? Promise.resolve()).then(async () => {
     if (!current() || ctx.window.isDestroyed()) return
     // Resolve only when this sheet reaches the front. A preceding sheet
     // may just have selected a different project folder.
-    const folder = saveDirectory(ctx, profileId, downloadsDirectory(ctx, profileId))
-    const choice = await dialog.showSaveDialog(ctx.window, {
-      defaultPath: availablePath(folder.directory, name),
-      ...(message && { title: message, message }),
-    })
-    if (choice.canceled || !choice.filePath || !current()) return
-    const target = await chosenDownload(choice.filePath)
-    if (!current()) return
-    folder.remember(dirname(target.path))
-    return target
+    const base = downloadsDirectory(ctx, profileId)
+    const folder = saveDirectory(ctx, profileId, base)
+    const eligible = () =>
+      !ctx.window.isDestroyed() && current() && (!folders || downloadsDirectory(ctx, profileId) === base)
+    const proposal =
+      folders &&
+      (await prepareDownloadFolders(base, folders, eligible, async () => {
+        const answer = await askApplication(ctx.window, {
+          type: 'question',
+          message: 'Create folders for this download?',
+          detail:
+            (message ?? 'Download') +
+            '\n\nCreate “' +
+            folders.join(' / ') +
+            '” in “' +
+            base +
+            '”.\n\nChoose the filename in the next window.',
+          buttons: ['Cancel', 'Create Folders'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        })
+        return answer.response === 1
+      }))
+    if (folders && !proposal) return
+    let keep = false
+    try {
+      if (!eligible()) return
+      // “overwrite” is only a suggested name. The user must confirm the
+      // destination, including replacement, in the native Save panel.
+      const at = proposal?.directory.path ?? folder.directory
+      const choice = await dialog.showSaveDialog(ctx.window, {
+        defaultPath: preferExisting ? join(at, basename(name)) : availablePath(at, name),
+        ...(message && {
+          title: message,
+          message: preferExisting
+            ? message + '\nThe extension asked to replace a file. Choose a different name to keep both.'
+            : message,
+        }),
+        properties: ['showOverwriteConfirmation'],
+      })
+      if (choice.canceled || !choice.filePath || !eligible()) return
+      if (proposal && !(await sameDirectory(proposal.directory))) return
+      const selected = proposal && (await downloadRoot(dirname(choice.filePath)))
+      const suggested = !!proposal && proposal.directory.identity === selected?.identity
+      const parent = suggested ? proposal.directory : selected
+      const path = parent ? join(parent.path, basename(choice.filePath)) : choice.filePath
+      const target = await chosenDownload(path, parent)
+      if (!eligible()) return
+      // An extension-specific folder must not become the starting point
+      // for an unrelated Save panel or nest the next suggestion twice.
+      if (!suggested) folder.remember(dirname(target.path))
+      keep = suggested
+      return target
+    } finally {
+      if (!keep) await proposal?.discard()
+    }
   })
   panels.set(
     ctx,
@@ -552,6 +604,8 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         data.insecure = true
       }
       let message: string | undefined
+      let folders: string[] | undefined
+      let accepted = current
       if (determine) {
         if (!transfer.item && data.state !== 'completed') return cancel()
         // The network may finish before the reply. Keep the original
@@ -571,14 +625,18 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
           suggested = true
           ask ||= choice.prompt
           message = 'Filename suggested by ' + choice.manager
+          if (choice.folders) {
+            folders = choice.folders
+            accepted = () => current() && choice.current()
+          }
         }
       }
       const chosen =
         request?.target ??
         (ask
-          ? await chooseHeldFile(chooser, profileId, filename, current, message)
+          ? await chooseHeldFile(chooser, profileId, filename, accepted, { message, folders })
           : { path: nextDestination() })
-      if (!chosen || !current() || inUse(chosen.path)) return cancel()
+      if (!chosen || !accepted() || inUse(chosen.path)) return cancel()
       delete transfer.review
       delete transfer.discardReview
       target = chosen

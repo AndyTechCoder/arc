@@ -385,32 +385,6 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
     })
   }
   await d.snap(info.outputPath('actions-pinned.png'))
-  if (process.platform === 'darwin') {
-    const rule = await p.addStyleTag({ content: '/* label samples */' })
-    const variants = [
-      ['control', 600, 0.275, 0.24,   0.2, 670, 2.03, 0.17, 7, 4, 'none'],
-      ['stroke1', 600, 0.28,  0.21,  0.19, 670, 2.03, 0.18, 5, 6, 'none'],
-      ['stroke2', 600, 0.28,  0.23,   0.2, 670, 2.03, 0.17, 6, 5, 'translateY(1px)'],
-      ['weight1', 600, 0.28,  0.21,   0.2, 685, 2.00, 0.16, 5, 6, 'translateY(1px)'],
-      ['weight2', 600, 0.28,  0.24,   0.2, 690, 2.05, 0.17, 5, 6, 'translateY(0.5px)'],
-      ['weight3', 600, 0.28,  0.21,   0.2, 725, 2.15, 0.13, 5, 6, 'translateY(0.575px)'],
-      ['mix',     600, 0.28,  0.21,  0.185,700, 2.10, 0.15, 5, 6, 'translateY(0.65px)'],
-    ] as const
-    for (const vals of variants) {
-      await rule.evaluate((el,[,weight,heading,field,rest,cap,track,ink,left,right,shift])=>{
-        const prefix='.mac .centered .command:has(.scope[data-actions]) '
-        el.textContent = [
-          '.scope[data-actions]{font-weight:'+weight+';-webkit-text-stroke-width:'+heading+'px;}',
-          '.command-input input::placeholder{-webkit-text-stroke-width:'+field+'px;}',
-          '.result:not(.selected) .result-main strong{-webkit-text-stroke-width:'+rest+'px;display:inline-block;transform:'+shift+';}',
-          '.result kbd{font-weight:'+cap+';letter-spacing:'+track+'px;-webkit-text-stroke-width:'+ink+'px;padding-left:'+left+'px;padding-right:'+right+'px;}',
-        ].map((rule)=>prefix+rule).join('\n')
-      },vals)
-      await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
-      await d.snap(info.outputPath('variants-'+vals[0]+'.png'))
-    }
-    await rule.evaluate(el=>el.remove())
-  }
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
   await expect(rows.nth(5)).toBeInViewport({ ratio: 1 })
   await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(50)
