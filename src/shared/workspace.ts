@@ -315,6 +315,16 @@ export function listAt(data: Workspace, pos: Position): ID[] | undefined {
   return pos.zone === 'favorites' ? profileFor(data, space).favorites : space[pos.zone]
 }
 
+// An empty folder has no tab to reset. Closed folders and Favorites
+// still participate, even in a Space whose only visible rows are Today.
+export function hasPinnedTabs(data: Workspace, space: Space) {
+  const hasTab = (id: ID): boolean => {
+    const item = data.items[id]
+    return item?.kind === 'tab' || (item?.kind === 'folder' && item.children.some(hasTab))
+  }
+  return profileFor(data, space).favorites.some(hasTab) || space.pinned.some(hasTab)
+}
+
 type Expansion = import('./folderListing').FolderLayout
 
 export function descendants(data: Workspace, ids: ID[], visibleOnly = false, layout?: Expansion): ID[] {

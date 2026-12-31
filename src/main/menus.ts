@@ -40,7 +40,14 @@ import { editItems } from './editItems'
 import { printableSelection, selectedWebAddress } from './menuSelection'
 import { maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
-import { MAX_PANES, hasArchive, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
+import {
+  MAX_PANES,
+  hasArchive,
+  hasPinnedTabs,
+  hiddenSpaceHeader,
+  profileFor,
+  spaceById,
+} from '../shared/workspace'
 import { downloadAs } from './downloads'
 import { mediaAction } from './pageMedia'
 import { searchProvider, searchURL, webURL } from '../shared/urls'
@@ -176,10 +183,7 @@ export function syncViewMenu(ctx: WindowContext) {
   command('reveal', main && page)
   command('newFolder', browser, actions.newFolder.title)
   command('clearToday', main && space.today.length > 0)
-  command(
-    'resetSpace',
-    browser && (space.pinned.length > 0 || !!profileFor(ctx.store.data, space).favorites.length),
-  )
+  command('resetSpace', browser && hasPinnedTabs(ctx.store.data, space))
   for (const id of pageCommands) {
     const label =
       id === 'devMode'

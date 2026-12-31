@@ -161,6 +161,7 @@ function ActionKeys({ id }: { id: string }) {
   const keys = useUI((s) => s.data.settings.shortcuts)
   if (id === 'settings' || id === 'reveal') return null
   if (id === 'quit') return isMac() ? <kbd>⌘Q</kbd> : null
+  if (id === 'newFolder' && isMac() && !Object.hasOwn(keys, id)) return null
   const binding = id === 'settings:General' ? 'settings' : actionBinding(id)
   // Arc uses a decorative heart here. It has no keyboard equivalent.
   if (id === 'defaultBrowser' && isMac() && !Object.hasOwn(keys, id))
@@ -170,6 +171,8 @@ function ActionKeys({ id }: { id: string }) {
       ? (commandsById.get(id)?.key ?? '')
       : keyFor(binding, keys, isMac())
   const text = shortcutText(stroke, isMac())
+  if (isMac() && stroke.endsWith('+Space'))
+    return <kbd aria-label={text}>{text.replace(/Space$/, '␣')}</kbd>
   return text ? <kbd>{text}</kbd> : null
 }
 

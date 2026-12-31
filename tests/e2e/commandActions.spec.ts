@@ -299,7 +299,12 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
   await expect(keycap('Open General Preferences')).toHaveText(
     process.platform === 'darwin' ? '⌘,' : 'Ctrl+,',
   )
-  if (process.platform === 'darwin') await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
+  if (process.platform === 'darwin') {
+    await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
+    await expect(keycap('New Folder…')).toHaveCount(0)
+    await expect(keycap('Reveal Current Tab')).toHaveText('⌃␣')
+    await expect(keycap('Reveal Current Tab')).toHaveAttribute('aria-label', '⌃Space')
+  }
   await expect(box).toHaveCSS('height', '264px')
   await expect(rows.nth(4)).toBeInViewport({ ratio: 1 })
   await expect(rows.nth(5)).not.toBeInViewport({ ratio: 0.2 })
@@ -374,7 +379,12 @@ test('window actions keep shortcut hints on the right rows and Quit goes through
   data.onboarded = true
   data.settings.warnBeforeQuit = true
   data.settings.devLocalhost = false
-  data.settings.shortcuts = { ...data.settings.shortcuts, sidebar: 'Mod+Alt+S', reveal: 'Mod+Alt+K' }
+  data.settings.shortcuts = {
+    ...data.settings.shortcuts,
+    sidebar: 'Mod+Alt+S',
+    reveal: 'Mod+Alt+K',
+    newFolder: 'Mod+Alt+Y',
+  }
   const space = data.spaces[0]
   openTab(data, d.url, { spaceId: space.id, zone: 'today' })
   await d.shutdown()
@@ -392,6 +402,7 @@ test('window actions keep shortcut hints on the right rows and Quit goes through
       p.getByRole('option').filter({ has: p.getByText(title, { exact: true }) })
     const mac = process.platform === 'darwin'
     await expect(row('Minimize Window').locator('kbd')).toHaveText(mac ? '⌘M' : 'Ctrl+M')
+    await expect(row('New Folder…').locator('kbd')).toHaveText(mac ? '⌥⌘Y' : 'Ctrl+Alt+Y')
     await expect(row('Hide Arc')).toHaveCount(mac ? 1 : 0)
     await expect(row('Toggle Sidebar').locator('kbd')).toHaveText(mac ? '⌥⌘S' : 'Ctrl+Alt+S')
     await expect(row('Reveal Current Tab').locator('kbd')).toHaveText(mac ? '⌥⌘K' : 'Ctrl+Alt+K')

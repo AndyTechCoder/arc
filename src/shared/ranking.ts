@@ -44,6 +44,7 @@ import {
   MAX_PANES,
   MAX_FAVORITES,
   hasArchive,
+  hasPinnedTabs,
   hiddenSpaceHeader,
   profileFor,
   tabById,
@@ -494,7 +495,8 @@ function actionTitle(args: Query, action: Command) {
   if ((id === 'hideOthers' || id === 'hideArc') && !args.mac) return
   if (id === 'settings') return 'Settings'
   if (id === 'close' && tab && activePage(tab).home) return 'Close Tab'
-  if (id === 'resetSpace') return 'Reset all tabs in this Space'
+  if (id === 'resetSpace')
+    return hasPinnedTabs(args.data, args.space) ? 'Reset all tabs in this Space' : undefined
   if (id === 'rename') return 'Rename Current Tab…'
   if (id === 'favorite' && tab) {
     const saved = profileFor(args.data, args.space).favorites
