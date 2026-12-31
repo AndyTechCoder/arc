@@ -322,6 +322,8 @@ For web PDFs, choose **More Settings → Privacy and security → Site settings 
 
 Under **More Settings → Performance**, choose a Memory Saver level. Moderate waits six hours, Balanced four hours and Maximum two hours. Repeatedly revisited tabs can stay live longer. Use **Custom timer** for a fixed delay. Turning Memory Saver off remembers your selection. [How Memory Saver works](docs/privacy.md#inactive-tabs)
 
+Turn on **Inactive tabs appearance** to mark unloaded tabs with a dotted ring. To decide when to pause a busy tab, turn on **Performance issue alerts** and turn off **Pause busy background tabs**. Choose **Review** when an alert appears. Selecting a paused tab resumes it.
+
 In **More Settings → Performance → Always keep these sites active**, choose **Add** to keep an open site running or enter a rule manually. Use `example.com` for a domain and its subdomains, `.example.com` for one host or `https://.example.com/desk` for a path on that host. These exceptions apply to Memory Saver in the current Profile. Auto-Archive has its own timer.
 
 Under **More Settings → Performance**, Energy Saver turns on at 20% battery while unplugged. You can choose to use it whenever your computer is unplugged or turn it off. [What it changes](docs/reference.md#battery-saver)

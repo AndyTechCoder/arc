@@ -220,13 +220,27 @@ test('Inactive tabs appearance marks an unloaded document until wake, without ma
   await toggle.click()
   await expect(toggle).toBeChecked()
   await expect(p.locator('.inactive-site-icon')).toHaveCount(0)
-  const bounds = await row.boundingBox()
+  // Opening Settings moves the previous row down. Let that slide
+  // finish before comparing its position and title with the ring on.
+  const layout = () =>
+    row.evaluate(async (row) => {
+      await Promise.allSettled(
+        row
+          .getAnimations()
+          .filter((a) => a.id === 'sidebar-row-motion')
+          .map((a) => a.finished),
+      )
+      const { x, y, width, height } = row.getBoundingClientRect()
+      const title = row.querySelector('.row-title')!.getBoundingClientRect()
+      return { x, y, width, height, titleX: title.x }
+    })
+  const bounds = await layout()
   await p.clock.fastForward(31 * 60000)
   await expect(p.locator('webview')).toHaveCount(0)
   await expect(circle).toBeVisible()
   await expect(row).toHaveAccessibleDescription('Inactive tab')
   await expect(p.locator('.inactive-site-icon')).toHaveCount(1)
-  expect(await row.boundingBox()).toEqual(bounds)
+  expect(await layout()).toEqual(bounds)
   await p.clock.fastForward(1500)
   await d.snap(info.outputPath('inactive-tab.png'))
   await toggle.click()
@@ -243,4 +257,29 @@ test('Inactive tabs appearance marks an unloaded document until wake, without ma
     d.page.locator('.web-settings').getByRole('switch', { name: 'Inactive tabs appearance' }),
   ).toBeChecked()
   await expect(d.page.locator('.inactive-site-icon')).toHaveCount(0)
+})
+
+test('performance alerts and automatic pausing can be changed independently of Memory Saver', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open('arc://settings/performance')
+  const toggle = (name: string) =>
+    d.page.locator('.web-settings').getByRole('switch', { name, exact: true })
+  const alerts = 'Performance issue alerts'
+  const automatic = 'Pause busy background tabs'
+  await expect(toggle(alerts)).not.toBeChecked()
+  await expect(toggle(automatic)).toBeChecked()
+  await toggle(alerts).click()
+  await toggle(automatic).click()
+  await expect(toggle('Memory Saver')).toBeChecked()
+  await toggle('Memory Saver').click()
+  await expect(toggle(alerts)).toBeChecked()
+  await d.snap(info.outputPath('performance-general.png'))
+  await d.restart()
+  await expect(toggle(alerts)).toBeChecked()
+  await expect(toggle(automatic)).not.toBeChecked()
+  await expect(toggle('Memory Saver')).not.toBeChecked()
+  await toggle('Memory Saver').click()
+  await expect(toggle(automatic)).not.toBeChecked()
 })

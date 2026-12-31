@@ -3,7 +3,7 @@ import { webFontPreferences } from '../shared/pageFonts'
 import { documentDefaults } from '../shared/pageDefaults'
 import { bindScriptFonts } from './pageFonts'
 import { extensionFonts } from './extensionFonts'
-import { sleepDelay } from '../shared/memorySaver'
+import { monitorCPU } from '../shared/backgroundCPU'
 import { backgroundVisibility } from './backgroundCPU'
 import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
@@ -155,7 +155,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   backgroundVisibility(
     guest,
     ctx.options.mode === 'browser' &&
-      !!sleepDelay(ctx.store.data.settings) &&
+      monitorCPU(ctx.store.data.settings) &&
       !settings.visible &&
       !settings.active &&
       !settings.peekPage,

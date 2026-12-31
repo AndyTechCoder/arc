@@ -485,6 +485,7 @@ export interface Requests {
   fontFamilies: [undefined, string[]]
   sidebarSymbol: [string, string | undefined]
   activeSiteChoices: [{ profileId: ID }, string[]]
+  pauseBusyTabs: [{ at: number; guests: number[] }, number]
   listening: [undefined, void]
   openSettingsManager: [ID, boolean]
   openManager: [{ profileId: ID; section: import('./savedData').ManagerSection }, void]
@@ -903,6 +904,7 @@ export interface Events {
   playerEntered: { guestId: number; priorFullscreen: boolean }
   maxDisabledByPolicy: boolean
   appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent' | 'legacyScrollers' | 'macOSMajor'>
+  performanceNotice: import('./backgroundCPU').PerformanceNotice
   toast: string
   historyTravel: number | null
   scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'

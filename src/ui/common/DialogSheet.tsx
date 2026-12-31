@@ -29,6 +29,7 @@ interface Props {
     | 'rename'
     | 'export'
     | 'previews'
+    | 'performance'
     | 'info'
     | 'prompt'
     | 'stalled'

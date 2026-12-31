@@ -16,7 +16,7 @@ export function MemorySaverOptions() {
     <>
       <Switch
         label="Memory Saver"
-        detail="Pause background tabs with sustained high CPU use and put inactive tabs to sleep to free up memory. Calls, playback, edited forms and some work and messaging apps stay active."
+        detail="Put inactive tabs to sleep to free up memory. Calls, playback, edited forms and some work and messaging apps stay active."
         value={enabled}
         change={(on) => change(level, on)}
       />

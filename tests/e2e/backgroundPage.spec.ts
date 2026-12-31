@@ -13,7 +13,7 @@ import { createWorkspace, openTab } from '../../src/shared/workspace'
 // throttling. Run an uninstrumented browser in the same isolated profile.
 async function backgroundFixture(
   d: FixtureHost,
-  { cpu, movie }: { cpu?: boolean; movie?: string } = {},
+  { cpu, movie, review }: { cpu?: boolean; movie?: string; review?: string } = {},
 ) {
   const data = createWorkspace()
   data.onboarded = true
@@ -24,6 +24,10 @@ async function backgroundFixture(
   const editor = cpu ? openTab(data, d.url + 'editor', target, 'Editor', false) : undefined
   const kept = cpu ? openTab(data, d.url + 'keep', target, 'Keep', false) : undefined
   if (cpu) data.profiles[0].activeSites = [d.url + 'keep']
+  if (review) {
+    data.settings.memorySaver = { enabled: false, level: 1 }
+    data.settings.performanceAlerts = true
+  }
   const { executable } = d
   if (!cpu && !movie && process.platform === 'darwin') buildFixture(d)
   if (cpu) {
@@ -53,6 +57,7 @@ async function backgroundFixture(
       ARC_HIDDEN_MOVIE_URL: movie ?? '',
       ARC_CPU_EDITOR: editor?.id ?? '',
       ARC_CPU_KEPT: kept?.id ?? '',
+      ARC_CPU_REVIEW: review ?? '',
     },
     timeout: cpu ? 90_000 : 27000,
   })
@@ -97,6 +102,28 @@ test('sustained CPU pauses only an eligible background page and resumes its own 
   })
   expect(report.samples).toBeGreaterThanOrEqual(4)
   expect(report.waited).toBeGreaterThan(40_000)
+})
+
+test('a performance alert reviews only eligible tabs and waits for permission with Memory Saver off', async ({
+  host: d,
+}, info) => {
+  test.setTimeout(110_000)
+  const report = await backgroundFixture(d, { cpu: true, review: info.outputPath('busy-review.png') })
+  expect(report).toMatchObject({
+    counter: true,
+    still: true,
+    review: { before: false, off: true, eligible: 1, title: 'Hotel de Russie' },
+    events: ['hidden', 'freeze', 'resume', 'visible'],
+    foundFrozen: true,
+    stillFrozen: false,
+    editorEvents: [],
+    keptEvents: [],
+    activeEvents: [],
+    resumedHidden: true,
+    retained: true,
+    detached: true,
+  })
+  expect(report.samples).toBeGreaterThanOrEqual(4)
 })
 
 test('Command-clicked videos wait for selection and continue playing on return to the opener', async ({

@@ -1,3 +1,40 @@
+import type { Preferences, ID } from './types'
+import { sleepDelay } from './memorySaver'
+
+type Settings = Pick<
+  Preferences,
+  'performanceAlerts' | 'freezeBackgroundTabs' | 'sleepMinutes' | 'memorySaver'
+>
+
+export function autoPause(settings: Settings) {
+  return settings.freezeBackgroundTabs !== false && sleepDelay(settings) > 0
+}
+
+export function monitorCPU(settings: Settings) {
+  return settings.performanceAlerts === true || autoPause(settings)
+}
+
+export interface PerformanceNotice {
+  at: number
+  profileId: ID
+  paused: boolean
+  tabs: { pageId: ID; guestId: number }[]
+}
+
+// Keep only local timestamps during this run. Don't persist a user's
+// engagement history or import another browser's notification telemetry.
+export function recordNotice(prior: readonly number[], now: number) {
+  const hour = 3600_000
+  const recent = prior.filter((t) => now - t < 7 * 24 * hour)
+  if (
+    recent.length >= 21 ||
+    recent.some((t) => now - t < hour) ||
+    recent.filter((t) => now - t < 24 * hour).length >= 3
+  )
+    return
+  return [...recent, now]
+}
+
 // Chromium reports process time in seconds across all cores. One fully
 // occupied core adds one CPU second per second of elapsed wall time.
 export const sampleInterval = 15_000

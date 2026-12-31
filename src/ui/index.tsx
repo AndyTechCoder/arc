@@ -115,6 +115,7 @@ import './webui/history.css'
 import './webui/bookmarks.css'
 import './webui/extensions.css'
 import { observeBattery } from './browser/battery'
+import { offerPerformanceReview } from './browser/PerformanceReview'
 import { savingPower } from '../shared/battery'
 
 function trackWindow() {
@@ -937,6 +938,7 @@ async function start() {
       })
   })
   on('toast', (message) => toast(message))
+  on('performanceNotice', offerPerformanceReview)
   on('fullscreen', ({ active, remind }) => {
     update((s) => {
       s.fullscreen = active

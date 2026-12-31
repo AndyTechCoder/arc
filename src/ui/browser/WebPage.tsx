@@ -824,6 +824,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     runtime?.tabZoom,
     settings.sleepMinutes,
     settings.memorySaver,
+    settings.performanceAlerts,
+    settings.freezeBackgroundTabs,
     settings.peek,
     settings.optionLittle,
     settings.captureGesture,
