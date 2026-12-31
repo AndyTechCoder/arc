@@ -123,6 +123,30 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     expect(log.lookups).toEqual(['local.example.org', 'docs.example.org'])
     expect(log.visits.every((url) => url.startsWith(source))).toBe(true)
     expect(hits).toEqual([])
+    // The Mac compositor can report a target before its native move.
+    // Reproduce that ordering on all platforms, including a stale target.
+    const replay = async (host: string, x: number) => {
+      await d.app.evaluate(
+        ({ webContents }, { guest, host, x }) => {
+          const contents = webContents.fromId(guest)!
+          contents.emit('update-target-url', {}, 'https://' + host + '/article')
+          contents.sendInputEvent({ type: 'mouseMove', x, y: 210 })
+        },
+        { guest, host, x },
+      )
+    }
+    await replay('stale.example.org', 71)
+    await p.waitForTimeout(340)
+    expect((await trace()).lookups).toEqual(['local.example.org', 'docs.example.org'])
+    await d.guest("document.links[3].href='https://local.second.example.org/article'")
+    // Relinking under a stationary pointer must not cause a lookup.
+    await p.waitForTimeout(340)
+    expect((await trace()).lookups).toEqual(['local.example.org', 'docs.example.org'])
+    await replay('local.second.example.org', 72)
+    await expect
+      .poll(async () => (await trace()).lookups)
+      .toEqual(['local.example.org', 'docs.example.org', 'local.second.example.org'])
+    expect((await trace()).hints).toEqual(log.hints)
     await p.evaluate(() => window.arc.request('command', { id: 'close' }))
     await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(0)
     await d.open(local + '/next')
