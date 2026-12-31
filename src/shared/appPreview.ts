@@ -79,7 +79,15 @@ export function previewSource(value: string): PreviewSource | undefined {
       compose: base + 'r/eventedit',
     }
   }
-  if (!['outlook.office.com', 'outlook.office365.com', 'outlook.live.com'].includes(hostname)) return
+  if (
+    ![
+      'outlook.office.com',
+      'outlook.office365.com',
+      'outlook.live.com',
+      'outlook.cloud.microsoft',
+    ].includes(hostname)
+  )
+    return
   const group = pathname.match(/^\/(mail|calendar)(?:\/([^/]*))?(?:\/|$)/)
   if (!group) return
   const kind = group[1] === 'mail' ? 'mail' : 'calendar'

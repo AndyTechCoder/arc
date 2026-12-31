@@ -80,28 +80,45 @@ export function previewContext(ctx: WindowContext, query: PreviewQuery) {
 // storage, read the message body or open messages to mark them as read.
 function readInbox(): MailSummary[] | undefined {
   const gmail = location.hostname === 'mail.google.com'
+  if (gmail) {
+    if (location.hash && !/^#(?:inbox|category\/primary)(?:$|\/p\d+$)/.test(location.hash)) return
+  } else if (!/^\/mail(?:\/\d{1,2})?(?:\/?$|\/inbox(?:\/|$))/i.test(location.pathname)) return
+
+  // Outlook also uses listboxes for contacts and search suggestions.
+  // Prefer a mail region. A generic list needs an actual message row.
+  const rendered = (el: Element) =>
+    !el.closest('[hidden],[aria-hidden=true]') &&
+    el.getClientRects().length > 0 &&
+    getComputedStyle(el).visibility === 'visible'
+  const first = (selector: string, child?: string) =>
+    Array.from(document.querySelectorAll(selector))
+      .slice(0, 40)
+      .find((el) => rendered(el) && (!child || el.querySelector(child)))
   const list = gmail
-    ? document.querySelector('[role=main]')
-    : document.querySelector(
-        '[role=listbox], [data-app-section=MailList], [aria-label="Message list" i]',
-      )
+    ? first('[role=main]')
+    : (first('[data-app-section=MailList],[aria-label="Message list" i]') ??
+      first(
+        '[role=listbox]',
+        '[data-convid],[data-itemid],[data-automationid="subject"],[data-is-unread],[data-unread],[data-testid="Sender"],[data-empty-state]',
+      ))
   if (!list) return
-  if (gmail && location.hash && !/^#(?:inbox|category\/primary)(?:$|\/p\d+$)/.test(location.hash)) return
   const letters: MailSummary[] = []
   const rows = list.querySelectorAll<HTMLElement>(
     gmail ? 'tr.zA, tr[role=row]' : '[role=option],[data-convid],[data-itemid]',
   )
   if (!rows.length && !list.querySelector('[data-empty-state],.TC')) return
   for (const row of Array.from(rows).slice(0, 250)) {
-    if (row.closest('[hidden],[aria-hidden=true]') || row.getClientRects().length === 0) continue
+    if (!rendered(row)) continue
     const label = row.getAttribute('aria-label') || ''
+    if (row.matches('[data-is-unread=false],[data-unread=false]')) continue
     const unread = gmail
       ? row.matches('.zE,[data-is-unread=true]')
       : row.matches('[data-is-unread=true],[data-unread=true]') ||
-        !!row.querySelector(
-          '[aria-label="Mark as read" i],[title="Mark as read" i],[data-icon-name="MailUnread"]',
-        ) ||
-        /\bunread\b/i.test(label)
+        (!row.querySelector('[aria-label="Mark as unread" i],[title="Mark as unread" i]') &&
+          (!!row.querySelector(
+            '[aria-label="Mark as read" i],[title="Mark as read" i],[data-icon-name="MailUnread"]',
+          ) ||
+            /(?:^|[,;])\s*unread\b/i.test(label)))
     if (!unread) continue
     const text = (selector: string) =>
       row.querySelector<HTMLElement>(selector)?.innerText?.trim().slice(0, 512)
