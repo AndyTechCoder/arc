@@ -78,6 +78,7 @@ async function manager(
         chrome.downloads.setUiOptions({enabled:id.enabled},(...args)=>reply([args,chrome.runtime.lastError?.message??null]))
       else if (id === 'changes') reply(changes)
       else if (id === 'folder') { chrome.downloads.showDefaultFolder(); reply('shown') }
+      else if (id?.trash) chrome.downloads.removeFile(id.trash, (...args)=>reply([args,chrome.runtime.lastError?.message??null]))
       else if (id?.open) chrome.downloads.open(id.open,()=>reply(chrome.runtime.lastError?.message??'opened'))
       else if (id?.icon) chrome.downloads.getFileIcon(id.icon, {size:16}, reply)
       else if (id?.url) chrome.downloads.download(id, value => reply(value))
@@ -138,6 +139,12 @@ test('a download manager can pause, resume, cancel and erase a transfer from the
       ])
     const [{ id }] = await search(options)
     expect(id).toBeGreaterThan(0)
+    await expect(options.evaluate((id) => chrome.downloads.removeFile(id), id)).rejects.toThrow(
+      'Download must be complete',
+    )
+    await expect(options.evaluate((id) => chrome.downloads.acceptDanger(id), id)).rejects.toThrow(
+      'Download must be dangerous',
+    )
     const icons = await options.evaluate(
       async (id) => ({
         direct: await chrome.downloads.getFileIcon(id),
@@ -599,8 +606,29 @@ test('download managers reveal only the original file and selected Profile folde
     chrome.downloads.show(id)
     chrome.downloads.showDefaultFolder()
   }, row.id)
+  await expect(other.options.evaluate((id) => chrome.downloads.removeFile(id), row.id)).rejects.toThrow(
+    'Invalid downloadId',
+  )
+  const absent = ['changed', { id: row.id, exists: { previous: true, current: false } }]
+  const restored = ['changed', { id: row.id, exists: { previous: false, current: true } }]
+  const availability = async () =>
+    (await events(first.options)).filter(
+      (event: unknown[]) =>
+        Array.isArray(event) &&
+        event[0] === 'changed' &&
+        Object.keys(event[1] as object).length === 2 &&
+        Object.hasOwn(event[1] as object, 'exists'),
+    )
+  await rename(file, file + '.moved')
+  await Promise.all([search(first.options), search(first.options, row.id)])
+  await expect.poll(availability).toEqual([absent])
+  await rename(file + '.moved', file)
+  expect(await search(first.options)).toMatchObject([{ exists: true }])
+  await expect.poll(availability).toEqual([absent, restored])
   await writeFile(file, 'A new document')
   await expect.poll(() => search(first.options)).toMatchObject([{ exists: false }])
+  await expect.poll(availability).toEqual([absent, restored, absent])
+  expect(await events(other.options)).toEqual([])
   expect(await first.options.evaluate((id) => chrome.downloads.show(id), row.id)).toBeUndefined()
   // The reveal methods return immediately. Poll a call through the worker
   // as a barrier and ensure neither blocked request reached the OS.
@@ -617,17 +645,36 @@ test('download managers reveal only the original file and selected Profile folde
   ])
 })
 
-async function openFileQuestion(d: Desktop, opening: true | 'optional' = true) {
+async function openFileQuestion(
+  d: Desktop,
+  opening: boolean | 'optional' = true,
+  optionalDownloads = false,
+) {
   await d.skip()
   const profile = (await d.snapshot()).profiles[0].id
   await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), d.profile)
   await d.open()
   await d.ready('Hotel de Russie')
-  const { options } = await manager(d, profile, true, true, opening)
+  const { options } = await manager(d, profile, optionalDownloads ? 'optional' : true, true, opening)
+  if (optionalDownloads) {
+    const pending = options.evaluate(() => chrome.runtime.sendMessage({ permissions: ['downloads'] }))
+    const sheet = d.page.getByRole('dialog', { name: 'Allow additional access for “Transfer manager”?' })
+    await expect(sheet).toContainText('ask to move a file to the Trash')
+    await sheet.getByRole('button', { name: 'Allow', exact: true }).click()
+    expect(await pending).toBe(true)
+  }
   await d.app.evaluate(({ dialog, shell }) => {
     const opened: string[] = []
+    const trashed: string[] = []
     const prompts: Electron.MessageBoxOptions[] = []
-    Reflect.set(globalThis, 'fileQuestions', { opened, prompts })
+    Reflect.set(globalThis, 'fileQuestions', { opened, trashed, prompts })
+    // Exercise the system boundary without using the Mac's Trash. The test
+    // moves only its own synthetic download within the temporary profile.
+    shell.trashItem = async (path) => {
+      trashed.push(path)
+      const ok = await new Promise<boolean>((resolve) => Reflect.set(globalThis, 'finishTrash', resolve))
+      if (!ok) throw Error('Trash unavailable for ' + path)
+    }
     shell.openPath = async (path) => {
       opened.push(path)
       return ''
@@ -648,6 +695,7 @@ async function openFileQuestion(d: Desktop, opening: true | 'optional' = true) {
       () =>
         Reflect.get(globalThis, 'fileQuestions') as {
           opened: string[]
+          trashed: string[]
           prompts: Electron.MessageBoxOptions[]
         },
     )
@@ -675,7 +723,7 @@ async function openFileQuestion(d: Desktop, opening: true | 'optional' = true) {
         (e) => String(e.message),
       )
     }, id)
-  return { options, click, page, worker, results, answer, path: join(d.profile, 'Rome.txt') }
+  return { id, options, click, page, worker, results, answer, path: join(d.profile, 'Rome.txt') }
 }
 
 test('a download needs a fresh action and a one-time decision before opening in its default app', async ({
@@ -750,6 +798,129 @@ test('downloads.open is independent from downloads and a revoked grant closes th
   expect(await pending).toMatch(/can’t be opened/)
   expect(await search(file.options)).toMatchObject([{ filename: 'Rome.txt', exists: true }])
   expect((await file.results()).opened).toEqual([])
+})
+
+test('downloads.removeFile asks once, moves only the chosen file and keeps its history', async ({
+  desktop: d,
+}) => {
+  const file = await openFileQuestion(d, false)
+  const { id, options, path } = file
+  const trash = () => options.evaluate((trash) => chrome.runtime.sendMessage({ trash }), id)
+  const done = (ok: boolean) =>
+    d.app.evaluate((_, ok) => {
+      ;(Reflect.get(globalThis, 'finishTrash') as (ok: boolean) => void)(ok)
+    }, ok)
+  expect(await trash()).toEqual([[], expect.stringMatching(/user gesture/)])
+  await expect(options.evaluate((id) => chrome.downloads.acceptDanger(id), id)).rejects.toThrow(
+    'Download must be in progress',
+  )
+  await expect(options.evaluate((id) => chrome.downloads.removeFile(id + 1), id)).rejects.toThrow(
+    'Invalid downloadId',
+  )
+  expect(
+    await options.evaluate(() => {
+      const remove = chrome.downloads.removeFile
+      return [[1.5], [2147483648], [1, 'ok'], [1, () => {}, 1]].map((args) => {
+        try {
+          return typeof Reflect.apply(remove, chrome.downloads, args)
+        } catch (error) {
+          return error instanceof TypeError
+        }
+      })
+    }),
+  ).toEqual([true, true, true, true])
+  await file.click()
+  const cancel = trash()
+  await file.answer(1, 0)
+  expect(await cancel).toEqual([[], 'Removal cancelled.'])
+  expect(await trash()).toEqual([[], expect.stringMatching(/user gesture/)])
+  expect(await file.results()).toMatchObject({
+    prompts: [
+      {
+        type: 'warning',
+        message: 'Allow “Transfer manager” to move “Rome.txt” to the Trash?',
+        detail: expect.stringContaining(new URL(d.url).origin),
+        buttons: ['Cancel', 'Move to Trash'],
+        cancelId: 0,
+        defaultId: 0,
+      },
+    ],
+    opened: [],
+    trashed: [],
+  })
+  expect((await file.results()).prompts[0].detail).toContain(path)
+
+  await file.click()
+  const fail = options.evaluate(
+    (id) =>
+      chrome.downloads.removeFile(id).then(
+        () => 'success',
+        (e) => e.message,
+      ),
+    id,
+  )
+  await file.answer(2, 1)
+  await expect.poll(async () => (await file.results()).trashed).toEqual([path])
+  await done(false)
+  expect(await fail).toBe('Unable to remove file')
+  expect(await search(options)).toMatchObject([{ id, exists: true }])
+  const content = await readFile(path)
+  await file.click()
+  const approved = trash()
+  await file.answer(3, 1)
+  await expect.poll(async () => (await file.results()).trashed).toEqual([path, path])
+  const saved = join(d.profile, 'Moved.txt')
+  await rename(path, saved)
+  await done(true)
+  expect(await approved).toEqual([[], null])
+  expect(await readFile(saved)).toEqual(content)
+  const delta = { id, exists: { previous: true, current: false } }
+  await expect.poll(() => events(options)).toContainEqual(['changed', delta])
+  expect(await options.evaluate(() => chrome.runtime.sendMessage('changes'))).toContainEqual(delta)
+  expect(await search(options)).toMatchObject([{ id, state: 'complete', exists: false }])
+  expect(await options.evaluate(() => chrome.downloads.search({ exists: true }))).toEqual([])
+  expect(await events(options)).not.toContainEqual(['erased', id])
+  await file.click()
+  expect(await trash()).toEqual([[], 'Unable to remove file'])
+  expect((await file.results()).prompts).toHaveLength(3)
+  expect(await options.evaluate((id) => chrome.downloads.erase({ id, exists: false }), id)).toEqual([id])
+  await expect.poll(() => events(options)).toContainEqual(['erased', id])
+  expect(await readFile(saved)).toEqual(content)
+})
+
+test('downloads.removeFile cannot reuse an open action, a changed document or a withdrawn grant', async ({
+  desktop: d,
+}) => {
+  const file = await openFileQuestion(d, true, true)
+  const { id, options } = file
+  const trash = () => options.evaluate((trash) => chrome.runtime.sendMessage({ trash }), id)
+  await file.click()
+  const open = file.worker()
+  await file.answer(1, 0)
+  expect(await open).toMatch(/cancelled/)
+  expect(await trash()).toEqual([[], expect.stringMatching(/user gesture/)])
+  await file.click()
+  const edited = trash()
+  await expect.poll(async () => (await file.results()).prompts).toHaveLength(2)
+  const inFolder = file.path + '.original'
+  await rename(file.path, inFolder)
+  await writeFile(file.path, 'My new document')
+  await file.answer(2, 1)
+  expect(await edited).toEqual([[], 'Unable to remove file'])
+  expect(await readFile(file.path, 'utf8')).toBe('My new document')
+  await rename(file.path, file.path + '.new')
+  await rename(inFolder, file.path)
+  await file.click()
+  const denied = trash()
+  await expect.poll(async () => (await file.results()).prompts).toHaveLength(3)
+  expect(await options.evaluate(() => chrome.permissions.remove({ permissions: ['downloads'] }))).toBe(
+    true,
+  )
+  await file.answer(3, 1)
+  expect(await denied).toEqual([[], 'Unable to remove file'])
+  expect(await trash()).toEqual([[], expect.stringMatching(/downloads permission/)])
+  expect(await file.results()).toMatchObject({ opened: [], trashed: [] })
+  expect((await readFile(file.path)).length).toBeGreaterThan(0)
 })
 
 test('a filename listener sees the original name before an automatic download and the first suggestion wins', async ({

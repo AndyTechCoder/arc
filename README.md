@@ -146,6 +146,8 @@ A download manager can ask for **downloads** access when you use it. Review the 
 
 With access, a download manager can request a file from an HTTPS link. Check the host and extension in the Save dialog and choose where the file should go. If the manager suggests new subfolders, review their names before choosing **Create Folders**. Cancelling leaves the link unopened. The manager can track web transfers in its Profile, request a file-type icon, reveal a finished download or the Profile’s downloads folder in Finder, pause, resume or cancel a transfer, and remove an individual finished entry from the tray and Library. Removing the entry leaves the file on disk.
 
+To move an actual download to the Trash from an extension, use the manager and check the file, site and folder in the browser’s confirmation. **Cancel** keeps the file. **Move to Trash** leaves the history entry in Library. [What the manager can see](docs/privacy.md#extensions) explains how moved files and blocked transfers are handled.
+
 A manager can also suggest a filename for a document, image, audio file or video that you download from a page. An automatic save keeps the file type and adds a number if the name is taken. A suggested subfolder always opens a Save dialog, where you have the final choice. See [download permissions](docs/privacy.md#extensions) for the limits.
 
 An extension with `downloads.open` can also ask to open a downloaded document or media file after you use the extension. Check the extension, file and source site in the confirmation. **Open Once** opens the file in its default app.

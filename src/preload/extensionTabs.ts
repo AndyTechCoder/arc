@@ -134,6 +134,8 @@ function install(api: {
   downloadsResume: (id: number) => Promise<void>
   downloadsCancel: (id: number) => Promise<void>
   downloadsOpen: (id: number) => Promise<void>
+  downloadsRemoveFile: (id: number) => Promise<void>
+  downloadsAcceptDanger: (id: number) => Promise<void>
   downloadsSetUiOptions: (enabled: boolean) => Promise<void>
   downloadsSetShelfEnabled: (enabled: boolean) => Promise<void>
   downloadsShow: (id: number) => Promise<void>
@@ -782,6 +784,22 @@ function install(api: {
       hasListeners: () => !!naming,
       hasListener: (listener: Naming) => !!naming && naming === listener,
     }
+    const fileMethod = (name: string, fn: (id: number) => Promise<void>) =>
+      function (id: number, callback?: () => void) {
+        if (
+          arguments.length > 2 ||
+          !Number.isInteger(id) ||
+          id < -2147483648 ||
+          id > 2147483647 ||
+          (callback != null && typeof callback !== 'function')
+        )
+          throw TypeError(
+            'Error in invocation of downloads.' +
+              name +
+              '(integer downloadId, optional function callback): No matching signature.',
+          )
+        return invoke(fn(id), callback ? () => callback() : undefined)
+      }
     Object.assign(chrome.downloads, {
       onDeterminingFilename: determine,
       download: method(api.downloadsDownload),
@@ -798,7 +816,9 @@ function install(api: {
       pause: method(api.downloadsPause),
       resume: method(api.downloadsResume),
       cancel: method(api.downloadsCancel),
-      open: method(api.downloadsOpen),
+      open: fileMethod('open', api.downloadsOpen),
+      removeFile: fileMethod('removeFile', api.downloadsRemoveFile),
+      acceptDanger: fileMethod('acceptDanger', api.downloadsAcceptDanger),
       setUiOptions(options: chrome.downloads.UiOptions, callback?: () => void) {
         const name =
           'Error in invocation of downloads.setUiOptions(downloads.UiOptions options, optional function callback): '
@@ -1601,6 +1621,10 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     downloadsResume: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.resume', id),
     downloadsCancel: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.cancel', id),
     downloadsOpen: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.open', id),
+    downloadsRemoveFile: (id: number) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.removeFile', id),
+    downloadsAcceptDanger: (id: number) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.acceptDanger', id),
     downloadsSetUiOptions: (enabled: boolean) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'downloads.setUiOptions', enabled),
     downloadsSetShelfEnabled: (enabled: boolean) =>

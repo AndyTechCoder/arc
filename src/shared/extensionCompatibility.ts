@@ -32,7 +32,7 @@ const explanations = new Map([
   ['declarativeNetRequest', 'Use rules to block or change network requests'],
   ['declarativeNetRequestWithHostAccess', 'Use rules to block or change requests on allowed sites'],
   ['declarativeNetRequestFeedback', 'See which requests matched the extension’s rules'],
-  ['downloads', 'See and manage downloads and request new files'],
+  ['downloads', 'Manage downloads, request new files and ask to move files to the Trash'],
   ['downloads.open', 'Ask you to open a downloaded document or media file in its default app'],
   ['downloads.ui', 'Hide automatic download progress and previews in this Profile'],
   ['downloads.shelf', 'Hide automatic download progress and previews in this Profile'],
@@ -73,7 +73,7 @@ export function permissionLabel(permission: string, optional = false) {
   if (optional && permission === 'readingList')
     return 'readingList · Read saved articles, addresses, read status and dates in this Profile'
   if (optional && permission === 'downloads')
-    return 'downloads · See download addresses, suggest filenames, manage transfers in this Profile and request new files. Imported downloads stay private.'
+    return 'downloads · See download addresses, suggest filenames, manage transfers in this Profile, request new files and ask to move a file to the Trash. Imported downloads stay private.'
   if (optional && permission === 'contentSettings')
     return 'contentSettings · See site settings and block features like JavaScript, sound and notifications in this Profile. Only you can grant site access.'
   if (optional && permission === 'privacy')
