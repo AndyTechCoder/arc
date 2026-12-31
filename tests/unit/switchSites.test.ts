@@ -65,3 +65,32 @@ test('opt-in Today origins include split panes, stay within the Profile and neve
   assert.deepEqual([...signInSites(data, other.id, true)], [['https://private.example', 'today']])
   assert.equal(signInSites(data, 'removed', true).size, 0)
 })
+
+test('only selected bookmark origins join the review, after the same Profile’s pins and Today', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const id = space.profileId
+  openTab(data, 'https://home.example/a', { spaceId: space.id, zone: 'pinned' })
+  openTab(data, 'https://today.example/b', { spaceId: space.id, zone: 'today' })
+  const saved = [
+    'https://new.example:8443',
+    'https://home.example',
+    'https://today.example',
+    'https://user:pw@private.example',
+    'https://path.example/secret',
+    'http://unsafe.example',
+    'https://query.example?q=private',
+    'https://fragment.example#secret',
+    'file:///path',
+    'https://new.example:8443',
+  ]
+  const all = signInSites(data, id, true, saved)
+  assert.equal(all.get('https://home.example'), 'pinned')
+  assert.equal(all.get('https://today.example'), 'today')
+  assert.deepEqual(
+    [...all].filter(([, source]) => source === 'bookmark'),
+    [['https://new.example:8443', 'bookmark']],
+  )
+  assert.equal(signInSites(data, id).has('https://new.example:8443'), false)
+  assert.equal(signInSites(data, 'removed', true, saved).size, 0)
+})

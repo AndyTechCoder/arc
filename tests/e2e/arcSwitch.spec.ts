@@ -6086,12 +6086,16 @@ for (const mode of ['secure', 'off', 'custom']) {
   )
 }
 
-async function reviewSignIn(d: Desktop, root: string) {
+async function reviewSignIn(d: Desktop, root: string, pinBookmarks = true) {
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
   await button(d, 'Choose Arc Folder…').click()
   await button(d, 'Continue').click()
+  if (!pinBookmarks)
+    await modal(d)
+      .getByRole('checkbox', { name: /Pin a copy of my bookmarks/ })
+      .uncheck()
   await button(d, 'Start Switch').click()
   const dialog = modal(d)
   const summary = dialog.locator('summary').filter({ hasText: 'Sign in to websites' })
@@ -8582,4 +8586,122 @@ test('Switch restores referrer suppression on links, redirects and live requests
     server.close()
     server.closeAllConnections()
   }
+})
+
+test('bookmark sign-in reviews only HTTPS sites from the receipt, reacts to edits and keeps paths private', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  const root = join(d.profile, 'Unpinned sites')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Bookmarks')
+  await writeFile(
+    join(root, 'User Data/Default/Bookmarks'),
+    JSON.stringify({
+      roots: { bookmark_bar: { name: 'Bookmarks bar', children: [] } },
+    }),
+  )
+  const billing = 'https://billing.example:8443'
+  const notes = 'https://notes.example'
+  const original = JSON.stringify({
+    roots: {
+      bookmark_bar: {
+        name: 'Bookmarks bar',
+        children: [
+          {
+            name: 'Members',
+            children: [
+              { name: 'Private invoice', url: billing + '/private-invoice?view=1#check' },
+              { name: 'Private receipt', url: billing + '/orders' },
+              { name: 'Insecure', url: 'http://skip.example/account' },
+            ],
+          },
+          { name: 'Private notes', url: notes + '/private-notes' },
+        ],
+      },
+    },
+  })
+  await writeFile(path, original)
+  const sidebar = join(root, 'StorableSidebar.json')
+  const workspace = JSON.parse(await readFile(sidebar, 'utf8'))
+  workspace.sidebar.containers[1].items.task.data.tab.savedURL = billing + '/today?hidden'
+  await writeFile(sidebar, JSON.stringify(workspace))
+  const { dialog, summary, home, work, pages, site, picker } = await reviewSignIn(d, root, false)
+  const report = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  if (report.stage !== 'done') throw Error('Missing receipt')
+  const ticket = report.report.id
+  const getSites = (ticket: string, profileId: string) =>
+    d.page.evaluate((args) => window.arc.request('switchBookmarkSites', args), { ticket, profileId })
+  expect(await getSites('unrelated', work.id)).toBeUndefined()
+  expect(await getSites('', work.id)).toBeUndefined()
+  expect(await getSites(ticket, home.id)).toBeUndefined()
+  expect(await getSites(ticket, work.id)).toEqual({
+    revision: expect.any(Number),
+    sites: [billing, notes],
+  })
+  await picker.selectOption(work.id)
+  await summary.click()
+  const bookmarks = site('Include bookmarked sites')
+  await expect(bookmarks).not.toBeChecked()
+  await expect(site(billing)).toHaveCount(0)
+  await bookmarks.click()
+  await expect(site(billing)).not.toBeChecked()
+  await expect(site(notes)).not.toBeChecked()
+  await expect(dialog.locator('.switch-site').filter({ hasText: billing })).toContainText('Bookmark')
+  await expect(dialog).not.toContainText('private-invoice')
+  await expect(site('http://skip.example')).toHaveCount(0)
+  await site(billing).click()
+  // Adding a second source for this address must not hide a selection.
+  await site('Include Today tabs').click()
+  await expect(site(billing)).toHaveCount(1)
+  await expect(site(billing)).toBeChecked()
+  await site('Include Today tabs').click()
+  await expect(site(billing)).toBeChecked()
+  await bookmarks.click()
+  await expect(button(d, 'Open Sites')).toBeDisabled()
+  await bookmarks.click()
+  await expect(site(billing)).not.toBeChecked()
+  await picker.selectOption(home.id)
+  await summary.click()
+  await expect(bookmarks).toHaveCount(0)
+  await expect(site(billing)).toHaveCount(0)
+  await picker.selectOption(work.id)
+  await summary.click()
+  await expect(bookmarks).not.toBeChecked()
+  await bookmarks.click()
+  await expect(site(billing)).not.toBeChecked()
+  await site(billing).click()
+  // Simulate the bookmark editor changing the same Profile during review.
+  await d.page.evaluate(async (profileId) => {
+    const { snapshot } = await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } })
+    if (!snapshot) throw Error('Missing bookmarks')
+    await window.arc.request('bookmarks', {
+      profileId,
+      op: {
+        kind: 'edit',
+        revision: snapshot.revision,
+        edits: [{ kind: 'create', entry: { title: 'New invoice', url: 'https://new.example/path' } }],
+      },
+    })
+  }, work.id)
+  await expect(bookmarks).not.toBeChecked()
+  await expect(dialog).toContainText('Bookmarks changed')
+  await expect(button(d, 'Open Sites')).toBeDisabled()
+  await bookmarks.click()
+  await expect(site(billing)).not.toBeChecked()
+  await expect(site('https://new.example')).not.toBeChecked()
+  await site(billing).click()
+  await site(notes).click()
+  await button(d, 'Open Sites').scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-bookmark-sites.png'))
+  expect(await pages()).toEqual([[], []])
+  await button(d, 'Open Sites').click()
+  await expect(dialog).toHaveCount(0)
+  await d.ready(work.name + ' homepage')
+  expect(await pages()).toEqual([[], [billing + '/']])
+  const data = await d.snapshot()
+  const [first, second] = data.spaces.find((s) => s.profileId === work.id)!.today
+  expect(data.items[first]).toMatchObject({ kind: 'tab', pages: [{ url: billing + '/' }] })
+  expect(data.items[second]).toMatchObject({ kind: 'tab', pages: [{ url: notes + '/' }] })
+  expect(await readFile(path, 'utf8')).toBe(original)
 })

@@ -636,3 +636,21 @@ test('bookmark cache follows uses without tree changes, invalidates edits and tr
   assert.deepEqual(find('chem'), [])
   assert.deepEqual(find('plan'), [])
 })
+
+test('bookmark sign-in review returns only distinct HTTPS origins from the requested Profile', (t) => {
+  const { book, second, create } = shelf(t)
+  const folder = create('A private folder', '1')
+  create('Account name', folder.id, 'https://account.example:443/a-private-page?q=one#secret')
+  create('Another name', '2', 'https://account.example/signin?return=home')
+  create('Non-standard port', '3', 'https://account.example:8443/path/')
+  create('Insecure', '1', 'http://insecure.example/reset')
+  create('Accent', '1', 'https://café.example/special')
+  const revision = book.revision
+  assert.deepEqual(book.signInOrigins(), [
+    'https://account.example',
+    'https://account.example:8443',
+    'https://xn--caf-dma.example',
+  ])
+  assert.deepEqual(second.signInOrigins(), [])
+  assert.equal(book.revision, revision)
+})

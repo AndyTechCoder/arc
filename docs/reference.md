@@ -5284,3 +5284,7 @@ Chromium’s [referrersEnabled](https://github.com/chromium/chromium/blob/156.0.
 ### 0.154.0 · Switch to Tab arrows
 
 In 111 frames of the [New Tab recording](https://github.com/crabrowser/cra/issues/3240), each side of the selected result has a 24 pt tile with 4 pt corners. The arrow shaft sits 12.5 pt from the top. The previous system glyph sat a point too high and had a narrower head. The [Retina test](../tests/e2e/commandPaint.spec.ts) checks the corners, center and baseline across four suggestions. The [keyboard checks](../tests/e2e/command.spec.ts) cover changing the selected result.
+
+### 0.155.0 · Signing back in from bookmarks
+
+The [switch checklist](switch-from-arc.md) is specific to Arc Rebuilt. When a switch copied bookmarks, you can review their HTTPS sites in the destination Profile without adding copies to the sidebar. The [browser checks](../tests/e2e/arcSwitch.spec.ts) change a bookmark during review, switch Profiles, and observe which homepages load after confirmation. The chooser skips page paths and never reads login state.

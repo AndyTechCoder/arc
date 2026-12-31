@@ -152,6 +152,20 @@ export class BookmarkModel {
   hasURL(url: string) {
     return !!this.sql('SELECT 1 FROM bookmarks WHERE profile=? AND url=? LIMIT 1').get(this.profile, url)
   }
+  // The switch receipt needs only site names. Keep paths, bookmark
+  // titles, folders and favicons out of its reply, even for large trees.
+  signInOrigins() {
+    const sites = new Set<string>()
+    for (const { url } of this.sql(
+      'SELECT url FROM bookmarks WHERE profile=? AND url IS NOT NULL',
+    ).iterate(this.profile)) {
+      if (typeof url !== 'string') continue
+      const page = webURL(url)
+      if (page?.protocol === 'https:') sites.add(page.origin)
+    }
+    return [...sites].sort()
+  }
+
   get revision() {
     return this.sql('SELECT revision FROM bookmarkState WHERE profile=?').get(this.profile)!
       .revision as number

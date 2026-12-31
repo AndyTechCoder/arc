@@ -30,7 +30,7 @@ import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
 import { groupLayoutChanged } from './extensionGroupIndex'
 import { extensionMembershipChanged, extensionSelectionChanged } from './extensionTabs'
-import { commandPages, manageBookmarks } from './bookmarkManager'
+import { commandPages, manageBookmarks, switchBookmarkSites } from './bookmarkManager'
 import { bookmarkPNG } from '../shared/bookmarks'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { launches } from './guestInfo'
@@ -252,6 +252,7 @@ export function serveIPC(
   const suggestions = new WeakMap<WindowContext, AbortController>()
   const handlers: Handlers = {
     spelling: (ctx, action) => spelling(ctx, action, spellingSource),
+    switchBookmarkSites,
     extensionSwitchSource: (ctx, { id, profileId }) => {
       if (ctx.options.mode !== 'browser' || ctx.shared !== ctx.store || !/^[a-p]{32}$/.test(id)) return
       // Only a local receipt can connect a missing package to the switch.

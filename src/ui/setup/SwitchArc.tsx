@@ -1568,7 +1568,12 @@ function Receipt({
             <ChevronRight size={14} />
           </button>
           {p.cookieReview && <ReviewCookies key={'cookies-' + id} review={p.cookieReview} busy={busy} />}
-          <ReviewSites key={'sites-' + id} profile={p} busy={busy} />
+          <ReviewSites
+            key={'sites-' + report.id + '-' + id}
+            ticket={report.id}
+            profile={p}
+            busy={busy}
+          />
           <button disabled={busy} onClick={() => follow('addresses')}>
             <MapPin size={17} />
             <span>
