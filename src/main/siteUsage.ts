@@ -1,13 +1,16 @@
 import { WebContentsView, type Session } from 'electron'
-import { measuredSites, type SiteCounts } from '../shared/siteInventory'
+import { measuredSites, quotaOrigins, type SiteCounts } from '../shared/siteInventory'
 import { webURL } from '../shared/webURL'
 
 // Quota belongs to the storage partition. Use a short-lived target in that
 // partition, never the user's page (which may be closed or under inspection).
 // This view has no opener, preload or URL and is never added to a window.
-async function quota(session: Session, origins: string[]) {
-  const measured = new Map<string, number>()
-  if (!origins.length) return measured
+async function readQuota(
+  session: Session,
+  origins: string[],
+  measured: Map<string, number>,
+  deadline: number,
+) {
   const view = new WebContentsView({
     webPreferences: {
       session,
@@ -24,34 +27,46 @@ async function quota(session: Session, origins: string[]) {
   try {
     debuggerClient.attach()
     let next = 0
-    // A long list uses one isolated target, at most eight outstanding
-    // requests and a single deadline. Missing measurements stay unknown.
     async function read() {
-      while (!closed && next < origins.length) {
+      while (!closed && next < origins.length && performance.now() < deadline) {
         const origin = origins[next++]
         try {
           const { usage } = await debuggerClient.sendCommand('Storage.getUsageAndQuota', { origin })
           if (!closed && Number.isSafeInteger(usage) && usage >= 0) measured.set(origin, usage)
         } catch {
-          if (target.isDestroyed() || !debuggerClient.isAttached()) return
+          if (closed || target.isDestroyed() || !debuggerClient.isAttached()) return
         }
       }
     }
     await Promise.race([
       Promise.all(Array.from({ length: Math.min(origins.length, 8) }, read)),
       new Promise<void>((done) => {
-        timer = setTimeout(done, 3000)
+        timer = setTimeout(done, Math.max(0, deadline - performance.now()))
       }),
     ])
-    return measured
   } finally {
     closed = true
     clearTimeout(timer)
-    if (!target.isDestroyed()) {
+    // Keep the unattached owner alive until all of its requests finish.
+    if (!view.webContents.isDestroyed()) {
       if (debuggerClient.isAttached()) debuggerClient.detach()
-      target.close({ waitForBeforeUnload: false })
+      view.webContents.close({ waitForBeforeUnload: false })
     }
   }
+}
+
+async function quota(session: Session, origins: string[]) {
+  const measured = new Map<string, number>()
+  // A transient target can detach during a batch. Keep completed results,
+  // including zero, and give the rest one fresh target within the original
+  // deadline. Neither the number of workers nor the time budget doubles.
+  const deadline = performance.now() + 3000
+  let pending = origins
+  for (let pass = 0; pass < 2 && pending.length && performance.now() < deadline; pass++) {
+    await readQuota(session, pending, measured, deadline).catch(() => {})
+    pending = pending.filter((origin) => !measured.has(origin))
+  }
+  return measured
 }
 
 export async function siteUsage(session: Session, site: URL) {
@@ -87,9 +102,7 @@ export async function siteInventory(
   // Electron cannot enumerate quota origins. Start with known settings
   // and recent visits. No cookies are read by a page or sent over IPC.
   const cookies = await cookieCounts(session)
-  const origins = new Set([...activity.keys(), ...saved])
-  const measured = await quota(session, [...origins].slice(0, 256)).catch(
-    () => new Map<string, number>(),
-  )
-  return measuredSites(activity, saved, cookies, measured, measured.size !== origins.size)
+  const origins = quotaOrigins(activity, saved, cookies)
+  const measured = await quota(session, origins).catch(() => new Map<string, number>())
+  return measuredSites(activity, saved, cookies, measured, measured.size !== origins.length)
 }
