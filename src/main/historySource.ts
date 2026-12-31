@@ -2,7 +2,13 @@ import { constants, DatabaseSync } from 'node:sqlite'
 import { lstatSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { webURL } from '../shared/urls'
-import { visitKind, type HistoryPreview, type ImportedVisit } from '../shared/historyImport'
+import {
+  visitKind,
+  type HistoryPreview,
+  type ImportedVisit,
+  type SiteScore,
+} from '../shared/historyImport'
+import { scoreLifetime } from './visitScores'
 
 const maxFile = 1024 ** 3
 const maxVisits = 1_000_000
@@ -117,7 +123,11 @@ function hasResponses(db: DatabaseSync) {
 // The picker and the confirmation can be minutes apart. Retain only web
 // visits in memory. Close the source before sending the preview, so later
 // writes to the original cannot silently change what the user accepts.
-export function readHistorySource(path: string, now = Date.now()) {
+export function readHistorySource(
+  path: string,
+  now = Date.now(),
+  scores?: ReadonlyMap<string, SiteScore>,
+) {
   const info = lstatSync(path)
   if (!info.isFile()) throw new HistoryFileError(wrongFile)
   if (info.size > maxFile) throw new HistoryFileError('Choose a History file smaller than 1 GB.')
@@ -129,6 +139,7 @@ export function readHistorySource(path: string, now = Date.now()) {
     enableDoubleQuotedStringLiterals: false,
   })
   const pages = new Map<string, Page>()
+  const latest = new Map<string, { url: string; time: number; score: SiteScore }>()
   let bytes = 0,
     visits = 0,
     scanned = 0,
@@ -205,6 +216,11 @@ export function readHistorySource(path: string, now = Date.now()) {
         existing.times.set(stamp, kind)
       }
       if (failed === 1) (pages.get(url)!.failed ??= new Set()).add(stamp)
+      else if (scores?.size && stamp >= now - scoreLifetime) {
+        const score = scores.get(site.origin)
+        if (score && stamp <= score.asOf && (latest.get(site.origin)?.time ?? 0) < stamp)
+          latest.set(site.origin, { url, time: stamp, score })
+      }
       visits++
       if (visits > maxVisits || bytes > maxText)
         throw new HistoryFileError(
@@ -217,15 +233,21 @@ export function readHistorySource(path: string, now = Date.now()) {
     db.close()
   }
   const preview: HistoryPreview = { visits, pages: pages.size, first: visits ? first : 0, last }
+  // Bind an aggregate only to its newest successful visit. No matching
+  // visit means there is no record to transfer, even for an open tab.
+  const signals = new Map([...latest.values()].map(({ url, time, score }) => [url, { time, score }]))
+  latest.clear()
   function* rows(icons?: ReadonlyMap<string, string>): Generator<ImportedVisit> {
     for (const [url, { title, times, initial, failed }] of pages) {
       // Only the first row for a URL needs to carry the local icon.
       // Avoid repeating a large image for every visit to a busy page.
+      const signal = signals.get(url)
       let favicon = icons?.get(url)
       function row(time: number, kind: number): ImportedVisit {
         const transition = visitKind(kind & 255)
         const credited = !!(kind & typedBit)
         const input: ImportedVisit = { url, title, time }
+        if (signal?.time === time) input.siteScore = signal.score
         if (credited !== (transition === 'typed')) input.typedCredit = credited
         if (kind & indirectBit) input.indirect = true
         if (failed?.has(time)) input.failed = true

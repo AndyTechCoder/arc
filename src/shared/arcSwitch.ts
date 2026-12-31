@@ -39,7 +39,11 @@ export const switchCategories = [
     'Reading List',
     'Keep saved webpages, titles, dates and read status in each Profile. Pages stay closed.',
   ],
-  ['history', 'Browsing history', 'Visits, dates, page titles and local address suggestions.'],
+  [
+    'history',
+    'Browsing history',
+    'Visits, dates, page titles and local address suggestions, including site scores.',
+  ],
   [
     'navigation',
     'Back and Forward',

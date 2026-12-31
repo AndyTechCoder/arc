@@ -12,6 +12,7 @@ import { webURL } from '../shared/urls'
 import { visitedPage } from './extensionHistoryQuery'
 import { rebuildWords } from './historyWords'
 import { VisitDays } from './visitDays'
+import { VisitScores } from './visitScores'
 
 type HistoryChange =
   | { type: 'onVisited'; item: chrome.history.HistoryItem }
@@ -22,6 +23,7 @@ type HistoryChange =
 export class VisitLog {
   private listeners = new Map<ID, (event: HistoryChange) => void>()
   private days: VisitDays
+  private scores: VisitScores
   private adjustment: StatementSync
   constructor(private db: DatabaseSync) {
     db.exec('PRAGMA foreign_keys=ON')
@@ -70,6 +72,7 @@ export class VisitLog {
       CREATE INDEX IF NOT EXISTS reload_visits ON visitTypes(profile,url,visited) WHERE kind=8;
     `)
     this.adjustment = db.prepare('INSERT INTO visitAdjustments VALUES(?,?,?,?,?)')
+    this.scores = new VisitScores(db)
     this.days = new VisitDays(db)
     this.checkCalendar()
   }
@@ -141,6 +144,8 @@ export class VisitLog {
           const recorded = this.db
             .prepare('INSERT OR IGNORE INTO visitTypes VALUES(?,?,?,?)')
             .run(profile, page.url, now, kind)
+          if (recorded.changes && !failed && !attribution?.indirect)
+            this.scores.navigate(profile, page.url, now, kind)
           if (recorded.changes && attribution)
             this.recordAdjustment(profile, page.url, now, kind, attribution)
         }
@@ -222,6 +227,7 @@ export class VisitLog {
         const { url, title, time, favicon, transition, failed } = row
         if (!log.run(profile, url, time, title).changes) continue
         if (failed) failure.run(profile, url, time)
+        else if (row.siteScore) this.scores.restore(profile, url, time, row.siteScore)
         const kind = visitCode(transition)
         if (kind) type.run(profile, url, time, kind)
         if (row.typedCredit !== undefined || row.indirect)
@@ -281,6 +287,9 @@ export class VisitLog {
     )
     const remove = this.db.prepare('DELETE FROM history WHERE profile=? AND url=?')
     for (const url of urls) {
+      // A partial deletion can change a whole origin's aggregate. Drop
+      // the score rather than carrying a deleted visit's weight forward.
+      this.scores.remove(profile, url)
       // SQLite returns title from the row supplying the unique maximum.
       const row = latest.get(profile, url)
       if (row?.time != null) update.run(row.title, row.time, row.visits, profile, url)
@@ -363,8 +372,10 @@ export class VisitLog {
     let deleted: string[] = []
     this.transaction(() => {
       if (url) {
-        if (this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url).changes)
+        if (this.db.prepare('DELETE FROM history WHERE profile=? AND url=?').run(profile, url).changes) {
+          this.scores.remove(profile, url)
           deleted.push(url)
+        }
         this.forgetSuggestions(profile, new Set([url]))
         return
       }

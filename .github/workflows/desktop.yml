@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify keyboard and pointer access to controlled settings, Command Bar scoring and selection
+      - name: Verify site score import, history deletion and Command Bar order on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPrivacy.spec.ts historySearch.spec.ts -g 'approved privacy controls|optional privacy control|breaks close history ties|large-history worker' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts historySearch.spec.ts -g 'Switch restores site scores|breaks close history ties|large-history worker|quiet Spaces, isolated Profiles|only the first redirect' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -53,7 +53,14 @@ export interface VisitAttribution {
   indirect?: boolean
 }
 
+export interface SiteScore {
+  points: number
+  today: number
+  asOf: number
+}
+
 export interface ImportedVisit extends VisitAttribution {
+  siteScore?: SiteScore
   url: string
   title: string
   time: number
