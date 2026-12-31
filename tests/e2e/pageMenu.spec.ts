@@ -109,13 +109,14 @@ test('Capture Image lifts a 160 by 100 image, keeping its rendered resolution an
     document.body.append(image)
     await image.decode()
   })()`)
+  await d.app.evaluate(({ clipboard }) => clipboard.clear())
   await choose(d, '#image', 'Copy Image')
-  await expect(d.page.locator('.toast')).toHaveText('Image copied')
   await expect
     .poll(() =>
       d.app.evaluate(async ({ clipboard }) => (await clipboard.read())[0]?.types.includes('image/png')),
     )
     .toBe(true)
+  await expect(d.page.locator('.toast')).toHaveCount(0)
   await choose(d, '#image', 'Capture Image…')
   const p = d.page,
     menu = p.locator('.capture-menu')
@@ -969,6 +970,7 @@ test('Capture Image keeps all four painted edges at fractional page zoom', async
     image.src="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="130" height="32" preserveAspectRatio="none" viewBox="0 0 130 32"><rect width="130" height="32" fill="#ff006c"/></svg>')
     await image.decode()
   })()`)
+  await expect(d.page.locator('.toast')).toHaveCount(0)
   await choose(d, '#image', 'Capture Image…')
   await expect(p.locator('.capture-menu')).toBeVisible()
   await d.snap(info.outputPath('image-at-90.png'))
@@ -1000,4 +1002,146 @@ test('Capture Image keeps all four painted edges at fractional page zoom', async
   const crop = await check('img[alt="Selected area"]')
   expect(original.ink).toBeGreaterThan(3000)
   expect(crop).toMatchObject({ width: original.w, height: original.h, ink: original.ink })
+})
+
+// The page has a scaled, cropped view of a PNG served from a different
+// origin. Copy Image should offer the original transparent picture.
+test('Copy Image stays silent and preserves a cross-origin PNG outside the visible crop at page zoom', async ({
+  desktop: d,
+}) => {
+  const { Resvg } = await import('@resvg/resvg-js')
+  const bytes = new Resvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="272" height="170"><rect x="14" y="12" width="244" height="146" fill="#d14830"/></svg>',
+  )
+    .render()
+    .asPng()
+  const server = createServer((_req, res) => {
+    res.setHeader('content-type', 'image/png')
+    res.end(bytes)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw Error('Missing local server')
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await d.guest(`(async()=>{
+      const i=document.createElement('img')
+      i.id="stamp"
+      i.style.cssText="position:fixed;left:260px;top:82px;width:86px;height:54px;clip-path:inset(15%);background:lime;z-index:40"
+      i.src="http://127.0.0.1:${address.port}/picture.png"
+      document.body.appendChild(i)
+      await i.decode()
+    })()`)
+    const copy = async () => {
+      await d.app.evaluate(({ clipboard }) => clipboard.clear())
+      await choose(d, '#stamp', 'Copy Image')
+      await expect
+        .poll(() =>
+          d.app.evaluate(async ({ clipboard, nativeImage }) => {
+            const item = (await clipboard.read())[0]
+            if (!item?.types.includes('image/png')) return
+            const png = await (await item.getType('image/png')).arrayBuffer()
+            const image = nativeImage.createFromBuffer(Buffer.from(png))
+            const size = image.getSize()
+            const pixels = image.toBitmap()
+            const middle = 4 * (Math.floor(size.width / 2) + size.width * Math.floor(size.height / 2))
+            return {
+              ...size,
+              corner: pixels[3],
+              inside: pixels[middle + 3],
+              red: pixels[middle + 2] > pixels[middle + 1] + 65,
+            }
+          }),
+        )
+        .toEqual({ width: 272, height: 170, corner: 0, inside: 255, red: true })
+      await d.page.evaluate(
+        () =>
+          new Promise<void>((ready) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => ready())),
+          ),
+      )
+      await expect(d.page.locator('.toast')).toHaveCount(0)
+    }
+    await copy()
+    await d.guestKey('=', [primary])
+    await expect
+      .poll(() =>
+        d.page
+          .locator('.page-frame.active webview')
+          .first()
+          .evaluate((v) => (v as Electron.WebviewTag).getZoomFactor()),
+      )
+      .toBeCloseTo(1.1, 2)
+    await copy()
+    if (process.env.ARC_NATIVE_PAGES !== '0') {
+      await d.guestPinch(1.38, 315, 120)
+      await expect.poll(() => d.guest<number>('visualViewport.scale')).toBeGreaterThan(1.25)
+      await copy()
+    }
+  } finally {
+    server.close()
+  }
+})
+
+// Menu callbacks can arrive after the website has replaced its picture.
+test('Copy Image ignores a moved target, keeps an SVG as PNG and reports clipboard write failures', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`(async()=>{
+    const img = document.createElement('img')
+    img.style.cssText='position:fixed;left:100px;top:76px;width:144px;height:80px;z-index:90'
+    img.id='menu-picture'
+    img.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="180"><rect width="360" height="180" fill="#4890ad"/></svg>')
+    document.body.append(img)
+    await img.decode()
+  })()`)
+  const picture = '#menu-picture'
+  await d.app.evaluate(({ clipboard }) => clipboard.clear())
+  await choose(d, picture, 'Copy Image')
+  await expect
+    .poll(() =>
+      d.app.evaluate(async ({ clipboard, nativeImage }) => {
+        const item = (await clipboard.read())[0]
+        if (!item?.types.includes('image/png')) return
+        const png = await (await item.getType('image/png')).arrayBuffer()
+        return nativeImage.createFromBuffer(Buffer.from(png)).getSize()
+      }),
+    )
+    .toEqual({ width: 360, height: 180 })
+  const toast = d.page.locator('.toast')
+  await expect(toast).toHaveCount(0)
+  type Held = typeof Electron.Menu & { image?: Electron.MenuItem }
+  await d.app.evaluate(async ({ clipboard, Menu }) => {
+    await clipboard.writeText('Keep me')
+    const popup = Menu.prototype.popup
+    Menu.prototype.popup = function (options) {
+      Menu.prototype.popup = popup
+      ;(Menu as Held).image = this.items.find((i) => i.label === 'Copy Image')
+      options?.callback?.()
+    }
+  })
+  await d.guestClick(picture, [], undefined, 'right')
+  await expect.poll(() => d.app.evaluate(({ Menu }) => !!(Menu as Held).image)).toBe(true)
+  await d.guest("document.querySelector('#menu-picture').style.left='410px'")
+  await d.app.evaluate(({ Menu }) => {
+    const item = (Menu as Held).image!
+    Reflect.apply(item.click, item, [{}, null, undefined])
+    delete (Menu as Held).image
+  })
+  await expect(toast).toHaveText('This action isn’t available for that element.')
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Keep me')
+  await d.app.evaluate(({ clipboard }) => {
+    clipboard.write = async () => {
+      throw Error('Clipboard busy')
+    }
+  })
+  await choose(d, picture, 'Copy Image')
+  await expect(toast).toHaveText('Couldn’t copy to the clipboard.')
+  expect(await d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Keep me')
 })

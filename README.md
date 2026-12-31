@@ -384,7 +384,7 @@ On Mac, select some text on a page or in a text field. Right-click and choose **
 
 Open **More Settings → Accessibility** to turn on **Navigate pages with a text cursor**. On a webpage, F7 (fn-F7 on some keyboards) also switches this on or off. Move the cursor with the arrow keys and hold Shift to select text. An assigned F7 shortcut takes priority. To make focus easier to follow, turn on **Show a quick highlight on the focused object**. Try Tab and Shift-Tab on a form. On a Mac, **Caption preferences** and **Swipe between pages** take you to System Settings.
 
-Turn off **Copied to clipboard confirmations** in Accessibility to silence page menu confirmations for links, images and video frames across all Profiles. A failed clipboard write still shows an error.
+**Copy Image** copies silently. For a common PNG or JPEG in the main page, the browser can copy the original pixels even if the image is shown smaller or clipped. Use **Capture Image…** for its appearance on the page. Turn off **Copied to clipboard confirmations** in Accessibility to silence page menu confirmations for links and video frames across all Profiles.
 
 In **More Settings → Languages**, choose the destination and add languages to **Automatically translate these languages** or **Never offer to translate these languages**. Each Profile has its own choices. New pages translate when you bring them forward. Choose **Use Original** to keep that document in its original language until the next load. Imported automatic pairs start off. Click **Enable** beside each pair you want to use.
 

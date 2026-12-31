@@ -5388,3 +5388,11 @@ The [picture review](../src/ui/setup/ReviewPictures.ts) converts one picture at 
 ### 0.172.0 · New Folder shortcut on Mac
 
 The visible [Arc Tabs menu](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L312) and [Actions recording](https://github.com/crabrowser/cra/issues/3208) show New Folder without a key equivalent. The [shortcut experiment](https://github.com/crabrowser/cra/issues/2516) uses an assigned key. The Mac default now leaves it unassigned in the menu, Actions, Settings and key handler. In particular, the [switch](../tests/unit/arcSwitch.test.ts) keeps an explicit ⌥⇧⌘N assignment. The desktop checks cover a custom shortcut with [one active tab or several selected tabs](../tests/e2e/sidebarSelection.spec.ts).
+
+### 0.173.0 · Copy Image
+
+[Arc users observed](https://github.com/crabrowser/cra/issues/2058) that **Copy Image** is silent. [The follow-up](https://github.com/crabrowser/cra/pull/2129) distinguishes this behavior from the Chromium clipboard confirmation preference. Link, highlight and video frame confirmations still use that setting.
+
+The [page menu](../src/main/pageMedia.ts) checks that the original image is still under the pointer’s saved position. Normal HTTP and HTTPS images use [Electron’s native copy command](https://github.com/electron/electron/blob/v45.8.3/shell/browser/api/electron_api_web_contents.cc), which addresses the main frame and returns no completion status. SVGs with recognizable filenames and local data images keep the renderer’s PNG path. Subframes still use the displayed crop.
+
+In the [desktop test](../tests/e2e/pageMenu.spec.ts), a 272 × 170 PNG on a different origin appears in an 86 × 54 box, clipped and backed by green. The previous copy had the dimensions of the box and an opaque corner. The new clipboard PNG has the original size, a transparent corner and the red center at normal zoom, 110% page zoom and after pinch magnification. Separate tests check the SVG’s PNG dimensions, an image moved while the menu was open, and a failed clipboard write.

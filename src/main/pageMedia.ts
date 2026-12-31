@@ -155,6 +155,27 @@ async function operateAt(
   }
   if (box.width <= 0 || box.height <= 0) return
   if (op === 'capture' || embedded) return { box }
+  if (op === 'copyImage' && element instanceof HTMLImageElement) {
+    // Chromium can copy the decoded original, including cross-origin
+    // pictures. Do not send a stale menu click to a different element.
+    const cx = hit?.x ?? x,
+      cy = hit?.y ?? y
+    let visible = document.elementFromPoint(cx, cy)
+    while (visible?.shadowRoot) {
+      const inner = visible.shadowRoot.elementFromPoint(cx, cy)
+      if (!inner || inner === visible) break
+      visible = inner
+    }
+    if (visible !== element || !element.complete || !element.naturalWidth) return
+    // Chromium can put only HTML on the clipboard for SVGs. Keep the
+    // renderer’s PNG path for vectors and self-contained local images.
+    const source = element.currentSrc
+    if (/^https?:/i.test(source) && !/\.svgz?([?#]|$)/i.test(source))
+      return {
+        point: { x: (cx - view.x) * view.scale, y: (cy - view.y) * view.scale },
+        image: source,
+      }
+  }
   // Preserve the original frame at its decoded resolution when possible.
   const width =
     element instanceof HTMLVideoElement
@@ -252,11 +273,15 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
         : await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)
       if (!valid() || result === true) return
       if (!result || typeof result !== 'object') throw Error('Media is no longer visible.')
-      if ('point' in result && (op === 'copyFrame' || op === 'inspect')) {
+      if ('point' in result && (op === 'copyFrame' || op === 'inspect' || op === 'copyImage')) {
         const { x, y } = result.point
         if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return
         const a = Math.round(x * zoom),
           b = Math.round(y * zoom)
+        if (op === 'copyImage') {
+          if (embedded || !('image' in result) || (p.srcURL && result.image !== p.srcURL)) return
+          return guest.copyImageAt(a, b)
+        }
         if (op === 'copyFrame') {
           frame.copyVideoFrameAt(a, b)
           return confirmCopy(ctx, guest, 'Video frame copied')
@@ -276,12 +301,15 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       const raster = data ? image : image.crop(pixelCrop(box, size))
       if (op === 'copyImage') {
         if (raster.isEmpty()) throw Error('Image is no longer available.')
-        await clipboard.write([
-          new ClipboardItem({
-            'image/png': new Blob([new Uint8Array(raster.toPNG())], { type: 'image/png' }),
-          }),
-        ])
-        if (valid()) confirmCopy(ctx, guest, 'Image copied')
+        try {
+          await clipboard.write([
+            new ClipboardItem({
+              'image/png': new Blob([new Uint8Array(raster.toPNG())], { type: 'image/png' }),
+            }),
+          ])
+        } catch {
+          if (valid()) send(ctx, 'toast', 'Couldn’t copy to the clipboard.')
+        }
       } else
         await saveFile(ctx, {
           name: op === 'saveFrame' ? 'Video Frame.png' : 'Image.png',
