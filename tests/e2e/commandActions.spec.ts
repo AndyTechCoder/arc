@@ -463,18 +463,16 @@ test('window actions keep shortcut hints on the right rows and Quit goes through
   }
 })
 
+const isolatedClipboard =
+  virtualDisplay ||
+  (process.platform === 'darwin' &&
+    process.env.GITHUB_ACTIONS === 'true' &&
+    process.env.RUNNER_ENVIRONMENT === 'github-hosted')
+
 test('Actions edits the original document and rejects paste after navigation or a frame change', async ({
   desktop: d,
 }) => {
-  test.skip(
-    !virtualDisplay &&
-      !(
-        process.platform === 'darwin' &&
-        process.env.GITHUB_ACTIONS === 'true' &&
-        process.env.RUNNER_ENVIRONMENT === 'github-hosted'
-      ),
-    'Requires an isolated clipboard',
-  )
+  test.skip(!isolatedClipboard, 'Requires an isolated clipboard')
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
@@ -546,4 +544,90 @@ test('Actions edits the original document and rejects paste after navigation or 
   expect(
     await d.guest('document.querySelector("iframe").contentDocument.querySelector("textarea").value'),
   ).toBe('')
+})
+
+test('Actions cuts a selection and pastes rich text only into the captured editor', async ({
+  desktop: d,
+}) => {
+  test.skip(!isolatedClipboard, 'Requires an isolated clipboard')
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const field = p.locator('.command input')
+  const selected = p.locator('.command .result.selected').first()
+  const mac = process.platform === 'darwin'
+  const edit = async (label: 'Cut' | 'Paste') => {
+    await d.guestKey('T', [primary])
+    await field.fill('/ ' + label)
+    await expect(selected.locator('strong')).toHaveText(label)
+    await expect(selected.locator('kbd')).toHaveText(
+      (mac ? '⌘' : 'Ctrl+') + (label === 'Cut' ? 'X' : 'V'),
+    )
+  }
+  await d.app.evaluate(({ clipboard }) => clipboard.clear())
+  const value = () => d.guest('document.querySelector("input").value')
+  await d.guest(
+    '(() => {const a=document.querySelector("input");a.value="Piazza Navona";a.focus();a.setSelectionRange(7,13)})()',
+  )
+  await edit('Cut')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect.poll(value).toBe('Piazza ')
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Navona')
+  await edit('Paste')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect.poll(value).toBe('Piazza Navona')
+
+  await d.guest('document.querySelector("input").setSelectionRange(0,6)')
+  await edit('Cut')
+  await d.guest('document.querySelector("input").setSelectionRange(7,13)')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  const rejection = p.getByText('Reopen Actions on the page you want to edit.')
+  await expect(rejection).toBeVisible()
+  expect(await value()).toBe('Piazza Navona')
+  await expect(rejection).toBeHidden()
+
+  await d.guest('document.querySelector("input").focus()')
+  await edit('Paste')
+  await d.guest('document.querySelector("input").readOnly=true')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect(rejection).toBeVisible()
+  expect(await value()).toBe('Piazza Navona')
+
+  await d.app.evaluate(({ clipboard, ClipboardItem }) =>
+    clipboard.write([
+      new ClipboardItem({
+        'text/html': new Blob(['<i>Formatted</i>'], { type: 'text/html' }),
+        'text/plain': new Blob(['Plain'], { type: 'text/plain' }),
+      }),
+    ]),
+  )
+  await d.guest(
+    '(() => { const host=document.createElement("section");document.body.prepend(host);const root=host.attachShadow({mode:"open"});root.innerHTML="<div contenteditable=true></div>";root.firstChild.focus() })()',
+  )
+  await edit('Paste')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect
+    .poll(() => d.guest('document.querySelector("section").shadowRoot.firstChild.innerText'))
+    .toBe('Formatted')
+  expect(
+    await d.guest(
+      'getComputedStyle(document.querySelector("section").shadowRoot.firstChild.firstElementChild).fontStyle',
+    ),
+  ).toBe('italic')
+  await d.guest(
+    '(() => {const a=document.querySelector("section").shadowRoot.firstChild;const r=document.createRange();r.selectNodeContents(a);const s=document.getSelection();s.removeAllRanges();s.addRange(r)})()',
+  )
+  await edit('Cut')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect
+    .poll(() => d.guest('document.querySelector("section").shadowRoot.firstChild.innerText.trim()'))
+    .toBe('')
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Formatted')
 })

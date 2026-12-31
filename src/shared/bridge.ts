@@ -491,7 +491,10 @@ export interface Requests {
   buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]
   windowState: [WindowState, void]
-  shieldPages: [boolean | 'zap' | { commandBar: number; editGuest?: number }, void]
+  shieldPages: [
+    boolean | 'zap' | { commandBar: number; editGuest?: number },
+    import('./commands').CommandEditScope | undefined,
+  ]
   protectedTabs: [undefined | 'otherWindows', ID[]]
   archivedAutomatically: [ID, void]
   rememberLibrary: [import('./libraryPages').LibraryPage, void]

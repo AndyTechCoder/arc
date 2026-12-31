@@ -200,9 +200,17 @@ const providers: Record<keyof typeof documentURLs, string> = {
 }
 const hideOthers = action('hideOthers', 'Hide Other Windows', 'Mod+Alt+H')
 const pasteMatch = action('pasteMatch', 'Paste and Match Style', 'Mod+Shift+V')
-export type DocumentEdit = 'copySelection' | 'selectAll' | 'pasteMatch'
+export type CommandEditScope = 'writable' | 'selection'
+export type DocumentEdit =
+  'copySelection' | 'selectAll' | 'pasteMatch' | 'cutSelection' | 'pasteSelection'
 export function isDocumentEdit(id: string): id is DocumentEdit {
-  return id === 'copySelection' || id === 'selectAll' || id === 'pasteMatch'
+  return (
+    id === 'copySelection' ||
+    id === 'selectAll' ||
+    id === 'pasteMatch' ||
+    id === 'cutSelection' ||
+    id === 'pasteSelection'
+  )
 }
 
 const minimize = action('minimize', 'Minimize Window', 'Mod+M')
@@ -211,7 +219,9 @@ const hideArc = action('hideArc', 'Hide Arc', 'Mod+H')
 // explicitly enters Actions. An ordinary query must never quit the app.
 const actionScope = [
   pasteMatch,
+  action('cutSelection', 'Cut', 'Mod+X'),
   action('copySelection', 'Copy', 'Mod+C'),
+  action('pasteSelection', 'Paste', 'Mod+V'),
   action('selectAll', 'Select All', 'Mod+A'),
   minimize,
   hideArc,

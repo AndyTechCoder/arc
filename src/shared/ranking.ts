@@ -273,6 +273,7 @@ interface Query {
   hasLittleWindows?: boolean
   canJoinMeeting?: boolean
   edits?: { undo?: string; redo?: string }
+  editor?: import('./commands').CommandEditScope
   fullscreen?: boolean
   promotionTarget?: ID
   littleProfile?: ID
@@ -456,6 +457,8 @@ function actionTitle(args: Query, action: Command) {
   const little = mode === 'little'
   const peek = !!args.menu?.peek
   if ((id === 'readingList' || id === 'saveReading') && mode !== 'browser' && mode !== 'blank') return
+  if (id === 'cutSelection' && args.editor !== 'selection') return
+  if (id === 'pasteSelection' && !args.editor) return
   if ((id === 'saveReading' || isDocumentEdit(id)) && (peek || !tab || !webURL(activePage(tab).url)))
     return
   if (mode !== 'browser' && regularOnly.has(id)) return

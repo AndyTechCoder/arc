@@ -195,6 +195,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   previousTabs: { spaceId: ID; id?: ID }[]
   favoriteOnReturn?: { spaceId: ID; profileId: ID; tabId: ID; fallback: ID | null }
   awake: Record<ID, GuestState>
+  commandEditor?: { guestId: number; scope: import('../shared/commands').CommandEditScope }
   webUIHistory: Record<ID, PageHistory & { reload?: number; typedAt?: number; profileId?: ID }>
   multi: ID[]
   multiAnchor?: ID

@@ -224,9 +224,23 @@ export function App() {
     })
     // Capture once, before switching tabs or navigating can change the target.
     const { status } = current()
-    void request('shieldPages', { commandBar: token, editGuest: status?.guestId })
+    const guestId = status?.guestId
+    let alive = true
+    void request('shieldPages', { commandBar: token, editGuest: guestId }).then(
+      (scope) => {
+        if (alive && scope && guestId)
+          update((s) => {
+            s.commandEditor = { guestId, scope }
+          })
+      },
+      () => {},
+    )
     return () => {
+      alive = false
       off()
+      update((s) => {
+        delete s.commandEditor
+      })
     }
   }, [shield, commandBar])
   const empty = !primary && colors.dark && !little && !drafting

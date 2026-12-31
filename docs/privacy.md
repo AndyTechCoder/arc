@@ -38,6 +38,12 @@ Site Search looks up previous keyword visits in this Profile’s History, includ
 
 **ChatGPT in the Command Bar** is off by default. Enabling it adds a local suggestion and a dedicated composer. In that composer typing stays on the device. Choosing Ask ChatGPT or submitting a message opens `https://chatgpt.com/?q=…` with your text in the URL. The site receives the message and can associate it with your signed-in account. The URL can be saved in the sidebar, local history, exported tabs and backups. A regular search outside the composer still follows your search provider settings.
 
+### Editing a page from Actions
+
+Open the Command Bar and press Tab to enter **Actions**. **Paste** keeps formatting when the editor accepts it. **Paste and Match Style** inserts plain text. **Cut** needs a selection in an editable field. As with the Edit menu, the website receives the edit and can handle the cut or paste event.
+
+To decide whether to offer Cut and Paste, the browser checks the focused editor on the page. It receives only whether the field is editable and whether it has a selection. The check leaves the field contents, selection positions and selected text on the page. It does not read the clipboard. If the editor changes, reopen Actions on the field you want to edit.
+
 ### Paste and Go
 
 Link detection is off by default. **More Settings → System → Offer Paste and Go** turns it on for regular windows across Profiles on this Mac. The empty Command Bar and ⌘-hover over **New Tab** can then offer **Paste and Go**. On macOS 15.4 and later Arc Rebuilt asks [AppKit to detect a probable web URL](https://developer.apple.com/documentation/appkit/nspasteboard/detectpatternsforpatterns:completionhandler:). Older systems need the source app to label the item as a URL and supply plain text. File references and clipboard items marked concealed or temporary are excluded.

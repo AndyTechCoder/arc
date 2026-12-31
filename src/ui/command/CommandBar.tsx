@@ -24,7 +24,7 @@ import {
   Star,
   X,
 } from 'lucide-react'
-import { actionBinding, commandsById, keyFor, shortcutText } from '../../shared/commands'
+import { actionBinding, commandsById, isDocumentEdit, keyFor, shortcutText } from '../../shared/commands'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { semanticColor } from '../../shared/gamut'
@@ -163,7 +163,7 @@ function ActionKeys({ id }: { id: string }) {
   if (id === 'defaultBrowser' && isMac() && !Object.hasOwn(keys, id))
     return <kbd aria-hidden="true">⌘♡</kbd>
   const stroke =
-    id === 'copySelection' || id === 'selectAll' || id === 'undo' || id === 'redo'
+    (isDocumentEdit(id) && id !== 'pasteMatch') || id === 'undo' || id === 'redo'
       ? (commandsById.get(id)?.key ?? '')
       : keyFor(binding, keys, isMac())
   const text = shortcutText(stroke, isMac())

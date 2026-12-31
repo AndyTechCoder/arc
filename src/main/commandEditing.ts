@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { DocumentEdit } from '../shared/commands'
+import type { CommandEditScope, DocumentEdit } from '../shared/commands'
 import { webURL } from '../shared/urls'
 import { canFocusChild, focusChild } from './desktopFrame'
 import { guestPreferences } from './guestInfo'
@@ -15,7 +15,7 @@ const commandEdits = new WeakMap<
     guest: WebContents
     frame: Electron.WebFrameMain
     url: string
-    unchanged: () => Promise<boolean>
+    armed: Promise<CommandEditScope | boolean>
     release(): void
   }
 >()
@@ -40,34 +40,91 @@ function editableGuest(ctx: WindowContext, guest: WebContents) {
   )
 }
 
-// A webview can report a focused main frame after Chromium silently
-// returned focus to the body. Compare the actual control by identity only.
-// No page text, selection or form value crosses the isolated world.
-function sameControl(guest: WebContents) {
-  const script = (code: string) =>
-    guest.executeJavaScriptInIsolatedWorld(218, [{ code }]).catch(() => false)
-  const armed = script(
-    'globalThis.arcEditControl = document.activeElement ? new WeakRef(document.activeElement) : null; true',
-  )
-  return async () => {
-    let timer: NodeJS.Timeout | undefined
-    try {
-      return await Promise.race([
-        armed.then(
-          (ok) =>
-            ok &&
-            !guest.isDestroyed() &&
-            script(
-              '!!document.activeElement && globalThis.arcEditControl?.deref() === document.activeElement',
-            ),
-        ),
-        new Promise<false>((resolve) => {
-          timer = setTimeout(() => resolve(false), 750)
-        }),
-      ])
-    } finally {
-      clearTimeout(timer)
+// Runs in the guest's isolated world. Only a capability or a boolean
+// crosses back. Keep control identity and selection endpoints here, never
+// the field value, selected text or contents of the pasteboard.
+function checkControl(operation?: DocumentEdit) {
+  interface Endpoints {
+    startNode: WeakRef<Node>
+    endNode: WeakRef<Node>
+    start: number
+    end: number
+  }
+  const isolated = globalThis as typeof globalThis & {
+    arcEditControl?: { element: WeakRef<Element>; writable: boolean; range?: Endpoints }
+  }
+  let element = document.activeElement
+  const shadowRoots: ShadowRoot[] = []
+  while (element?.shadowRoot?.activeElement) {
+    shadowRoots.push(element.shadowRoot)
+    element = element.shadowRoot.activeElement
+  }
+  const was = isolated.arcEditControl
+  if (!element || (operation && was?.element.deref() !== element)) return false
+  if (operation && operation !== 'cutSelection' && operation !== 'pasteSelection') return true
+
+  let range: Endpoints | undefined
+  let writable = false
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    writable =
+      !element.matches(':disabled') &&
+      !element.readOnly &&
+      (element instanceof HTMLTextAreaElement ||
+        ['text', 'search', 'url', 'email', 'tel'].includes(element.type)) &&
+      !/\b(?:current-password|new-password|one-time-code)\b/i.test(element.autocomplete)
+    if (writable && element.selectionStart != null && element.selectionEnd != null)
+      range = {
+        startNode: new WeakRef(element),
+        endNode: new WeakRef(element),
+        start: element.selectionStart,
+        end: element.selectionEnd,
+      }
+  } else if (element instanceof HTMLElement && element.isContentEditable) {
+    const [current] = document.getSelection()?.getComposedRanges({ shadowRoots }) ?? []
+    if (current && element.contains(current.startContainer) && element.contains(current.endContainer)) {
+      writable = true
+      range = {
+        startNode: new WeakRef(current.startContainer),
+        endNode: new WeakRef(current.endContainer),
+        start: current.startOffset,
+        end: current.endOffset,
+      }
     }
+  }
+  const selection =
+    range && (range.start !== range.end || range.startNode.deref() !== range.endNode.deref())
+  if (!operation) {
+    isolated.arcEditControl = { element: new WeakRef(element), writable, range }
+    if (!writable) return true
+    return selection ? 'selection' : 'writable'
+  }
+
+  if (!writable || !was?.writable || (operation === 'cutSelection' && !selection)) return false
+  const before = was.range
+  if (!range || !before) return operation === 'pasteSelection' && !range && !before
+  return (
+    before.start === range.start &&
+    before.end === range.end &&
+    before.startNode.deref() === range.startNode.deref() &&
+    before.endNode.deref() === range.endNode.deref()
+  )
+}
+
+async function editor(guest: WebContents, op?: DocumentEdit): Promise<CommandEditScope | boolean> {
+  if (guest.isDestroyed()) return false
+  const code = '(' + checkControl.toString() + ')(' + (op ? JSON.stringify(op) : '') + ')'
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([
+      guest.executeJavaScriptInIsolatedWorld(218, [{ code }]),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), 750)
+      }),
+    ])
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -86,7 +143,12 @@ export function armCommandEdit(ctx: WindowContext, guest?: WebContents) {
   }
   ctx.window.once('closed', release)
   guest.on('did-start-navigation', navigate)
-  commandEdits.set(ctx, { guest, frame, url: guest.getURL(), unchanged: sameControl(guest), release })
+  const source = { guest, frame, url: guest.getURL(), armed: editor(guest), release }
+  commandEdits.set(ctx, source)
+  return source.armed.then((scope) => {
+    if (commandEdits.get(ctx) !== source || guest.isDestroyed() || frame !== guest.mainFrame) return
+    return scope === 'selection' || scope === 'writable' ? scope : undefined
+  })
 }
 
 export async function editFromBar(
@@ -104,14 +166,21 @@ export async function editFromBar(
     !source.frame.detached &&
     guest.getURL() === url &&
     (guest.focusedFrame ?? guest.mainFrame) === source.frame
-  if (!sameDocument()) return false
+  const armed = await source.armed
+  if (!armed || !sameDocument()) return false
+  if (op === 'cutSelection' || op === 'pasteSelection') {
+    if (source.frame !== guest.mainFrame || armed === true) return false
+    if (op === 'cutSelection' && armed !== 'selection') return false
+  }
   focusChild(ctx.window, guest)
-  if (!sameDocument() || !(await source.unchanged()) || !sameDocument() || !guest.isFocused())
+  if (!sameDocument() || (await editor(guest, op)) !== true || !sameDocument() || !guest.isFocused())
     return false
   source.release()
   // Keep the clipboard in Chromium, including plain-text conversion.
   if (op === 'selectAll') guest.selectAll()
   else if (op === 'copySelection') guest.copy()
+  else if (op === 'cutSelection') guest.cut()
+  else if (op === 'pasteSelection') guest.paste()
   else guest.pasteAndMatchStyle()
   return true
 }

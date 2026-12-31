@@ -365,7 +365,7 @@ export function serveIPC(
     shieldPages(ctx, active) {
       shieldPages(ctx, active)
       const id = typeof active === 'object' && active ? active.editGuest : undefined
-      armCommandEdit(ctx, id ? guestIfOwned(ctx, id) : undefined)
+      return armCommandEdit(ctx, id ? guestIfOwned(ctx, id) : undefined)
     },
     confirmPages,
     confirmProfileMove,
