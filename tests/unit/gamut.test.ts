@@ -214,6 +214,8 @@ test('saved semantic colors keep their own alpha and appearance while site data 
   }
   assert.equal(themeValues(legacy, false).style['--menu-highlight'], '#abcdef89')
   assert.equal(themeValues(legacy, true).style['--menu-highlight'], undefined)
+  assert.equal(themeValues(legacy, true).style['--tip-cap'], '#abcdef89')
+  assert.equal(themeValues(legacy, false).style['--tip-cap'], '#abcdef89')
   const light = siteThemeCSS(saved, 'auto', false)
   const dark = siteThemeCSS(saved, 'auto', true)
   assert.match(light, /--arc-palette-focus: #4080BF99;/)

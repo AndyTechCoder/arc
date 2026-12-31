@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { keyFor, keyStroke, modifierParts, normalizeStroke, shortcutParts } from '../../shared/commands'
 import { profileFor } from '../../shared/workspace'
-import { get, isMac, useUI } from '../store'
+import { darkAppearance, get, isMac, useUI } from '../store'
 
 type Tip = {
   element: HTMLElement
@@ -10,7 +10,6 @@ type Tip = {
   pressed?: string[]
   compact?: boolean
   rename?: boolean
-  lightBar?: boolean
   profile?: string
   anchor:
     | 'space'
@@ -116,7 +115,6 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
       anchor: 'cursor',
       x: x + 6,
       y: y + 6,
-      lightBar: !!element.closest('.command-layer:not(.bar-dark)'),
     }
   return { element, text: tip, shortcut, anchor: 'control', x: centerX + 8, y: centerY + 7 }
 }
@@ -155,6 +153,7 @@ export function Tooltips() {
   const panel = useUI((s) => s.panel?.kind)
   const focused = useUI((s) => s.focused)
   const activeSpace = useUI((s) => s.spaceId)
+  const dark = useUI(darkAppearance)
   useEffect(() => {
     setTip(undefined)
     if (!focused) return
@@ -447,7 +446,7 @@ export function Tooltips() {
       className={
         'tip tip-' +
         tip.anchor +
-        (tip.lightBar ? ' light-bar' : '') +
+        (dark ? ' tip-dark' : '') +
         (tip.compact ? ' compact' : '') +
         (tip.fading ? ' fading' : '')
       }

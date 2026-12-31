@@ -1,7 +1,8 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
-import { THEMES } from '../../src/shared/themes'
+import { THEMES, emptyTheme } from '../../src/shared/themes'
+import { readArcTheme } from '../../src/shared/arcFormat'
 import { expect, test, mod, primary, type Desktop } from './browser'
 
 async function open(d: Desktop, dark = false) {
@@ -306,4 +307,93 @@ test('Tab exposes the close action of a keyboard-focused row away from the point
   await p.keyboard.press('Shift+Tab')
   await expect(row).toBeFocused()
   await expect(close).toBeVisible()
+})
+
+test('Archive and Library tips follow browser appearance and keep the active Space’s shortcut colors', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'auto'
+  data.settings.animations = false
+  data.spaces[0].theme = { ...emptyTheme, appearance: 'dark' }
+  openTab(data, d.url, { spaceId: data.spaces[0].id, zone: 'today', index: 0 })
+  const color = (red: number, green: number, blue: number) => ({ red, green, blue, alpha: 1 })
+  data.spaces[1].theme = readArcTheme({
+    blendedSingleColor: { color: color(0.82, 0.39, 0.1), translucencyStyle: 'light' },
+    semanticColorPalette: {
+      appearanceBased: {
+        light: {
+          hover: color(0.86, 0.78, 0.69),
+          maxContrastColor: color(0.42, 0.32, 0.18),
+        },
+        dark: {
+          background: color(0.15, 0.1, 0.05),
+          title: color(0.94, 0.91, 0.86),
+        },
+      },
+    },
+  })!
+  data.spaces[1].theme.appearance = 'light'
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'light'
+  })
+  const p = d.page
+  const tip = p.getByRole('tooltip')
+  const library = p.getByRole('button', { name: 'Library', exact: true })
+  const painted = () =>
+    tip.evaluate((el) => {
+      const ctx = document.createElement('canvas').getContext('2d')!
+      const label = getComputedStyle(el)
+      const keys = getComputedStyle(el.querySelector('kbd')!)
+      return [label.backgroundColor, label.color, keys.backgroundColor, keys.color].map((c) => {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = c
+        ctx.fillRect(0, 0, 1, 1)
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+      })
+    })
+  const light = [
+    [233, 234, 254],
+    [10, 13, 75],
+    [211, 212, 253],
+    [33, 42, 251],
+  ]
+  const row = p.locator('.today .side-row.tab.current')
+  await row.hover()
+  await row.locator('button.row-close').hover()
+  await expect(tip).toContainText('Archive this tab')
+  expect(await painted()).toEqual(light)
+  await d.snap(info.outputPath('archive-tip-light.png'))
+  await library.hover()
+  await expect(tip).toContainText('View Library')
+  expect(await painted()).toEqual(light)
+  const box = await tip.boundingBox()
+  // A desktop appearance change keeps the tip up. An explicit menu
+  // command has its own dismissal behavior, checked below.
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect.poll(painted).toEqual([[10, 13, 75], [222, 223, 253], light[2], light[3]])
+  expect(await tip.boundingBox()).toEqual(box)
+  await d.snap(info.outputPath('library-tip-dark.png'))
+  await p.mouse.move(388, 121)
+  await p.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
+  await expect(p.locator('.space-name').first()).toHaveText(data.spaces[1].name)
+  await expect(p.locator('.app')).not.toHaveClass(/\bdark\b/)
+  await library.hover()
+  await expect(tip).toContainText('View Library')
+  expect(await painted()).toEqual([
+    [38, 26, 13],
+    [240, 232, 219],
+    [219, 199, 176],
+    [107, 82, 46],
+  ])
+  await d.snap(info.outputPath('library-tip-imported.png'))
+  await p.evaluate(() => window.arc.request('command', { id: 'light' }))
+  await expect(tip).toHaveCount(0)
 })
