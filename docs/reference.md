@@ -4862,3 +4862,7 @@ The same [Actions recording](https://github.com/crabrowser/cra/issues/3208) show
 ### 0.106.0 · Storage measurements for older sites
 
 With [288 newer visits](../tests/e2e/allSites.spec.ts), a site with a 64 KiB cache and a cookie could show an unknown size, then disappear on clearing just the cookie. [All sites](../src/main/siteUsage.ts) now checks the full list of eligible origins within the same three-second deadline. It puts recent cookie-bearing addresses and saved exceptions first, preserves exact schemes and ports and retries a failed query once. A successful zero and a failed measurement remain distinct. The browser test checks that no origin is opened and that no paths, cookie contents or history-only entries reach Settings.
+
+### 0.106.0 · Casting while the browser is busy
+
+Delayed video work could leave Cast showing **Connecting** or sending stale pictures. The capture loop now waits for the current VP8 picture to finish. While it waits, the track processor keeps only the newest frame. Audio runs independently. The sender also refines its estimate of the renderer’s clock as the message queue drains, keeping the 800 ms stale-packet limit in effect. The [local receiver test](../tests/e2e/cast.spec.ts) holds back the first encoded picture for 200 ms, checks that the next one waits, verifies both tracks after an audio interruption and checks that Stop releases them.
