@@ -614,7 +614,17 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     const card = (await bar.boundingBox())!
     const symbols = bar.locator('.result-arrow')
     await expect(symbols).toHaveCount(titles.length)
+    const tiles = bar.locator('.result-icon.result-tab')
+    await expect(tiles).toHaveCount(titles.length)
     for (let i = 0; i < titles.length; i++) {
+      await expect(tiles.nth(i)).toHaveCSS('border-radius', '4px')
+      await expect(symbols.nth(i)).toHaveCSS('border-radius', '4px')
+      const mark = (await symbols.nth(i).locator('path').boundingBox())!
+      // Center the shaft half a point below the tile's midpoint. Keeping
+      // the same offset on unselected rows prevents a jump on ArrowDown.
+      const mid = mark.y + mark.height / 2 - card.y
+      expect(mid).toBeCloseTo(93.5 + 50 * i, 1)
+      expect(mark.x + mark.width / 2 - card.x).toBeCloseTo(731, 1)
       const row = (await symbols.nth(i).boundingBox())!
       expect([row.x - card.x, row.y - card.y, row.width, row.height]).toEqual([719, 81 + 50 * i, 24, 24])
       expect((await headings.nth(i).boundingBox())!.x - card.x).toBe(52)

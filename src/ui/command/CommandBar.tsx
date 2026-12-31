@@ -991,9 +991,25 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   )}
                   {(result.kind === 'tab' || (result.kind === 'search' && result.chat)) && (
                     <div className="result-arrow">
-                      <SystemSymbol name="commandSwitch">
-                        <ArrowRight size={18} strokeWidth={2.5} />
-                      </SystemSymbol>
+                      {newTab && result.kind === 'tab' ? (
+                        <svg
+                          width="24"
+                          height="24"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.85"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M6.56 12.5H17.5M12.06 7L17.5 12.5 12.06 18" />
+                        </svg>
+                      ) : (
+                        <SystemSymbol name="commandSwitch">
+                          <ArrowRight size={18} strokeWidth={2.5} />
+                        </SystemSymbol>
+                      )}
                     </div>
                   )}
                 </div>

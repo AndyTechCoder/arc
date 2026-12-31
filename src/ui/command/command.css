@@ -259,6 +259,10 @@
   height: 24px;
   border-radius: 5px;
 }
+.centered[data-new-tab] .result-icon:is(.result-tab, .result-history),
+.centered[data-new-tab] .result-tab ~ .result-arrow {
+  border-radius: 4px;
+}
 .result-icon.result-search,
 .result-icon.result-history {
   color: rgb(var(--panel-rgb) / 0.71);
