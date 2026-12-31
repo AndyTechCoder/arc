@@ -197,17 +197,20 @@ test('blank Library header space delegates title-bar actions while search, filte
   if (process.platform === 'darwin') {
     const points = [
       [34, 28],
-      [56, 28],
+      [57, 28],
       [102, 24],
       [left.x + 30, 6],
       [right.x - 2, 24],
       [left.x + 30, 24],
       [right.x + 20, 24],
       [rail.x + 20, rail.y + 30],
+      [23, 32],
+      [46, 32],
+      [69, 32],
     ]
     await expect
       .poll(titleBarHits(d, points))
-      .toEqual([true, true, true, true, true, false, false, false])
+      .toEqual([true, true, true, true, true, false, false, false, false, false, false])
   }
   await field.fill('one two')
   await field.dblclick({ position: { x: 8, y: 14 } })
