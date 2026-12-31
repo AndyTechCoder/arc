@@ -7982,3 +7982,62 @@ test('Switch resolves exchanged engine shortcuts as a set and skips collisions w
   assert.equal(allowed.searches.find((s) => s.id === allowed.defaultSearchId)?.keyword, 'bing.com-2')
   assert.equal(navigateTo('a garden', allowed), 'https://garden.example/search?q=a%20garden')
 })
+
+test('reviewed content exceptions require this scan and Profile and never change their source', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const original = JSON.parse(readFileSync(path, 'utf8'))
+  const exact = 'https://work.example:443,*'
+  const exceptions = original.profile.content_settings.exceptions
+  exceptions.javascript[exact] = { setting: 1 }
+  exceptions.images[exact] = { setting: 1 }
+  exceptions.popups = { 'https://unselected.example:443,*': { setting: 1 } }
+  original.profile.default_content_setting_values.javascript = 2
+  writeFileSync(path, JSON.stringify(original))
+  const before = hash()
+  const plan = read()
+  const home = plan.preview.profiles.find((p) => p.directory === 'Default')!
+  const studio = plan.preview.profiles.find((p) => p.directory === 'Profile 2')!
+  assert.equal(home.contentRules, undefined)
+  const [script, image, popup] = studio.contentRules!
+  assert.equal(script.key, 'javascript')
+  assert.equal(image.key, 'images')
+  assert.equal(popup.key, 'popups')
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const stage = (values: Partial<SwitchChoice>) => prepareSwitch(plan, { ...choice, ...values })
+  const origin = script.origin
+  const regular = stage({})
+  const old = regular.data.profiles.find((p) => p.id === studio.id)!.sites[origin]
+  assert.equal(old.permissions?.javascript, undefined)
+  assert.equal(old.permissions?.notifications, 'deny')
+  const stale = read().preview.profiles.find((p) => p.directory === studio.directory)!
+  for (const bad of [[script.id, script.id], [origin], [stale.contentRules![0].id], [image.id, 'bad']])
+    assert.throws(() => stage({ contentRules: bad }), /site exceptions/)
+  assert.throws(() => stage({ profiles: [home.id], contentRules: [script.id] }), /site exceptions/)
+  const reviewed = stage({ contentRules: [script.id, image.id] })
+  const saved = reviewed.data.profiles.find((p) => p.id === studio.id)!
+  const site = saved.sites[origin]
+  assert.equal(saved.blockedPermissions?.includes('javascript'), true)
+  assert.equal(site.permissions?.javascript, 'allow')
+  assert.equal(site.permissions?.images, 'allow')
+  assert.equal(site.permissions?.notifications, 'deny')
+  assert.ok(site.permissionChanges?.javascript)
+  assert.equal(site.zoom, old.zoom)
+  assert.equal(saved.sites[popup.origin], undefined)
+  assert.equal(reviewed.data.profiles.find((p) => p.id === home.id)!.sites[origin], undefined)
+  assert.equal(reviewed.report.profiles.find((p) => p.id === studio.id)?.contentRuleCount, 2)
+  assert.ok(!JSON.stringify(reviewed.report).includes('unselected.example'))
+  assert.ok(!JSON.stringify(reviewed.report).includes(script.id))
+  assert.equal(old.permissions?.javascript, undefined)
+  const solo = stage({ categories: [], contentRules: [image.id] })
+  assert.deepEqual(solo.data.profiles.find((p) => p.id === studio.id)!.sites[origin].permissions, {
+    images: 'allow',
+  })
+  assert.deepEqual(stage({}).data.profiles.find((p) => p.id === studio.id)!.sites[origin], old)
+  assert.deepEqual(hash(), before)
+})

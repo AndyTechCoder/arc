@@ -205,6 +205,14 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     )
   )
     throw new SwitchError('Review the selected cookie settings again.')
+  if (
+    choice.contentRules !== undefined &&
+    !only(
+      choice.contentRules,
+      selected.flatMap((p) => p.summary.contentRules?.map((rule) => rule.id) ?? []),
+    )
+  )
+    throw new SwitchError('Review the selected site exceptions again.')
   if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
     throw new SwitchError('Review the selected search engines again.')
   if (plan.detached.length) {
@@ -364,6 +372,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
   const resumePins = new Set(Object.values(choice.resumePins ?? {}).flat())
+  const approvedContent = new Set(choice.contentRules)
   const approvedSites = new Set(choice.littleSites)
   const littleSites = new Map<ID, string[]>()
   const choices = new Map<ID, CommandChoice[]>()
@@ -416,6 +425,21 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           throw new SwitchError('Review the selected search engine again.')
       }
     }
+    // The scan supplies the exact Profile, origin and switch. Each
+    // approval is a new decision. Leave the inspected snapshot intact.
+    const approved = p.summary.contentRules?.filter((item) => approvedContent.has(item.id))
+    if (approved?.length) {
+      profile.sites = { ...profile.sites }
+      const now = Date.now()
+      for (const { origin, key } of approved) {
+        const site = profile.sites[origin]
+        profile.sites[origin] = {
+          ...site,
+          permissions: { ...site?.permissions, [key]: 'allow' },
+          permissionChanges: { ...site?.permissionChanges, [key]: now },
+        }
+      }
+    }
     if (choice.blockExceptions?.length) {
       // Only the new Profiles receive reviewed exceptions. Don't alter
       // the preview, the source Profile’s other site settings or the
@@ -464,6 +488,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const destination: SwitchDestination = {
       id: p.id,
       searchOrigin: profile.defaultSearchId ? p.profile.defaultSearch?.origin : undefined,
+      ...(approved?.length && { contentRuleCount: approved.length }),
       ...(choice.reviewCookieProfiles?.includes(p.id) && { cookieReview: p.profile.cookieReview }),
       archiveHours: use('profile') ? p.summary.archiveHours : undefined,
       downloadFolder: use('profile') ? p.profile.downloadFolder : undefined,

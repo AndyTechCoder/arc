@@ -7879,3 +7879,99 @@ test('Switch restores the right extension details after a second copy, without r
   }
   expect(await readFile(join(root, 'StorableSidebar.json'), 'utf8')).toBe(original)
 })
+
+test('Switch restores only reviewed site exceptions and the exact Profile can use and revoke them after restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Content exceptions')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const source = JSON.parse(await readFile(path, 'utf8'))
+  const origin = new URL(d.url).origin
+  const allowed = { [origin + ',*']: { setting: 1 } }
+  source.profile.default_content_setting_values.javascript = 2
+  Object.assign(source.profile.content_settings.exceptions, {
+    javascript: allowed,
+    popups: allowed,
+    notifications: allowed,
+    media_stream_camera: allowed,
+    images: Object.fromEntries(
+      Array.from({ length: 41 }, (_, i) => ['https://gallery-' + i + '.example:443,*', { setting: 1 }]),
+    ),
+  })
+  const raw = JSON.stringify(source)
+  await writeFile(path, raw)
+  await d.skip()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const sites = dialog.locator('details').filter({ hasText: 'Allowed sites' })
+  const summary = sites.locator('summary')
+  await expect(summary).toContainText('0 of 43 selected')
+  await summary.click()
+  await expect(sites.getByRole('checkbox')).toHaveCount(40)
+  await expect(sites.getByRole('button', { name: /Select all/ })).toHaveCount(0)
+  await sites.getByRole('button', { name: 'Show more sites' }).click()
+  await expect(sites.getByRole('checkbox')).toHaveCount(43)
+  const filter = sites.getByRole('searchbox')
+  await filter.fill('pop-ups')
+  const popup = sites.getByRole('checkbox', { name: /Allow pop-ups and redirects.*Studio.*Profile 2/ })
+  await expect(popup).toContainText(origin)
+  await popup.check()
+  await filter.fill('gallery-40')
+  await expect(sites.getByRole('checkbox')).toHaveCount(1)
+  await expect(summary).toContainText('1 of 43 selected')
+  await button(d, 'Back').click()
+  const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+  await studio.uncheck()
+  await studio.check()
+  await button(d, 'Continue').click()
+  await expect(summary).toContainText('0 of 43 selected')
+  await summary.click()
+  await filter.fill(origin)
+  await expect(sites.getByRole('checkbox')).toHaveCount(2)
+  await sites.getByRole('checkbox', { name: /Allow JavaScript/ }).check()
+  await popup.check()
+  await expect(summary).toContainText('2 of 43 selected')
+  await summary.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-allowed-sites.png'))
+  await button(d, 'Start Switch').click()
+  await dialog.locator('summary').filter({ hasText: 'What was copied' }).click()
+  await expect(dialog).toContainText('2 site exceptions')
+  await button(d, 'Done').click()
+  await d.restart()
+  const { profiles } = await d.snapshot()
+  const saved = profiles.find((p) => p.name === 'Studio')!
+  expect(saved.blockedPermissions).toContain('javascript')
+  expect(saved.sites[origin]?.permissions).toEqual({ javascript: 'allow', popups: 'allow' })
+  expect(saved.sites['https://gallery-40.example']).toBeUndefined()
+  expect(profiles.find((p) => p.name === 'Home')!.sites[origin]).toBeUndefined()
+  await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  // A real page request without a user gesture requires the reviewed rule.
+  const requestPopup = () =>
+    d.page
+      .locator('.page-frame.active webview')
+      .first()
+      .evaluate((node) =>
+        (node as Electron.WebviewTag).executeJavaScript("window.open('/next');void 0", false),
+      )
+  await requestPopup()
+  await d.ready('Italian Gardens')
+  await d.open('arc://settings/content/popups')
+  const settings = d.page.locator('.web-settings')
+  const entry = settings.getByLabel('Permission for ' + origin)
+  await expect(entry).toHaveAccessibleDescription(/^Allowed to /)
+  await entry.getByRole('button', { name: 'More actions for ' + origin }).click()
+  await settings.getByRole('menuitem', { name: 'Block' }).click()
+  await expect(entry).toHaveAccessibleDescription(/^Not allowed to /)
+  await d.page.keyboard.press(mod + '+w')
+  await d.ready('Italian Gardens')
+  await requestPopup()
+  const blocked = d.page.locator('.sidebar .address').getByRole('button', { name: 'Pop-ups Blocked' })
+  await expect(blocked).toHaveAttribute('data-tip', 'Pop-ups Blocked (1)')
+  expect(await readFile(path, 'utf8')).toBe(raw)
+})

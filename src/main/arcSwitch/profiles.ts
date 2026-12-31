@@ -721,6 +721,8 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     deadlines,
     patternCount,
     skipped: skippedRestrictions,
+    contentRules,
+    tooManyRules,
   } = readRestrictions(profile, site)
   if (Object.keys(patterns).length) changes.blockedSitePatterns = patterns
   if (Object.keys(deadlines).length) changes.timedSiteBlocks = deadlines
@@ -840,6 +842,8 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes,
     count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
+    contentRules,
+    tooManyRules,
     cookieReview: reviewCookies(profile),
     downloadFolder,
     saveFolder,

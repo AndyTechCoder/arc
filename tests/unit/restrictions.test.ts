@@ -272,3 +272,84 @@ test('only imported origin blocks can keep a recent change time, with the newest
   assert.equal(site.permissions?.javascript, 'deny')
   assert.equal(site.permissions?.images, 'deny')
 })
+
+test('only permanent exact content exceptions are offered for review, never applied on scan', () => {
+  const grant = { setting: 1 }
+  const exact = 'https://work.example:443,*'
+  const { changes, count, contentRules } = read(
+    { javascript: 2, popups: 1 },
+    {
+      images: { [exact]: grant },
+      javascript: { [exact]: { ...grant, last_modified: '13443173344240316' } },
+      sound: { 'http://[::1]:8000,*': { ...grant, model: 0, expiration: '0' } },
+      popups: { 'https://work.example:8443,*': grant },
+      background_sync: { 'http://read.example:80,*': grant },
+      automatic_downloads: { [exact]: grant },
+      geolocation: { [exact]: grant },
+      media_stream_camera: { [exact]: grant },
+      media_stream_mic: { [exact]: grant },
+      notifications: { [exact]: grant },
+      clipboard: { [exact]: grant },
+      cookies: { [exact]: grant },
+    },
+  )
+  assert.deepEqual(changes, { blockedPermissions: ['javascript'] })
+  assert.equal(count, 1)
+  assert.deepEqual(contentRules, [
+    { key: 'javascript', origin: 'https://work.example' },
+    { key: 'images', origin: 'https://work.example' },
+    { key: 'sound', origin: 'http://[::1]:8000' },
+    { key: 'popups', origin: 'https://work.example:8443' },
+    { key: 'background-sync', origin: 'http://read.example' },
+  ])
+})
+
+test('broad, embedded, ambiguous and expiring grants never become lasting site choices', () => {
+  const grant = { setting: 1 }
+  const until = String((Date.now() + 11_644_473_600_000 + 86_400_000) * 1000)
+  const { changes, contentRules } = read(
+    {},
+    {
+      popups: {
+        '*': grant,
+        '[*.]other.example,*': grant,
+        'https://[*.]other.example:443,*': grant,
+        'https://noport.example,*': grant,
+        'https://any.example:*,*': grant,
+        '*://all.example:443,*': grant,
+        'https://child.example:443,https://top.example:443': grant,
+        'https://child.example:443': grant,
+        'https://name@hidden.example:443,*': grant,
+        'https://mistake.example:443/path,*': grant,
+        'https://trailing.example.:443,*': grant,
+        'https://fullwidth。example:443,*': grant,
+        'chrome-extension://not-a-site:443,*': grant,
+        'https://bad.example:443,*': { setting: '1' },
+        'https://until.example:443,*': { ...grant, expiration: until },
+        'https://lifetime.example:443,*': { ...grant, lifetime: '1500' },
+        'https://session.example:443,*': { ...grant, model: 1 },
+        'https://extra.example:443,*': { ...grant, model: '0' },
+        'https://duplicate.example:443,*': grant,
+        'https://DUPLICATE.example:443,*': grant,
+        'https://TEMPORARY.example:443,*': { setting: 2, expiration: until },
+        'https://temporary.example:443,*': grant,
+        'https://blocked.example:443,*': grant,
+        'https://BLOCKED.example:443,*': { setting: 2 },
+        'https://valid.example:443,*': grant,
+      },
+    },
+  )
+  assert.deepEqual(contentRules, [{ key: 'popups', origin: 'https://valid.example' }])
+  assert.equal(changes.sites?.['https://blocked.example'].permissions?.popups, 'deny')
+  assert.ok(changes.timedSiteBlocks?.['https://temporary.example']?.popups)
+})
+
+test('an oversized review cannot lose a later conflicting decision or prevent a site block', () => {
+  const images: Record<string, { setting: number }> = {}
+  for (let i = 0; i <= 10_000; i++) images['https://site-' + i + '.example:443,*'] = { setting: 1 }
+  images['https://SITE-0.example:443,*'] = { setting: 2 }
+  const { contentRules, changes, tooManyRules } = read({}, { images })
+  assert.equal(tooManyRules, true)
+  assert.deepEqual(contentRules, [])
+  assert.equal(changes.sites?.['https://site-0.example'].permissions?.images, 'deny')
+})

@@ -168,7 +168,14 @@ export interface SwitchSpace {
 }
 export type SwitchCookieReview = 'third-party' | 'rules' | 'both'
 
+export interface SwitchContentRule {
+  id: ID
+  origin: string
+  key: 'javascript' | 'images' | 'sound' | 'popups' | 'background-sync'
+}
+
 export interface SwitchProfile {
+  contentRules?: SwitchContentRule[]
   bookmarkBackup?: 'missing' | 'unreadable'
   icon?: string
   profileColor?: import('./profileColor').ProfileColor
@@ -276,6 +283,8 @@ export interface SwitchChoice {
   boostScripts?: Record<ID, ID[]>
   boostCSS?: Record<ID, ID[]>
   captureTarget?: ID | null
+  // Opaque choices from this scan, with no site names or grants supplied by the UI.
+  contentRules?: ID[]
   defaultSearchProfiles?: ID[]
   reviewBlockLists?: boolean
   blockExceptions?: string[]
@@ -327,6 +336,7 @@ export interface SwitchDestination {
   usedBookmarkBackup?: true
   recovered?: true
   littleSiteCount?: number
+  contentRuleCount?: number
   cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string
