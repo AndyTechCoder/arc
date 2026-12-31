@@ -4069,9 +4069,13 @@ test('current Live Calendar IDs and host choices restore on the matching pins in
       categories: enabled ? ['calendars'] : ['previews'],
       reopen: false,
     })
-  const { data, report } = copy(true)
+  const copied = copy(true)
+  const { data, report } = copied
+  const settings = combine(createWorkspace(), copied).settings
   assert.equal(report.counts.calendars, 3)
-  assert.equal(data.settings.googleCalendarPreview, false)
+  assert.equal(settings.googleCalendarPreview, false)
+  assert.equal(settings.notionCalendarPreview, false)
+  assert.deepEqual(plan.preview.previews, ['Google Calendar · On', 'Notion Calendar · On'])
   const pins = data.profiles.map((p) => tabById(data, p.favorites[0]))
   assert.deepEqual(pins[0]?.calendar, { hover: false, countdown: false, lead: 5 })
   assert.deepEqual(pins[1]?.calendar, { hover: true, countdown: false, lead: 0 })
@@ -4080,6 +4084,9 @@ test('current Live Calendar IDs and host choices restore on the matching pins in
   assert.doesNotMatch(JSON.stringify(data), /live-(home|studio|pin)|liveItemID/)
   const skipped = copy(false)
   assert.equal(skipped.report.counts.calendars, undefined)
+  assert.equal(skipped.report.counts.previews, 2)
+  const opted = combine(createWorkspace(), skipped)
+  assert.equal(opted.settings.notionCalendarPreview, true)
   assert.ok(Object.values(skipped.data.items).every((item) => item.kind !== 'tab' || !item.calendar))
   assert.deepEqual(hash(), before)
 })
@@ -8380,4 +8387,24 @@ test('discarding a Switch removes only the site scores staged with selected Hist
     assert.equal(lib.history(owner.id).length, 0)
     assert.deepEqual(hash(), before)
   }
+})
+
+test('Cron and Notion Calendar preview defaults collapse to one separately reviewed service choice', () => {
+  const read = (...entries: string[]) =>
+    decodePreferences(Buffer.from('<plist version="1.0"><dict>' + entries.join('') + '</dict></plist>'))
+  const older = '<key>cronPreviewEnabled</key>'
+  const newer = '<key>notionCalendarPreviewEnabled</key>'
+  const on = { notionCalendarPreview: true }
+  const off = { notionCalendarPreview: false }
+  for (const name of [older, newer]) {
+    const choice = read(name + '<true/>')
+    assert.deepEqual(choice.previews, on)
+    assert.equal(choice.settings.notionCalendarPreview, undefined)
+    assert.deepEqual(read(name + '<false/>').previews, off)
+    assert.deepEqual(read(name + '<integer>1</integer>').previews, {})
+  }
+  assert.deepEqual(read(older + '<true/>', newer + '<true/>').previews, on)
+  assert.deepEqual(read(newer + '<true/>', older + '<false/>').previews, off)
+  assert.deepEqual(read(older + '<true/>', newer + '<false/>').previews, off)
+  assert.deepEqual(read(older + '<true/>', newer + '<string>false</string>').previews, {})
 })

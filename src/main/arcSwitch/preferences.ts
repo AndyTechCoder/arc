@@ -65,12 +65,12 @@ const toggles = [
 const previewToggles = [
   ['gmailPreview', 'gmailPreviewEnabled'],
   ['googleCalendarPreview', 'calendarPreviewEnabled'],
-  ['notionCalendarPreview', 'cronPreviewEnabled'],
+  ['notionCalendarPreview', 'cronPreviewEnabled', 'notionCalendarPreviewEnabled'],
   ['outlookCalendarPreview', 'outlookCalendarPreviewEnabled'],
   ['outlookMailPreview', 'outlookEmailPreviewEnabled'],
-] as const satisfies readonly [keyof Preferences, string][]
+] as const satisfies readonly [keyof Preferences, string, ...string[]][]
 const keys = new Set<string>([
-  ...previewToggles.map(([, key]) => key),
+  ...previewToggles.flatMap(([, ...keys]) => keys),
   ...toggles.map(([, key]) => key),
   'eligibleToSeeAutoArchiveEducationBanner',
   'hasHiddenSidebarWithGesture',
@@ -433,9 +433,13 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
   const documentPosition = readArcPicture(extra.get('LastDocumentPIPPosition'))
   if (documentPosition) settings.documentPosition = documentPosition
   const previews: Partial<Preferences> = {}
-  for (const [k, v] of previewToggles) {
-    const enabled = extra.get(v)
-    if (typeof enabled === 'boolean') previews[k] = enabled
+  for (const [k, ...names] of previewToggles) {
+    // The Arc 1.178.2 defaults and preview switch use both Cron and
+    // Notion names. Keep a single choice. Never let one entry turn
+    // service access on over a disabled or ambiguous one.
+    const values = names.filter((name) => extra.has(name)).map((name) => extra.get(name))
+    if (values.includes(false)) previews[k] = false
+    else if (values.length && values.every((v) => v === true)) previews[k] = true
   }
   const appearance = string(extra.get('appearance')).toLowerCase()
   if (appearance === 'nsappearancenamedarkaqua') settings.appearance = 'dark'
