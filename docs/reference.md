@@ -5352,3 +5352,9 @@ The second Profile in this test opens at 90%. Four of five repetitions exposed a
 [Chromium's privacy API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/privacy.json#L16-L43) names the fields `urlPattern` and `blockedTypes`. A temporary extension in Chrome for Testing 159 could set an HTTPS domain, its `[*.]` subdomains and an all-sites rule. It rejected a `*.` prefix and unknown categories.
 
 This implementation keeps a separate list for each approved extension. Only that extension sees its list in `get` and `onChange`. The Profile and other extensions' restrictions stay effective. The [desktop check](../tests/e2e/savedData.spec.ts) changes an address rule on a live form, checks the Settings indicator and revokes access with the Profile's own payment restriction still in force. [Approval checks](../tests/e2e/extensionPrivacy.spec.ts) cover both required and optional permissions.
+
+### 0.167.0 · Peek at fractional site zoom
+
+At 90% page zoom a 128.19 CSS pixel link in the [desktop fixture](../tests/e2e/peek.spec.ts) painted 116 pixels across on a standard display. Rounding the width in isolation lost the final column. At 2×, rounding the position to whole points also picked up a strip of the page behind the link.
+
+[Peek](../src/shared/peekMotion.ts) now rounds each edge to the display grid after applying page zoom. Chromium takes whole points for a [capture](../src/main/paint.ts), so the browser requests the enclosing rectangle and trims it to the painted edges. The test pauses both springs and checks the first and last frame against the source pixels, including the absence of the surrounding paper color. The 3 million point area limit applies to the enclosing capture.

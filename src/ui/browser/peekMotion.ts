@@ -1,5 +1,5 @@
 import { get, liveViews, request, type Anchor } from '../store'
-import { peekAperture, peekClose, peekOpen, peekProgress } from '../../shared/peekMotion'
+import { peekAperture, peekClose, peekLink, peekOpen, peekProgress } from '../../shared/peekMotion'
 import { preparePeekClose } from './pageLayer'
 import type { ID } from '../../shared/types'
 
@@ -24,21 +24,11 @@ function origin(id: ID, area: DOMRect): Source {
     const matrix = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform) : undefined
     const x = centerX + (box.left - centerX) / (matrix?.a || 1)
     const y = centerY + (box.top - centerY) / (matrix?.d || 1)
-    const zoom = source.getZoomFactor()
-    const rect = {
-      x: Math.max(0, Math.round(target.rect.x * zoom)),
-      y: Math.max(0, Math.round(target.rect.y * zoom)),
-      width: Math.round(target.rect.width * zoom),
-      height: Math.round(target.rect.height * zoom),
-    }
-    if (
-      rect.width > 1 &&
-      rect.height > 1 &&
-      rect.x < source.clientWidth &&
-      rect.y < source.clientHeight
-    ) {
-      rect.width = Math.min(rect.width, source.clientWidth - rect.x)
-      rect.height = Math.min(rect.height, source.clientHeight - rect.y)
+    const rect = peekLink(target.rect, source.getZoomFactor(), window.devicePixelRatio, {
+      width: source.clientWidth,
+      height: source.clientHeight,
+    })
+    if (rect) {
       return {
         rect: { ...rect, x: x + rect.x, y: y + rect.y },
         image: request('linkImage', { id: source.getWebContentsId(), rect }).catch(() => null),

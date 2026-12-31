@@ -52,7 +52,7 @@ import { openManager, openSettingsManager, closeManager } from './savedDataWindo
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
 import { buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
-import { pageRegion } from './paint'
+import { linkImage } from './paint'
 import { sampleToolbar } from './toolbarSample'
 import { calendarPreview, mailPreview, recentPreview } from './appPreview'
 import { liveCapture, captureViewport } from './liveCapture'
@@ -946,25 +946,7 @@ export function serveIPC(
     switchDisplay,
     cancelTabRequest,
     guestInfo: configureGuest,
-    linkImage: async (ctx, { id, rect }) => {
-      const guest = ownedGuest(ctx, id)
-      const { x, y, width, height } = rect
-      if (
-        ![x, y, width, height].every(Number.isSafeInteger) ||
-        x < 0 ||
-        y < 0 ||
-        width <= 0 ||
-        height <= 0 ||
-        width * height > 3_000_000
-      )
-        return null
-      try {
-        const image = await pageRegion(guest, rect)
-        return image.isEmpty() ? null : image.toDataURL()
-      } catch {
-        return null
-      }
-    },
+    linkImage: (ctx, { id, rect }) => linkImage(ownedGuest(ctx, id), rect).catch(() => null),
     favicon: (ctx, { id, url }) => fetchIcon(ctx, id, url),
     suggestion: async (ctx, { profileId, query, engine }) => {
       const allowed = () => {

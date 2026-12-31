@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spring } from '../../src/shared/spring'
-import { peekAperture, peekClose, peekOpen, peekProgress } from '../../src/shared/peekMotion'
+import { peekAperture, peekClose, peekLink, peekOpen, peekProgress } from '../../src/shared/peekMotion'
 
 test('a row can reverse during a press with its presented position and velocity', () => {
   const pressed = spring(0.2, 0.5, 1, 0.992)
@@ -94,4 +94,18 @@ test('the last Space ring closes inward without overshoot and releases with a se
   const reverse = spring(0.245, 1, radius, 0, velocity)
   assert.deepEqual(reverse(0), [radius, velocity])
   assert.ok(Math.abs((reverse(0.01)[0] - radius) * 100000 - velocity) < 0.1)
+})
+
+test('Peek snaps the two link edges independently in backing pixels', () => {
+  const view = { width: 786, height: 580 }
+  const link = { x: 125.94, y: 93.7, width: 128.19, height: 31.5 }
+  assert.deepEqual(peekLink(link, 0.9, 1, view), { x: 113, y: 84, width: 116, height: 29 })
+  assert.deepEqual(peekLink(link, 0.9, 2, view), { x: 113.5, y: 84.5, width: 115, height: 28 })
+  assert.deepEqual(
+    peekLink({ x: -10, y: 98.1, width: 26.3, height: 29 }, 1.25, 2, { width: 500, height: 131 }),
+    { x: 0, y: 122.5, width: 20.5, height: 8.5 },
+  )
+  assert.equal(peekLink({ ...link, x: 785 }, 1, 2, view), undefined)
+  assert.equal(peekLink({ ...link, y: -40 }, 1, 2, view), undefined)
+  assert.equal(peekLink(link, NaN, 2, view), undefined)
 })

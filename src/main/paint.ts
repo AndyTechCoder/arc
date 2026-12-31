@@ -63,6 +63,41 @@ export async function pageRegion(guest: WebContents, rect: Rectangle, viewport?:
   return frame.crop(crop)
 }
 
+// capturePage only accepts whole points. Include both partial edges,
+// then trim the extra pixels using the actual size of the returned image.
+export async function linkImage(guest: WebContents, link: Rectangle) {
+  const { x, y, width, height } = link
+  const left = Math.floor(x),
+    top = Math.floor(y)
+  const right = Math.ceil(x + width),
+    bottom = Math.ceil(y + height)
+  const w = right - left,
+    h = bottom - top
+  if (
+    ![x, y, width, height].every(Number.isFinite) ||
+    left < 0 ||
+    top < 0 ||
+    right > 0x7fffffff ||
+    bottom > 0x7fffffff ||
+    width <= 0 ||
+    height <= 0 ||
+    w < 1 ||
+    h < 1 ||
+    w * h > 3_000_000
+  )
+    return null
+  const image = await pageRegion(guest, { x: left, y: top, width: w, height: h })
+  if (image.isEmpty()) return null
+  if (x === left && y === top && w === width && h === height) return image.toDataURL()
+  const size = image.getSize()
+  const dx = Math.round(((x - left) * size.width) / w)
+  const dy = Math.round(((y - top) * size.height) / h)
+  const cw = Math.round(((x + width - left) * size.width) / w) - dx
+  const ch = Math.round(((y + height - top) * size.height) / h) - dy
+  if (cw < 1 || ch < 1) return null
+  return image.crop({ x: dx, y: dy, width: cw, height: ch }).toDataURL()
+}
+
 // A successful DOM load does not mean that the Mac compositor has a
 // surface. Ask for another paint without activating any other guest.
 // Revalidate the frame and the caller's ownership on both sides of

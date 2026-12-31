@@ -1,5 +1,5 @@
 import test from 'node:test'
-import { frameRegion } from '../../src/main/paint'
+import { frameRegion, linkImage } from '../../src/main/paint'
 import assert from 'node:assert/strict'
 import { toolbarStrip, stripColor, toolbarPalette } from '../../src/shared/toolbar'
 
@@ -66,4 +66,22 @@ test('a toolbar or Peek crop uses the full frame’s pixel scale exactly once', 
   assert.equal(frameRegion({ ...link, x: -1 }, retina, view), undefined)
   assert.equal(frameRegion({ ...link, y: 582 }, retina, view), undefined)
   assert.equal(frameRegion({ ...link, x: 750 }, retina, view), undefined)
+})
+
+test('a fractional Peek never asks for a capture outside the integer crop budget', async () => {
+  const guest = {
+    isBeingCaptured: () => {
+      throw Error('unexpected capture')
+    },
+  } as unknown as Electron.WebContents
+  const link = { x: 0.5, y: 1, width: 2000, height: 1500 }
+  for (const box of [
+    link,
+    { ...link, x: -0.5 },
+    { ...link, y: Number.NaN },
+    { ...link, width: 0 },
+    { ...link, height: Infinity },
+    { ...link, x: 0x7fffffff, width: 1 },
+  ])
+    assert.equal(await linkImage(guest, box), null)
 })
