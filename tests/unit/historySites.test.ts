@@ -185,3 +185,13 @@ test('decline the entire change when another window takes a slot, adds a site, o
   assert.equal(addSuggestedTabs(data, p.id, personal.id, sites, new Map([[calendar, 'pinned']])), true)
   assert.deepEqual(personal.today, [])
 })
+
+test('a redirect can count as a day of use without taking the bonus of a direct visit', () => {
+  const candidates = importedSites(date(0))
+  for (const age of [1, 2]) {
+    candidates.add({ ...visit(mail, age), transition: 'typed', indirect: true })
+    candidates.add({ ...visit(github, age), transition: 'auto_bookmark', indirect: true })
+    candidates.add({ ...visit(yt, age), transition: 'typed' })
+  }
+  assert.deepEqual(candidates.suggestions(), [yt, github, mail])
+})

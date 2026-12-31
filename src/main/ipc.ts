@@ -763,7 +763,15 @@ export function serveIPC(
     history: (ctx, { profileId, query, limit, offset, ranked }) =>
       ctx.library.search(ctx.window.id, { profileId, query, limit, offset, ranked }),
     visit: (ctx, arg) => {
-      ctx.library.visit(arg.profileId, arg.page, arg.count, Date.now(), arg.transition, arg.failed)
+      ctx.library.visit(
+        arg.profileId,
+        arg.page,
+        arg.count,
+        Date.now(),
+        arg.transition,
+        arg.failed,
+        arg.attribution,
+      )
       broadcast(ctx.store, 'visitRecorded', arg.profileId)
     },
     forget: (ctx, { profileId, url }) => forgetHistory(ctx, profileId, { url }),

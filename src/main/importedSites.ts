@@ -24,10 +24,11 @@ export function importedSites(now = Date.now()) {
   let previous: string | undefined
   let site: ReturnType<typeof historySite>
 
-  function add({ url, time, transition }: ImportedVisit) {
+  function add({ url, time, transition, indirect }: ImportedVisit) {
     if (time > now || time < now - 31 * day) return
-    const direct = transition === 'typed' || transition === 'auto_bookmark'
-    if (transition && !direct && transition !== 'link') return
+    const eligible = transition === 'typed' || transition === 'auto_bookmark'
+    if (transition && !eligible && transition !== 'link') return
+    const direct = eligible && !indirect
     const age = today - localDate(time)
     if (!Number.isInteger(age) || age < 0 || age >= 30) return
     // The History reader yields all visits to one page together.

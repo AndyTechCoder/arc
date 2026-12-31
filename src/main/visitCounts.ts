@@ -4,6 +4,6 @@
 export function typedCountSQL(owner: 'history' | 'h') {
   return `((SELECT count(*) FROM visitTypes t
           WHERE t.profile=${owner}.profile AND t.url=${owner}.url AND t.kind=1)
-    + coalesce((SELECT sum(a.delta) FROM visitTypedAdjustments a
+    + coalesce((SELECT sum(a.delta) FROM visitAdjustments a
           WHERE a.profile=${owner}.profile AND a.url=${owner}.url),0))`
 }

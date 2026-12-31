@@ -65,6 +65,7 @@ const query = (responses: boolean, credit: boolean) => `
 // yet credit the first address or the HTTPS upgrade for completion. Keep
 // both facts in one small number per visit while the preview is open.
 const typedBit = 1 << 8
+const indirectBit = 1 << 9
 function sourceKind(flags: unknown, credit: unknown) {
   const transition = typeof flags === 'number' ? flags : 0
   const core = transition & 255
@@ -76,7 +77,8 @@ function sourceKind(flags: unknown, credit: unknown) {
     credit === 0 || credit === 1
       ? credit === 1
       : !forwardBack && ((core === 1 && !redirect) || core === 10)
-  return core | (counted ? typedBit : 0)
+  const indirect = (core === 1 || core === 2) && (forwardBack || redirect)
+  return core | (counted ? typedBit : 0) | (indirect ? indirectBit : 0)
 }
 
 type Page = {
@@ -225,6 +227,7 @@ export function readHistorySource(path: string, now = Date.now()) {
         const credited = !!(kind & typedBit)
         const input: ImportedVisit = { url, title, time }
         if (credited !== (transition === 'typed')) input.typedCredit = credited
+        if (kind & indirectBit) input.indirect = true
         if (failed?.has(time)) input.failed = true
         if (favicon) input.favicon = favicon
         if (transition && transition !== 'link') input.transition = transition

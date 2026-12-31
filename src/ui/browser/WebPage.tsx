@@ -1,3 +1,5 @@
+import { redirectVisit } from '../../shared/redirectVisit'
+import type { VisitKind } from '../../shared/historyImport'
 import { HistoryShield } from './HistoryShield'
 import { pageIcon } from './favicon'
 import { useAutomaticPicture } from './useAutomaticPicture'
@@ -76,7 +78,7 @@ function change(id: ID, edit: (runtime: GuestState) => void) {
   })
 }
 
-function logVisit(id: ID, count: boolean, transition?: import('../../shared/historyImport').VisitKind) {
+function logVisit(id: ID, count: boolean, pending?: { url: string; kind: VisitKind }) {
   const s = get()
   const page = pageById(s, id)
   const runtime = s.awake[id]
@@ -88,7 +90,8 @@ function logVisit(id: ID, count: boolean, transition?: import('../../shared/hist
       profileId: runtime.profileId,
       page: bookmark(page),
       count,
-      transition,
+      transition: pending?.kind,
+      attribution: pending && redirectVisit(pending.url, page.url, pending.kind),
       failed: status >= 400 && status < 600,
     }).catch(notifyError)
   }
@@ -154,7 +157,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
     s.status = undefined
   })
   if (routed) backgroundNotice(routed.id, routed.spaceId)
-  if (!stateOnly) logVisit(id, !resuming, pendingVisit?.kind)
+  if (!stateOnly) logVisit(id, !resuming, pendingVisit)
 }
 
 function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {

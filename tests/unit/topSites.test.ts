@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { redirectVisit } from '../../src/shared/redirectVisit'
 import { LibraryDB } from '../../src/main/storage'
 
 const profile = 'Personal'
@@ -78,4 +79,44 @@ test('failed typed pages and bookmarked sites do not create or promote a site', 
   db.visit(profile, page, true, current - 1, 'typed')
   db.visit(profile, { url: page.url + '?missing', title: 'Error' }, true, current, 'typed', true)
   assert.deepEqual(await db.queryTopSites(profile), [page])
+})
+
+test('a standard upgrade transfers typed credit but never invents a Top Sites visit', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const start = 'http://www.journal.example:8080/rome'
+  const upgrade = redirectVisit(start, page.url, 'typed')
+  assert.deepEqual(upgrade, { indirect: true })
+  assert.deepEqual(redirectVisit('http://m.journal.example/rome', page.url, 'typed'), upgrade)
+  for (const initial of [
+    'https://journal.example/news',
+    'http://other.example/rome',
+    'http://journal.example/rome?src=x',
+    'http://journal.example/rome#place',
+  ]) {
+    assert.deepEqual(redirectVisit(initial, page.url, 'typed'), { indirect: true, typedCredit: false })
+  }
+  assert.equal(redirectVisit('https://JOURNAL.example:443/rome', page.url, 'typed'), undefined)
+  assert.equal(redirectVisit(start, page.url, 'link'), undefined)
+  assert.deepEqual(redirectVisit(start, page.url, 'auto_bookmark'), { indirect: true })
+  db.visit(profile, page, true, current - 3, 'typed', false, upgrade)
+  db.visit(
+    profile,
+    page,
+    true,
+    current - 2,
+    'typed',
+    false,
+    redirectVisit('https://other.example/', page.url, 'typed'),
+  )
+  db.visit(profile, page, true, current - 1, 'auto_bookmark', false, { indirect: true })
+  assert.equal(db.history(profile, 'rome', 10, 0, true)[0].typedCount, 1)
+  assert.deepEqual(await db.queryTopSites(profile), [])
+  db.visit(profile, page, true, current, 'typed')
+  // An unrelated second event in the same millisecond keeps the first classification.
+  db.visit(profile, page, true, current, 'typed', false, { indirect: true, typedCredit: false })
+  assert.equal(db.history(profile, 'rome', 10, 0, true)[0].typedCount, 2)
+  assert.deepEqual(await db.queryTopSites(profile), [page])
+  db.visits.forget(profile, [{ url: page.url, firstVisit: current, lastVisit: current }])
+  assert.deepEqual(await db.queryTopSites(profile), [])
 })

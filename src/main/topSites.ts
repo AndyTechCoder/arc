@@ -36,6 +36,8 @@ export function topSites(db: DatabaseSync, profile: string, now = Date.now()): T
              count(*) AS hits, max(visited) AS latest, url
         FROM visitTypes t
        WHERE profile=? AND kind IN (1,2) AND visited BETWEEN ? AND ?
+         AND NOT EXISTS (SELECT 1 FROM visitAdjustments a
+           WHERE a.profile=t.profile AND a.url=t.url AND a.visited=t.visited AND a.indirect=1)
          AND NOT EXISTS (SELECT 1 FROM visitFailures f
            WHERE f.profile=t.profile AND f.url=t.url AND f.visited=t.visited)
        GROUP BY site, day

@@ -336,4 +336,8 @@ test('old History files exclude typed redirects and Back or Forward from autocom
   assert.equal(db.history('a', 'rome', 10, 0, true)[0].typedCount, 0)
   assert.equal(db.history('a', 'botanico', 10, 0, true)[0].typedCount, 1)
   assert.equal(rows.filter((row) => row.transition === 'typed').length, 3)
+  assert.deepEqual(
+    rows.filter((row) => row.indirect).map((row) => row.time),
+    [base + 400, base + 20],
+  )
 })
