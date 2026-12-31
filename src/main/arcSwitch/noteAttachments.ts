@@ -19,14 +19,19 @@ function pictureName(folder: string, source: string) {
   return (folder + parts.join('/')).normalize('NFC')
 }
 
-export function noteAttachments(read: (entry: Entry) => Promise<Buffer>) {
+// Bound the work to inspect distinct images and the final workspace
+// cost when many Notes refer to the same compressed member.
+export function notePictureBudget() {
+  return { remaining: 12 * MB, encoded: 16 * MB }
+}
+
+export function noteAttachments(
+  read: (entry: Entry) => Promise<Buffer>,
+  budget: ReturnType<typeof notePictureBudget>,
+) {
   const members = new Map<string, Entry | undefined>()
   const pictures = new Map<Entry, string | undefined>()
   const used = new Set<Entry>()
-  // Bound both the work to inspect each distinct image and the final
-  // workspace cost when many Notes refer to the same compressed member.
-  let remaining = 12 * MB
-  let encoded = 16 * MB
 
   return {
     used,
@@ -54,8 +59,8 @@ export function noteAttachments(read: (entry: Entry) => Promise<Buffer>) {
       for (const entry of pending) {
         if (pictures.has(entry)) continue
         let png: string | undefined
-        if (entry.uncompressedSize <= remaining) {
-          remaining -= entry.uncompressedSize
+        if (entry.uncompressedSize <= budget.remaining) {
+          budget.remaining -= entry.uncompressedSize
           png = staticPNG((await read(entry)).toString('base64'))
         }
         pictures.set(entry, png)
@@ -65,8 +70,8 @@ export function noteAttachments(read: (entry: Entry) => Promise<Buffer>) {
         const entry = key && members.get(key)
         if (!entry) return false
         const png = pictures.get(entry)
-        if (!png || png.length > encoded || !add(png)) return false
-        encoded -= png.length
+        if (!png || png.length > budget.encoded || !add(png)) return false
+        budget.encoded -= png.length
         used.add(entry)
         return true
       })

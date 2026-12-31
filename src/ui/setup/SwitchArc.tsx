@@ -58,7 +58,8 @@ import { reviewNames } from '../../shared/reviewNames'
 import { ReviewPins } from './ReviewPins'
 import { ReviewBoosts } from './ReviewBoosts'
 import { SwitchVersions } from './SwitchVersions'
-import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
+import { ReviewNotes } from './ReviewNotes'
+import type { ReviewedNotes } from '../../shared/switchNotes'
 import { ReviewDocumentFiles, type ReviewedDocuments } from './ReviewDocumentFiles'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList } from '../../shared/themes'
@@ -1656,7 +1657,7 @@ function Receipt({
           <button disabled={busy} onClick={() => follow('reviewNotes')}>
             <Notebook size={17} />
             <span>
-              Import Notes…<small>Choose an Arc Notes ZIP, HTML, Markdown or plain text files</small>
+              Import Notes…<small>Choose Notes ZIPs, HTML, Markdown or plain text files</small>
             </span>
             <ChevronRight size={14} />
           </button>

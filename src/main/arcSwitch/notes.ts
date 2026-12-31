@@ -43,7 +43,7 @@ export async function chooseNoteExport(window: WindowContext['window']) {
     title: 'Import Notes',
     buttonLabel: 'Review Notes',
     message:
-      'Choose an Arc Notes ZIP or select HTML, Markdown and plain text files. You can review each Note before importing.',
+      'Select Notes ZIPs, HTML, Markdown and plain text files together. Review each destination before importing.',
     properties: ['openFile', 'multiSelections', 'noResolveAliases'],
     filters: [{ name: 'Notes', extensions: ['zip', 'md', 'markdown', 'txt', 'html', 'htm'] }],
   })

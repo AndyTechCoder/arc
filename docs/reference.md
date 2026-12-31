@@ -5452,3 +5452,9 @@ The [tests](../tests/unit/arcSwitch.test.ts) cover both signed and unsigned flag
 Arc’s [Export as Image](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) writes a PNG or JPEG. [The file reader](../src/main/easelSource.ts) accepts these only when individually selected. A single picture gets its post-decode aspect ratio, space around it and no second canvas heading. A board saved as an image can reconnect by a unique matching title. Its original text and links are pixels.
 
 [Library tests](../tests/e2e/easelArchive.spec.ts) mix PNG, JPEG and a truncated picture. [Setup](../tests/e2e/arcSwitch.spec.ts) checks that the failed conversion blocks publication, verifies the keyboard action to omit it, and opens the saved picture after restart. The switch worker also rejects an incomplete image even if the review is bypassed.
+
+### 0.183.0 · Notes from more than one export
+
+[The Notes reader](../src/main/arcSwitch/noteExport.ts) combines explicitly selected ZIPs and loose Notes in picker order. Only display names get a ZIP prefix. Titles and picture lookups use each archive’s own contents. All ZIPs share the same count and byte limits, including decoded and repeated pictures. [Tests](../tests/unit/noteExport.test.ts) exercise identical filenames under different roots, missing pictures, a damaged final ZIP and totals across files.
+
+[The review](../src/ui/setup/ReviewNotes.tsx) filters by source before searching and paging. Explicit assignments survive a change to the suggested destination. [The desktop test](../tests/e2e/arcSwitch.spec.ts) assigns 43 work Notes, leaves one out through search, assigns a second ZIP and reconnects a loose file to its pin. A failed replacement retains the original review. After restart the two same-named Notes still have separate owners and bodies.

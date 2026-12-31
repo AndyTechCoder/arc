@@ -141,7 +141,7 @@ try {
               message:
                 e instanceof SwitchError
                   ? e.message
-                  : 'Couldn’t read this Notes export. Choose a ZIP or individual Notes.',
+                  : 'Couldn’t read this Notes export. Choose Notes ZIPs or individual files.',
             },
           })
         }

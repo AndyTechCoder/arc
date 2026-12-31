@@ -2,12 +2,14 @@ import { basename } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl'
 import type { EaselFormat, NoteImage } from '../../shared/types'
+import type { NoteArchive } from '../../shared/arcSwitch'
 import { readHTMLNote, type AttachPNG } from './noteHTML'
-import { noteAttachments } from './noteAttachments'
+import { noteAttachments, notePictureBudget } from './noteAttachments'
 import { MB, readRegular, regularComponent, label, SwitchError } from './files'
 
 export interface ExportedNote {
   name: string
+  archive?: NoteArchive
   title: string
   body: string
   formats?: EaselFormat[]
@@ -92,10 +94,30 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
     else skipped++
   }
   if (!paths.length || paths.length > 1000) throw new SwitchError(limit)
-  if (paths.some((path) => /\.zip$/i.test(path))) {
-    if (paths.length !== 1) throw new SwitchError('Choose one Notes ZIP at a time.')
-    const bytes = readRegular(paths[0], 64 * MB)
+  const names = paths.map((path) => label(basename(path), 255).normalize('NFC'))
+  const repeats = new Set(names.filter((name, i) => names.indexOf(name) !== i))
+  const budget = notePictureBudget()
+  let archives = 64 * MB
+  let members = 4096
+  // Each archive has its own sibling lookup. The entire selection shares
+  // file, document and picture budgets, including any loose Notes.
+  for (const [i, path] of paths.entries()) {
+    const file = basename(path)
+    const source = (repeats.has(names[i]) ? i + 1 + ' · ' : '') + names[i]
+    if (!/\.zip$/i.test(file)) {
+      if (!regularComponent(file) || !suffix.test(file))
+        throw new SwitchError('Choose Notes ZIPs, HTML, Markdown or plain text Notes.')
+      const data = readRegular(path, fileLimit(file))
+      if (!data) throw new SwitchError(damaged)
+      reserve(file, data.length)
+      const note = decode(file, data)
+      if (note) note.name = source
+      add(note)
+      continue
+    }
+    const bytes = readRegular(path, archives)
     if (!bytes) throw new SwitchError(damaged)
+    archives -= bytes.length
     const archive = await fromBufferPromise(bytes, { strictFileNames: true, validateEntrySizes: true })
     try {
       let compressed = bytes.length
@@ -111,9 +133,11 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
         compressed -= entry.compressedSize
         return contents(archive, entry)
       }
-      const attachments = noteAttachments(read)
+      const attachments = noteAttachments(read, budget)
       const documents: Entry[] = []
-      if (archive.entryCount > 4096) throw new SwitchError(limit)
+      if (archive.entryCount > members)
+        throw new SwitchError('Choose Notes ZIPs with at most 4,096 entries in total.')
+      members -= archive.entryCount
       for await (const entry of archive.eachEntry()) {
         const name = entry.fileName
         if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue
@@ -137,21 +161,20 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
       // A picture may precede or follow its Note in the directory.
       for (const entry of documents) {
         const data = await read(entry)
-        add(await attachments.resolve(entry.fileName, (attach) => decode(entry.fileName, data, attach)))
+        const note = await attachments.resolve(entry.fileName, (attach) =>
+          decode(entry.fileName, data, attach),
+        )
+        // Prefix only the display name. The archive's path and title
+        // supply the same matching and attachment keys as a solo import.
+        if (note && paths.length > 1) {
+          note.name = source + ' / ' + note.name
+          note.archive = { position: i + 1, name: source }
+        }
+        add(note)
       }
       skipped -= attachments.used.size
     } finally {
       archive.close()
-    }
-  } else {
-    for (const path of paths) {
-      const file = basename(path)
-      if (!regularComponent(file) || !suffix.test(file))
-        throw new SwitchError('Choose HTML, Markdown or plain text Notes.')
-      const data = readRegular(path, fileLimit(file))
-      if (!data) throw new SwitchError(damaged)
-      reserve(file, data.length)
-      add(decode(file, data))
     }
   }
   if (!notes.length) throw new SwitchError('No UTF-8 HTML, Markdown or plain text Notes were found.')

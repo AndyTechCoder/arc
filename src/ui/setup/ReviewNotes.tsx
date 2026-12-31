@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import type { NotePreview, SwitchReport } from '../../shared/arcSwitch'
-
-export type ReviewedNotes = NotePreview & { targets: string[] }
+import type { SwitchReport } from '../../shared/arcSwitch'
+import { assignNotes, type ReviewedNotes } from '../../shared/switchNotes'
 
 export function ReviewNotes({
   plan,
@@ -17,12 +16,18 @@ export function ReviewNotes({
   const [query, filter] = useState('')
   const [limit, more] = useState(40)
   const term = query.trim().normalize('NFC').toLowerCase()
-  const rows = plan.items.map((item, index) => ({ ...item, index }))
-  const matched = term
-    ? rows.filter(({ name, title }) =>
-        [name, title].some((s) => s.normalize('NFC').toLowerCase().includes(term)),
-      )
-    : rows
+  const [source, setSource] = useState('')
+  const groups = new Map<string, string>()
+  const rows = plan.items.map((item, index) => {
+    const key = String(item.archive?.position ?? 0)
+    groups.set(key, item.archive?.name ?? 'Individual files')
+    return { ...item, index, key }
+  })
+  const matched = rows.filter(
+    ({ name, title, key }) =>
+      (!source || key === source) &&
+      (!term || [name, title].some((s) => s.normalize('NFC').toLowerCase().includes(term))),
+  )
   const used = new Set(plan.targets)
   const names = new Map(profiles.map((profile) => [profile.id, profile.name]))
   return (
@@ -44,6 +49,27 @@ export function ReviewNotes({
           Unsupported links or pictures will be left out. Keep the original export for these items.
         </p>
       )}
+      {groups.size > 1 && (
+        <label className="switch-select">
+          <span>Show Notes from</span>
+          <select
+            value={source}
+            disabled={saving}
+            onChange={(e) => {
+              setSource(e.target.value)
+              filter('')
+              more(40)
+            }}
+          >
+            <option value="">All files</option>
+            {[...groups].map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {rows.length > 8 && (
         <div className="switch-filter">
           <input
@@ -57,6 +83,39 @@ export function ReviewNotes({
             }}
           />
         </div>
+      )}
+      {source && matched.length > 0 && (
+        <label className="switch-select">
+          <span>
+            {matched.length === 1 ? 'Assign 1 Note' : 'Assign all ' + matched.length + ' Notes'}
+            {term && ' matching the search'}
+          </span>
+          <select
+            value="keep"
+            disabled={saving}
+            onChange={(e) =>
+              update(
+                assignNotes(
+                  plan,
+                  matched.map((row) => row.index),
+                  e.target.value,
+                ),
+              )
+            }
+          >
+            <option value="keep" disabled>
+              Choose…
+            </option>
+            <option value="">Leave out</option>
+            <optgroup label="Save copies in Library">
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.directory}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
       )}
       {matched
         .slice(0, limit)
@@ -82,9 +141,7 @@ export function ReviewNotes({
                 disabled={saving}
                 value={plan.targets[index]}
                 onChange={(e) => {
-                  const targets = [...plan.targets]
-                  targets[index] = e.target.value
-                  update({ ...plan, targets })
+                  update(assignNotes(plan, [index], e.target.value))
                 }}
               >
                 <option value="">Leave out</option>

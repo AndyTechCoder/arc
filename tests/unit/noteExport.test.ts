@@ -8,6 +8,7 @@ import { enablePatches } from 'immer'
 import { strToU8, zipSync } from 'fflate'
 import { pixel } from '../arcSwitch'
 import { noteArchive, noteFile } from '../../src/shared/notes'
+import { assignNotes, revisedTargets } from '../../src/shared/switchNotes'
 import type { Note } from '../../src/shared/types'
 import { applyWorkspacePatches } from '../../src/shared/archivePatches'
 import { createWorkspace, openTab, newProfile, validateWorkspace, uid } from '../../src/shared/workspace'
@@ -92,7 +93,7 @@ test('only explicitly selected regular files can supply Note text', async (t) =>
   const link = join(root, 'Link.md')
   symlinkSync(first, link)
   await assert.rejects(readNoteFiles([first, link]), /regular file/)
-  await assert.rejects(readNoteFiles([first, 'Arc.zip']), /one Notes ZIP/)
+  await assert.rejects(readNoteFiles([first, join(root, 'Missing.zip')]), /incomplete or damaged/)
   await assert.rejects(readNoteFiles([save('A.html', 'ok')]), /plain text/)
   await assert.rejects(readNoteFiles([save('A.md', '\0')]), /UTF-8/)
   await assert.rejects(readNoteFiles([save('A.txt', 'a'.repeat(1_000_001))]), /2 MB/)
@@ -520,4 +521,106 @@ test('HTML and Markdown byte allowances are bounded separately and together in a
     'B.htm': html.subarray(1),
   })
   await assert.rejects(readNoteFiles([save('Combined.zip', zip)]), /16 MB/)
+})
+
+test('ZIPs and individual Notes share one review without sharing local picture names', async (t) => {
+  const { root, save } = folder(t)
+  const { PNG } = createRequire(import.meta.url)('pngjs')
+  const cover: Buffer = PNG.sync.write(new PNG({ width: 4, height: 7, fill: true }))
+  const zip = (picture?: Buffer) =>
+    zipSync({
+      'Notes/Log.html': strToU8('<title>Log</title><p>Day <img src="coast.png" alt="Bay"></p>'),
+      ...(picture && { 'Notes/coast.png': picture }),
+    })
+  const one = save('Home.zip', zip(pixel))
+  const two = save('Work.zip', zip(cover))
+  const loose = save('Draft.md', '# A draft\n\ntext')
+  const missing = save('Other.zip', zip())
+  const { notes, skipped } = await readNoteFiles([one, loose, two, missing])
+  assert.equal(skipped, 0)
+  assert.deepEqual(
+    notes.map((n) => [n.name, n.title]),
+    [
+      ['Home.zip / Notes/Log.html', 'Log'],
+      ['Draft.md', 'A draft'],
+      ['Work.zip / Notes/Log.html', 'Log'],
+      ['Other.zip / Notes/Log.html', 'Log'],
+    ],
+  )
+  assert.equal(notes[0].images?.[0].png, pixel.toString('base64'))
+  assert.equal(notes[2].images?.[0].png, cover.toString('base64'))
+  assert.equal(notes[3].images, undefined)
+  assert.equal(notes[3].omitted, 1)
+  assert.equal(notes[1].body, 'text')
+  assert.ok(notes.every((n) => !n.name.includes(root)))
+  const repeated = await readNoteFiles([one, one])
+  assert.deepEqual(
+    repeated.notes.map((n) => n.name),
+    ['1 · Home.zip / Notes/Log.html', '2 · Home.zip / Notes/Log.html'],
+  )
+  await assert.rejects(readNoteFiles([one, loose, save('Bad.zip', zip().subarray(0, 20))]))
+})
+
+test('the Notes member and text limits apply across archives and loose documents', async (t) => {
+  const { save } = folder(t)
+  const entries = zipSync(
+    Object.fromEntries(Array.from({ length: 2050 }, (_, i) => [i + '.gif', new Uint8Array(0)])),
+  )
+  const file = save('Many.zip', entries)
+  await assert.rejects(readNoteFiles([file, file]), /4,096/)
+  const text = 'a'.repeat(1_000_000)
+  const large = save(
+    'Full.zip',
+    zipSync(Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + '.txt', strToU8(text)]))),
+  )
+  await assert.rejects(readNoteFiles([large, save('Last.txt', text), large]), /16 MB/)
+})
+
+test('unpacked picture limits are shared even when the same images are in separate archives', async (t) => {
+  const { save } = folder(t)
+  const { PNG } = createRequire(import.meta.url)('pngjs')
+  const pic: Buffer = PNG.sync.write(new PNG({ width: 512, height: 512, fill: true }), {
+    deflateLevel: 0,
+  })
+  const count = Math.floor((16 * 1024 * 1024) / pic.toString('base64').length)
+  const contents = zipSync({
+    'Cover.png': pic,
+    ...Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        i + '.html',
+        strToU8('<img src="Cover.png" alt="Cover">'),
+      ]),
+    ),
+  })
+  const { notes, skipped } = await readNoteFiles([save('A.zip', contents), save('B.zip', contents)])
+  assert.equal(notes.length, 2 * count)
+  assert.equal(notes.filter((n) => n.images).length, count)
+  assert.ok(notes.slice(count).every((n) => n.omitted === 1 && n.body === 'Cover'))
+  assert.equal(skipped, 1)
+})
+
+test('an explicit batch assignment survives a new suggestion even when it matched the old default', () => {
+  const plan = {
+    profileId: 'home',
+    ticket: 'review',
+    links: [],
+    skipped: 0,
+    items: ['Plan', 'Packing', 'Trip'].map((title) => ({
+      title,
+      name: title + '.txt',
+      target: '',
+      length: 1,
+      repeated: false,
+      ambiguous: false,
+    })),
+    targets: ['', '', ''],
+  }
+  const previous = assignNotes(plan, [0, 2], '')
+  const next = { ...plan, items: plan.items.map((i) => ({ ...i, target: 'studio' })) }
+  assert.deepEqual(revisedTargets(next, previous, ['home', 'studio']), ['', 'studio', ''])
+  const manual = assignNotes(previous, [1], 'home')
+  assert.deepEqual(revisedTargets(next, manual, ['home', 'studio']), ['', 'home', ''])
+  assert.deepEqual(revisedTargets(next, manual, ['studio']), ['', '', ''])
+  assert.deepEqual(previous.targets, ['', '', ''])
+  assert.deepEqual(plan.targets, ['', '', ''])
 })

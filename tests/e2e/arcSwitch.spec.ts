@@ -9570,3 +9570,96 @@ test('Switch reconnects an Easel saved as a picture and blocks unreadable images
   ).toEqual({ width: 1170, height: 1560 })
   expect(await readFile(photo)).toEqual(png)
 })
+
+test('Switch assigns several Notes ZIPs and loose files by source, including hidden rows, then saves reviewed copies only', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  const personal = join(d.profile, 'Home.zip')
+  const office = join(d.profile, 'Work.zip')
+  const loose = join(d.profile, 'Travel notes.md')
+  const first = zipSync({
+    'Trip.md': strToU8('Personal route'),
+    'Supplies.txt': strToU8('Personal list'),
+  })
+  const second = zipSync({
+    'Trip.md': strToU8('Business route'),
+    ...Object.fromEntries(
+      Array.from({ length: 42 }, (_, i) => ['Minutes ' + i + '.txt', strToU8('Discussion ' + i)]),
+    ),
+  })
+  await writeFile(personal, first)
+  await writeFile(office, second)
+  await writeFile(loose, 'Portable draft')
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await d.app.evaluate(
+    ({ dialog }, paths) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths })
+    },
+    [personal, loose, office],
+  )
+  await button(d, 'Add Notes…').click()
+  const picker = modal(d).getByRole('region', { name: 'Notes export' })
+  const from = picker.getByLabel('Show Notes from')
+  const row = (name: string) => picker.getByLabel('Destination for ' + name, { exact: true })
+  await expect(picker).toContainText('1 of 46 included')
+  const pinned = await row('Travel notes.md').inputValue()
+  expect(pinned).toBeTruthy()
+  await expect(row('Home.zip / Trip.md')).toHaveValue('')
+  await expect(row('Work.zip / Trip.md')).toHaveValue('')
+  await from.selectOption({ label: 'Work.zip' })
+  await expect(row('Home.zip / Trip.md')).toHaveCount(0)
+  await expect(row('Work.zip / Minutes 41.txt')).toHaveCount(0)
+  await picker.getByLabel('Assign all 43 Notes').selectOption({ label: 'Studio · Profile 2' })
+  await expect(picker).toContainText('44 of 46 included')
+  const search = picker.getByRole('searchbox', { name: 'Find a Note' })
+  await search.fill('Minutes 41')
+  await expect(row('Work.zip / Minutes 41.txt')).toHaveValue(/.+/)
+  await picker.getByLabel('Assign 1 Note matching the search').selectOption('')
+  await expect(row('Work.zip / Minutes 41.txt')).toHaveValue('')
+  await from.selectOption({ label: 'Home.zip' })
+  await expect(search).toHaveValue('')
+  await picker.getByLabel('Assign all 2 Notes').selectOption({ label: 'Home · Default' })
+  await expect(picker).toContainText('45 of 46 included')
+  await from.scrollIntoViewIfNeeded()
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-assign-zip.png'))
+  await from.selectOption({ label: 'Individual files' })
+  await expect(row('Travel notes.md')).toHaveValue(pinned)
+  await expect(picker).not.toContainText('Portable draft')
+  await writeFile(office, second.slice(0, -5))
+  await button(d, 'Replace Notes export').click()
+  await expect(picker.getByRole('alert')).toContainText('Your previous selection is still here.')
+  await expect(picker).toContainText('45 of 46 included')
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await expect(modal(d)).toContainText('45 exported Notes imported · 1 reconnected')
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const notes = Object.values(data.docs).filter((d) => d.type === 'note')
+  const home = data.profiles.find((p) => p.name === 'Home')!.id
+  const studio = data.profiles.find((p) => p.name === 'Studio')!.id
+  expect(data.docs[pinned]).toMatchObject({
+    title: 'Travel notes',
+    body: 'Portable draft',
+    profileId: home,
+  })
+  expect(notes.find((n) => n.body === 'Business route')).toMatchObject({
+    profileId: studio,
+    title: 'Trip',
+  })
+  expect(notes.find((n) => n.body === 'Personal route')).toMatchObject({
+    profileId: home,
+    title: 'Trip',
+  })
+  expect(notes.filter((n) => n.title.startsWith('Minutes ') && n.profileId === studio)).toHaveLength(41)
+  expect(notes.some((n) => n.title === 'Minutes 41')).toBe(false)
+  expect(await readFile(personal)).toEqual(Buffer.from(first))
+})

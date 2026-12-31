@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Notebook } from 'lucide-react'
 import { switchCopyName, type SwitchChoice, type SwitchPreview } from '../../shared/arcSwitch'
-import { noteScope, revisedTargets } from '../../shared/switchNotes'
+import { noteScope, revisedTargets, assignNotes, type ReviewedNotes } from '../../shared/switchNotes'
 import { request } from '../store'
-import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
+import { ReviewNotes } from './ReviewNotes'
 
 interface Draft {
   ticket: string
@@ -54,7 +54,7 @@ export function useSwitchNotes(choice: SwitchChoice | undefined, visible: boolea
       const targets = previous
         ? revisedTargets(preview, previous, choice.profiles)
         : preview.items.map((item) => item.target)
-      setDraft({ ticket, scope, plan: { ...preview, targets } })
+      setDraft({ ticket, scope, plan: { ...preview, targets, assigned: previous?.assigned } })
     } catch (e) {
       if (id !== generation.current) return
       if (previous) setDraft(undefined)
@@ -121,7 +121,7 @@ export function SwitchNoteExport({
             {status ||
               (plan
                 ? included + ' of ' + plan.items.length + ' included'
-                : 'Add a ZIP or individual HTML, Markdown or text files.')}
+                : 'Add Notes ZIPs, HTML, Markdown or text files.')}
           </small>
         </span>
         {plan && (
@@ -146,20 +146,25 @@ export function SwitchNoteExport({
       {error && (
         <p role="alert" className="switch-fine">
           {error}
+          {plan && ' Your previous selection is still here.'}
         </p>
       )}
       {plan && (
         <>
-          {unmatched && unmatched.length > 1 && (
+          {unmatched && unmatched.length > 1 && !plan.items.some((i) => i.archive) && (
             <label className="switch-select">
               <span>Notes without a match</span>
               <select
                 value="keep"
                 disabled={disabled}
                 onChange={(e) => {
-                  const targets = [...plan.targets]
-                  for (const { i } of unmatched) targets[i] = e.target.value
-                  update({ ...plan, targets })
+                  update(
+                    assignNotes(
+                      plan,
+                      unmatched.map(({ i }) => i),
+                      e.target.value,
+                    ),
+                  )
                 }}
               >
                 <option value="keep" disabled>
