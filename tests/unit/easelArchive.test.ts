@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { strToU8, zipSync } from 'fflate'
 import { imagePath, namedPictures, readCollection } from '../../src/shared/easelArchive'
+import { ReviewPictures } from '../../src/ui/setup/ReviewPictures'
 import { references, portableBoard } from '../../src/shared/easelExport'
 import type { Easel } from '../../src/shared/types'
 
@@ -526,4 +527,52 @@ test('a bundled PNG can make a ZIP viewer larger than the JSON limit', () => {
   assert.equal(result.images.length, 1)
   assert.equal(result.images[0].byteLength, size)
   assert.equal(result.missing, 0)
+})
+
+test('only selected Easel pictures are converted, reused across edits and bounded as a group', async () => {
+  const calls: number[] = []
+  const cache = new ReviewPictures(
+    [0, 1, 2, 3].map((i) => new Uint8Array([i])),
+    async (b) => {
+      calls.push(b[0])
+      if (b[0] === 3) throw Error('Unreadable')
+      return new Uint8Array([b[0] + 10])
+    },
+    2,
+  )
+  const { signal } = new AbortController()
+  const progress: number[] = []
+  const read = (...keys: number[]) => cache.prepare(new Set(keys), signal, (n) => progress.push(n))
+  assert.deepEqual(await read(), [null, null, null, null])
+  assert.deepEqual(await read(0, 0, 3), [new Uint8Array([10]), null, null, null])
+  assert.deepEqual(calls, [0, 3])
+  assert.deepEqual(await read(3, 0, 1), [new Uint8Array([10]), new Uint8Array([11]), null, null])
+  assert.deepEqual(calls, [0, 3, 1])
+  assert.deepEqual(progress, [1, 2, 3])
+  assert.equal(await read(2, 1, 0), 'oversize')
+  assert.deepEqual(await read(2, 1), [null, new Uint8Array([11]), new Uint8Array([12]), null])
+  assert.deepEqual(calls, [0, 3, 1, 2, 2])
+  assert.deepEqual(await read(0), [new Uint8Array([10]), null, null, null])
+  assert.deepEqual(calls, [0, 3, 1, 2, 2, 0])
+})
+
+test('cancelled Easel conversions never update a newer picture selection', async () => {
+  const calls: number[] = []
+  const previous = new AbortController()
+  const cache = new ReviewPictures(
+    [1, 2].map((i) => new Uint8Array([i])),
+    async (b) => {
+      calls.push(b[0])
+      if (b[0] === 1) previous.abort()
+      return b
+    },
+  )
+  const first = cache.prepare(new Set([0, 1]), previous.signal, () => {})
+  const latest = cache.prepare(new Set([1]), new AbortController().signal, () => {})
+  assert.equal(await first, undefined)
+  assert.deepEqual(await latest, [null, new Uint8Array([2])])
+  assert.deepEqual(calls, [1, 2])
+  const active = await cache.prepare(new Set([0, 1]), new AbortController().signal, () => {})
+  assert.deepEqual(active, [new Uint8Array([1]), new Uint8Array([2])])
+  assert.deepEqual(calls, [1, 2, 1])
 })

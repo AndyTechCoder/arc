@@ -5378,3 +5378,9 @@ The [reader](../src/main/arcSwitch/easels.ts) associates the export with the cur
 [Add Notes](../src/ui/setup/SwitchNoteExport.tsx) uses the same [local file reader](../src/main/arcSwitch/noteExport.ts) as the receipt. The [switch worker](../src/main/arcSwitch/switchNotes.ts) previews the Library, sidebar and Archive that the selected Profiles would receive. It returns names, counts and possible destinations. The reviewed Note bodies and pictures stay in the worker until the user confirms the switch. [Destination changes](../src/shared/switchNotes.ts) follow the current selection and preserve deliberate overrides where possible.
 
 [Tests](../tests/unit/arcSwitch.test.ts) cover changed destinations, mismatched previews, duplicate suppression, unselected Profiles and the final transaction. [Desktop checks](../tests/e2e/arcSwitch.spec.ts) change the ZIP on disk, toggle local Notes, cancel an import and combine a formatted Note with an Easel. Both pictures and both original links survive a restart.
+
+### 0.171.0 · Prepare pictures only for included Easels
+
+The [picture review](../src/ui/setup/ReviewPictures.ts) converts one picture at a time in the sandbox. It keeps converted pixels only for the current selection. Changing the destination Profile can reuse those pixels. Leaving a board out drops unneeded pictures. If the selected PNGs exceed 128 MB, you can adjust the selection in place.
+
+[Unit checks](../tests/unit/easelArchive.test.ts) exercise the combined byte limit, reuse, cancellation and unreadable images. A [desktop check](../tests/e2e/arcSwitch.spec.ts) holds a real canvas conversion open while assigning a different board. The late result is discarded, the third board’s picture stays undecoded and only the selected board’s 83 × 20 picture reaches the new Profile.

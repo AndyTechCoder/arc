@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PanelsTopLeft } from 'lucide-react'
 import { switchCopyName, type SwitchChoice, type SwitchPreview } from '../../shared/arcSwitch'
-import { MAX_ARCHIVE } from '../../shared/easelArchive'
+import { ReviewPictures } from './ReviewPictures'
 import {
   boardPictures,
   boardSuggestion,
@@ -15,7 +15,7 @@ import { boardPNG } from '../tools/importEasels'
 interface Draft {
   ticket: string
   preview: BoardPreview
-  pictures: BoardChoice['pictures']
+  originals: ReviewPictures
   selected: (string | undefined)[]
 }
 
@@ -48,21 +48,12 @@ export function useSwitchBoards(choice?: SwitchChoice) {
       if (id !== generation.current || reply.stage === 'cancelled') return
       if (reply.stage !== 'boardPreview')
         throw Error(reply.stage === 'error' ? reply.message : 'Review your Profiles again.')
-      setDraft(undefined)
-      const pictures: Draft['pictures'] = []
-      let size = 0
-      for (const [index, bytes] of reply.images.entries()) {
-        if (id !== generation.current) return
-        setStatus('Preparing picture ' + (index + 1) + ' of ' + reply.images.length + '…')
-        const image = await boardPNG(bytes).catch(() => null)
-        size += image?.length ?? 0
-        if (size > MAX_ARCHIVE)
-          throw Error(
-            'The pictures exceed 128 MB after conversion. Choose a smaller export or use Import Easels after switching.',
-          )
-        pictures.push(image)
-      }
-      if (id === generation.current) setDraft({ ticket, preview: reply.preview, pictures, selected: [] })
+      setDraft({
+        ticket,
+        preview: reply.preview,
+        originals: new ReviewPictures(reply.images, boardPNG),
+        selected: [],
+      })
     } catch (e) {
       if (id === generation.current)
         setError(e instanceof Error ? e.message : 'Couldn’t read this Easels export.')
@@ -75,12 +66,38 @@ export function useSwitchBoards(choice?: SwitchChoice) {
   const targets = active && choice ? boardTargets(active.preview, choice, active.selected) : []
   const included = targets.filter(Boolean).length
   const used = active ? boardPictures(active.preview.documents, targets) : new Set<number>()
+  // Selection can change while a large board is being prepared. Gate
+  // Start Switch on the exact image set, without blocking edits or Back.
+  const key = active && included ? active.preview.token + '/' + [...used].join(',') : ''
+  const [conversion, setConversion] = useState<{
+    key: string
+    progress?: number
+    pictures?: BoardChoice['pictures'] | 'oversize'
+  }>()
+  const originals = active?.originals
+  useEffect(() => {
+    if (!originals || !key) {
+      setConversion(undefined)
+      return
+    }
+    const controller = new AbortController()
+    void originals
+      .prepare(used, controller.signal, (progress) => setConversion({ key, progress }))
+      .then((pictures) => {
+        if (!controller.signal.aborted && pictures) setConversion({ key, pictures })
+      })
+    return () => controller.abort()
+  }, [originals, key])
+  const current = conversion?.key === key ? conversion : undefined
+  const pictures = current?.pictures
+  const oversize = pictures === 'oversize'
+  const pending = !!key && !pictures
   const selection: BoardChoice | undefined =
-    active && included
+    active && pictures && !oversize
       ? {
           token: active.preview.token,
           targets,
-          pictures: active.pictures.map((bytes, i) => (used.has(i) ? bytes : null)),
+          pictures,
         }
       : undefined
   return {
@@ -90,6 +107,12 @@ export function useSwitchBoards(choice?: SwitchChoice) {
     used,
     selection,
     status,
+    pending,
+    progress:
+      pending && used.size
+        ? 'Preparing picture ' + (current?.progress ?? 1) + ' of ' + used.size + '…'
+        : '',
+    oversize,
     error,
     clear,
     choose,
@@ -118,8 +141,10 @@ export function SwitchBoards({
     </option>
   ))
   const docs = active?.preview.documents ?? []
-  const ready = active ? [...used].filter((i) => active.pictures[i]).length : 0
-  const lost = docs.reduce((n, doc, i) => n + (targets[i] ? doc.missing : 0), 0) + used.size - ready
+  const ready = board.selection ? board.selection.pictures.filter(Boolean).length : 0
+  const lost =
+    docs.reduce((n, doc, i) => n + (targets[i] ? doc.missing : 0), 0) +
+    (board.selection ? used.size - ready : 0)
   return (
     <section className="switch-card switch-boards" aria-label="Easels export">
       <div className="board-heading">
@@ -128,6 +153,7 @@ export function SwitchBoards({
           <strong>Easels</strong>
           <small aria-live="polite">
             {status ||
+              board.progress ||
               (active
                 ? included +
                   ' of ' +
@@ -151,6 +177,12 @@ export function SwitchBoards({
           {active ? 'Replace…' : 'Add Easels…'}
         </button>
       </div>
+      {board.oversize && (
+        <p role="alert" className="switch-fine" data-picture-limit tabIndex={-1}>
+          The selected pictures exceed 128 MB after conversion. Leave some boards out and import those
+          later from the receipt.
+        </p>
+      )}
       {error && (
         <p role="alert" className="switch-fine">
           {error}

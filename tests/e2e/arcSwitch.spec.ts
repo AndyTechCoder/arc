@@ -9296,3 +9296,98 @@ test('Switch keeps reviewed Notes on cancel and invalid replacement, supports bu
     'empty',
   )
 })
+
+test('Switch prepares only chosen Easel pictures and discards a late conversion after switching boards', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  function board(name: string, width: number) {
+    const png = new Resvg(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+        width +
+        '" height="20"><rect width="' +
+        width +
+        '" height="20" fill="#4890ad"/></svg>',
+    )
+      .render()
+      .asPng()
+    return {
+      [name + '/easel.json']: strToU8(
+        JSON.stringify({
+          title: name,
+          objects: [
+            {
+              frame: { x: 0.1, y: 0.2, width: 0.3, height: 0.2 },
+              content: { type: 'image', src: 'images/coast.png' },
+            },
+          ],
+        }),
+      ),
+      [name + '/images/coast.png']: png,
+    }
+  }
+  const exportFile = join(d.profile, 'Collections.zip')
+  await writeFile(
+    exportFile,
+    zipSync({ ...board('North', 67), ...board('South', 83), ...board('West', 75) }),
+  )
+  await folderPicker(d, exportFile)
+  // Hold a real PNG conversion open while switching to another board.
+  await d.page.evaluate(() => {
+    const convert = OffscreenCanvas.prototype.convertToBlob
+    const calls: number[] = []
+    let resume: () => void
+    const waiting = new Promise<void>((r) => {
+      resume = r
+    })
+    const converted = () => calls
+    Object.assign(window, { releaseBoard: () => resume(), converted })
+    OffscreenCanvas.prototype.convertToBlob = async function (options) {
+      if (this.height === 20) {
+        calls.push(this.width)
+        if (this.width === 67) await waiting
+      }
+      return convert.call(this, options)
+    }
+  })
+  const converted = () =>
+    d.page.evaluate(() => (window as unknown as { converted(): number[] }).converted())
+  await button(d, 'Add Easels…').click()
+  const picker = modal(d).getByRole('region', { name: 'Easels export' })
+  const start = button(d, 'Start Switch')
+  const boardFor = (name: string) => picker.getByLabel('Profile for ' + name)
+  await expect(picker).toContainText('0 of 3 included')
+  expect(await converted()).toEqual([])
+  await boardFor('North').selectOption({ label: 'Home · Default' })
+  await expect.poll(converted).toEqual([67])
+  await expect(start).toBeDisabled()
+  await expect(picker).toContainText('Preparing picture 1 of 1')
+  await boardFor('North').selectOption('')
+  await boardFor('South').selectOption({ label: 'Studio · Profile 2' })
+  await expect(picker).toContainText('1 of 3 included · 1 picture')
+  await expect(start).toBeEnabled()
+  await d.page.evaluate(() => (window as unknown as { releaseBoard(): void }).releaseBoard())
+  await boardFor('South').selectOption({ label: 'Home · Default' })
+  await afterPaint(d)
+  expect(await converted()).toEqual([67, 83])
+  await start.click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  const snapshot = await d.snapshot()
+  const docs = Object.values(snapshot.docs)
+  expect(docs.some((d) => ['North', 'West'].includes(d.title))).toBe(false)
+  const saved = docs.find((d) => d.title === 'South')
+  if (saved?.type !== 'easel') throw Error('Missing selected Easel')
+  expect(saved.profileId).toBe(snapshot.profiles.find((p) => p.name === 'Home')?.id)
+  const key = saved.objects[0].href!.slice('arc-media://'.length)
+  const picture = join(d.profile, 'Captures', key + '.png')
+  expect(
+    await d.app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), picture),
+  ).toEqual({ width: 83, height: 20 })
+})

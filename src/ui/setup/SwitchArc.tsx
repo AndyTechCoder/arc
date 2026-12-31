@@ -1800,6 +1800,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
   const board = useSwitchBoards(choice)
   const noteExport = useSwitchNotes(choice, step === 'options', !!board.status)
   const preparing = !!(board.status || noteExport.status)
+  const cannotStart = preparing || board.pending || board.oversize
   const [storedReport, finish] = useState<SwitchReport>()
   const [storedReports, listReports] = useState<SwitchReport[]>([])
   const owners = useUI((s) => s.data.profiles)
@@ -2109,7 +2110,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
   }
   const profileCount = (choice?.profiles.length ?? 0) + (choice?.recover?.length ?? 0)
   async function apply() {
-    if (!choice || !profileCount || profileCount > 100 || busy || preparing) return
+    if (!choice || !profileCount || profileCount > 100 || busy || cannotStart) return
     track(undefined)
     show('copying')
     try {
@@ -2647,11 +2648,23 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
           ) : (
             <small>{quantity(profileCount, 'Profile')} selected</small>
           ))}
-        {step === 'options' && (
-          <small>
-            <LockKeyhole size={12} /> Local copy
-          </small>
-        )}
+        {step === 'options' &&
+          (board.oversize ? (
+            <button
+              className="switch-link"
+              onClick={() => {
+                const notice = body.current?.querySelector<HTMLElement>('[data-picture-limit]')
+                notice?.focus()
+                notice?.scrollIntoView({ block: 'center' })
+              }}
+            >
+              Review picture limit
+            </button>
+          ) : (
+            <small>
+              <LockKeyhole size={12} /> {board.progress ? 'Preparing pictures…' : 'Local copy'}
+            </small>
+          ))}
         <i className="spacer" />
         {step === 'words' && words ? (
           <>
@@ -2737,7 +2750,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
               </button>
             )}
             {step === 'options' && (
-              <button className="primary" disabled={preparing} onClick={apply}>
+              <button className="primary" disabled={cannotStart} onClick={apply}>
                 Start Switch
               </button>
             )}
