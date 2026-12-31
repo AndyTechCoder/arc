@@ -1,5 +1,6 @@
 import { askApplication } from './browserQuestions'
 import { siteRequests } from './siteRequests'
+import { setRtcPolicy } from './rtcPolicy'
 import { extensionFavicons } from './extensionFavicon'
 import { optionalPermissions } from './extensionPermissions'
 import { commandScopes } from './extensionScope'
@@ -235,8 +236,10 @@ export function refreshSiteRequests(ctx: WindowContext, index: number) {
   const profile = ctx.store.data.profiles[index]
   if (!profile) return
   const ses = session.fromPartition(partition(profile.id, ctx.options.mode === 'incognito'))
-  if (initialized.has(ses))
+  if (initialized.has(ses)) {
     siteRequests(ses, profile, extensionPrivacy(ses)?.blocked('hyperlinkAuditingEnabled'))
+    setRtcPolicy(ses, profile.rtcPolicy)
+  }
 }
 
 export function refreshSpelling(ctx: WindowContext, index: number) {
@@ -260,6 +263,7 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
     else ses.setUserAgent(agent)
     ses.setSpellCheckerEnabled(profile.spellcheck ?? ctx.store.data.settings.spellcheck)
     siteRequests(ses, profile)
+    setRtcPolicy(ses, profile.rtcPolicy)
     setupPermissions(ses, ctx, profileId)
     listenForDownloads(ses, profileId, (owner, guest, origin, answer) =>
       requestSitePermission(owner, profileId, guest, origin, [multipleFiles], answer),

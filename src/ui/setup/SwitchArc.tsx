@@ -1,6 +1,7 @@
 import { ReviewFind } from './ReviewFind'
 import { switchFind } from './switchFind'
 import { pageFormatTitle } from '../../shared/pageFormats'
+import { rtcPolicyLabels } from '../../shared/rtcPolicy'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -820,12 +821,17 @@ function Options({
       {choice.categories.includes('profile') &&
         selected.map(
           (p) =>
-            (p.archiveHours !== undefined || p.downloadFolder || p.saveFolder || p.saveFormat) && (
+            (p.archiveHours !== undefined ||
+              p.rtcPolicy ||
+              p.downloadFolder ||
+              p.saveFolder ||
+              p.saveFormat) && (
               <p key={p.id} className="switch-fine">
                 <strong>
                   <bdi>{p.name}</bdi>
                 </strong>
                 {p.archiveHours !== undefined && <> · {archiveSetting(p.archiveHours)}</>}
+                {p.rtcPolicy && <> · WebRTC · {rtcPolicyLabels[p.rtcPolicy]}</>}
                 {p.downloadFolder && (
                   <>
                     {' '}

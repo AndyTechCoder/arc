@@ -109,6 +109,7 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
     'https://granted.example:443,*': { setting: 1, expiration: String(chromiumTime(blockUntil)) },
   }
   former.browser.clear_data = { time_period: 6, download_history: true }
+  former.webrtc = { ip_handling_policy: 'default_public_interface_only' }
   former.partition.default_zoom_level.x417070 = 2
   former.partition.per_host_zoom_levels.x['reading.example'] = 0
   former.net = { network_prediction_options: 3 }
@@ -146,6 +147,7 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   await expect(dialog.getByRole('checkbox', { name: /Recent tab switches/ })).toBeChecked()
   await expect(dialog.getByText('Home · Auto-archive Today tabs after 7 days')).toBeVisible()
   await expect(dialog.getByText('Studio · Auto-archive Today tabs after 30 days')).toBeVisible()
+  await expect(dialog.getByText(/Studio .*WebRTC · Public interface only/)).toBeVisible()
   await d.snap(info.outputPath('switch-options.png'))
   const preload = dialog.getByRole('checkbox', { name: /Use Extended preloading in Studio/ })
   await expect(preload).not.toBeChecked()
@@ -189,6 +191,8 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles[1].doNotTrack).toBe(true)
   expect(data.profiles[0].doNotTrack).toBeUndefined()
   expect(data.profiles[1].preloadPages).toBe('extended')
+  expect(data.profiles[1].rtcPolicy).toBe('default_public_interface_only')
+  expect(data.profiles[0].rtcPolicy).toBeUndefined()
   expect(data.profiles[0].preloadPages).toBeUndefined()
   expect(data.profiles[1].globalPrivacyControl).toBe(true)
   expect(data.profiles[0].globalPrivacyControl).toBeUndefined()

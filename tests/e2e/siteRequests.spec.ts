@@ -168,3 +168,81 @@ test('opt-out signals reach frame and worker requests in the selected Profile', 
     server.closeAllConnections()
   }
 })
+
+test('WebRTC routing follows the Profile before navigation, across live edits and into a private window', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(80000)
+  await d.skip()
+  await addStudioProfile(d)
+  const p = d.page
+  const policy = (url: string) =>
+    d.app.evaluate(({ webContents }, url) => {
+      const current = webContents.getAllWebContents().find((wc) => wc.getURL() === url)
+      return current?.getWebRTCIPHandlingPolicy()
+    }, url)
+  const setting = () =>
+    d.page.locator('.web-settings').getByRole('combobox', { name: 'WebRTC IP handling' })
+  await p.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      { op: 'add', path: ['profiles', 0, 'rtcPolicy'], value: 'default_public_interface_only' },
+    ])
+  })
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].rtcPolicy)
+    .toBe('default_public_interface_only')
+  await d.restart()
+  // Only inspect Chromium's routing preference, never open a real connection.
+  const first = await d.app.evaluateHandle(({ app }, url) => {
+    const log: string[] = []
+    app.on('web-contents-created', (_, page) => {
+      page.on('did-start-navigation', (event) => {
+        if (event.url === url) log.push(page.getWebRTCIPHandlingPolicy())
+      })
+    })
+    return log
+  }, d.url)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => policy(d.url)).toBe('default_public_interface_only')
+  expect(await first.jsonValue()).toEqual(['default_public_interface_only'])
+  await first.dispose()
+  await d.guest("window.callDraft = 'unchanged'")
+  await d.open('arc://settings/cookies')
+  await expect(setting()).toHaveValue('default_public_interface_only')
+  await setting().selectOption('disable_non_proxied_udp')
+  await expect.poll(() => policy(d.url)).toBe('disable_non_proxied_udp')
+  await setting().evaluate((field) => field.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(setting()).toBeInViewport({ ratio: 1 })
+  await d.snap(info.outputPath('webrtc-policy.png'))
+  expect(await d.guest('window.callDraft', '.page-frame.sleep webview')).toBe('unchanged')
+
+  const next = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Shift+n')
+  const privateWindow = await next
+  const bar = privateWindow.getByRole('combobox', { name: /Search or Enter URL/ })
+  await bar.fill(d.url + 'incognito')
+  await bar.press('Enter')
+  await expect.poll(() => policy(d.url + 'incognito')).toBe('disable_non_proxied_udp')
+  await privateWindow.close()
+  await setting().selectOption('default_public_and_private_interfaces')
+  await expect.poll(() => policy(d.url)).toBe('default_public_and_private_interfaces')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect.poll(() => policy(d.url + 'next')).toBe('default_public_and_private_interfaces')
+  await d.page.getByLabel('Switch to Work', { exact: true }).click()
+  await d.open(d.url + 'work')
+  await d.ready('A postcard from Rome')
+  await expect.poll(() => policy(d.url + 'work')).toBe('default')
+  await d.open('arc://settings/cookies')
+  await expect(
+    d.page.locator('.web-settings').getByRole('heading', { name: 'Site requests' }),
+  ).toBeVisible()
+  await expect(setting()).toHaveCount(0)
+  await d.page.getByLabel('Switch to Personal', { exact: true }).click()
+  await d.open('arc://settings/privacy')
+  await setting().selectOption('default')
+  await expect.poll(() => policy(d.url + 'next')).toBe('default')
+  await expect.poll(() => policy(d.url)).toBe('default')
+})

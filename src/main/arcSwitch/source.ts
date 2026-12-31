@@ -567,6 +567,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       files.problem(
         directory + ' · Too many site exceptions to review. Check Site settings after switching.',
       )
+    if (profile.rtcExceptions)
+      files.problem(
+        directory +
+          ' · Site-specific WebRTC rules cannot be copied. Check network settings before joining calls.',
+      )
     if (profile.skippedRestrictions)
       files.problem(
         directory +
@@ -749,6 +754,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       }),
       cookieReview: profile.cookieReview,
       preloadPages: profile.preloadPages,
+      rtcPolicy: profile.changes.rtcPolicy,
       archiveHours: profile.changes.archiveHours,
       downloadFolder: profile.downloadFolder,
       saveFolder: profile.saveFolder,

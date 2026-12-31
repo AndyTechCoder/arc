@@ -19,6 +19,7 @@ import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
 import { languageCode, type TranslationRules } from '../../shared/languages'
 import { languageOrder } from '../../shared/webLanguages'
 import { fallbackEncoding } from '../../shared/pageDefaults'
+import { isRtcPolicy } from '../../shared/rtcPolicy'
 import { activeSites } from '../../shared/activeSites'
 import { familyName, fontFields, fontScript, fontSize, type PageFonts } from '../../shared/pageFonts'
 import { zoomSteps } from '../../shared/pageZoom'
@@ -641,6 +642,13 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes.preloadPages = 'off'
     count++
   }
+  // A Profile-wide setting maps to Electron's per-page preference.
+  // Never apply individual URL exceptions to unrelated destinations.
+  const rtc = dict(prefs.webrtc)
+  if (isRtcPolicy(rtc.ip_handling_policy) && rtc.ip_handling_policy !== 'default') {
+    changes.rtcPolicy = rtc.ip_handling_policy
+    count++
+  }
   if (prefs.enable_a_ping === false) {
     changes.hyperlinkAuditing = false
     count++
@@ -869,6 +877,7 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     contentRules,
     tooManyRules,
     cookieReview: reviewCookies(profile),
+    rtcExceptions: list(rtc.ip_handling_url).length > 0,
     preloadPages,
     downloadFolder,
     saveFolder,

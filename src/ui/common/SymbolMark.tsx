@@ -137,13 +137,20 @@ const svgIcons: Record<SymbolName, string> = {
     <path clip-path="url(#disc)" d="M0 0H24V24Z M0 2.2L21.8 24H18.8L0 5.2Z M0 7.4L16.6 24H13.6L0 10.4Z M0 12.6L11.4 24H0Z"/>
   </svg>`,
 }
-const masks = new Map<SymbolName, string>()
-export function glyphImage(name: SymbolName) {
-  if (!masks.has(name)) {
-    const svg = svgIcons[name]
-    masks.set(name, 'data:image/svg+xml,' + encodeURIComponent(svg.slice(svg.indexOf(',') + 1)))
+// At 16 pt, the font-rendered bolt in the Space heading has slightly
+// heavier edges than the path. On a 512-unit grid, add a quarter-point
+// stroke and lift the mark by 1/16 pt without moving its layout box.
+const flash16 = flash
+  .replace('0 0 512 512', '0 2 512 512')
+  .replace('<path ', '<path stroke="black" stroke-width="8" stroke-linejoin="round" ')
+const masks = new Map<SymbolName | 'flash16', string>()
+export function glyphImage(name: SymbolName, size?: number) {
+  const key = name === 'flash' && size === 16 ? 'flash16' : name
+  if (!masks.has(key)) {
+    const svg = key === 'flash16' ? flash16 : svgIcons[key]
+    masks.set(key, 'data:image/svg+xml,' + encodeURIComponent(svg.slice(svg.indexOf(',') + 1)))
   }
-  return masks.get(name)!
+  return masks.get(key)!
 }
 const systemMasks = new Map<string, { image?: string; pending?: Promise<string | undefined> }>()
 
@@ -191,7 +198,7 @@ export function SymbolMark({ icon, size = 16 }: { icon?: string; size?: number }
       className="symbol-mark"
       data-symbol={name}
       aria-hidden
-      style={{ width: size, height: size, maskImage: 'url("' + glyphImage(name) + '")' }}
+      style={{ width: size, height: size, maskImage: 'url("' + glyphImage(name, size) + '")' }}
     />
   )
 }
