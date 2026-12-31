@@ -5358,3 +5358,9 @@ This implementation keeps a separate list for each approved extension. Only that
 At 90% page zoom a 128.19 CSS pixel link in the [desktop fixture](../tests/e2e/peek.spec.ts) painted 116 pixels across on a standard display. Rounding the width in isolation lost the final column. At 2×, rounding the position to whole points also picked up a strip of the page behind the link.
 
 [Peek](../src/shared/peekMotion.ts) now rounds each edge to the display grid after applying page zoom. Chromium takes whole points for a [capture](../src/main/paint.ts), so the browser requests the enclosing rectangle and trims it to the painted edges. The test pauses both springs and checks the first and last frame against the source pixels, including the absence of the surrounding paper color. The 3 million point area limit applies to the enclosing capture.
+
+### 0.168.0 · Capture Image, frames and live Easels
+
+The [90% zoom test](../tests/e2e/pageMenu.spec.ts) compares the saved crop to the colored pixels in the original page. On a 2× display the page painted a 230 × 58 image. The old selection was 231 × 57. Rounding both [edges](../src/shared/capture.ts) fixes one error, but Chromium's integer CSS viewport can still move a corner. The [media menu](../src/main/pageMedia.ts) also uses the measured page size divided by its site zoom.
+
+For [nested frames](../src/main/menuFrame.ts) each parent supplies the dimensions of its own content box, accounting for fractional borders, padding and CSS scaling. Only the geometry passes between projections. [Desktop coverage](../tests/e2e/frameMenu.spec.ts) combines a 125% transform, 110% page zoom, two frames and a pinch, with a separate case for asymmetric padding. [Live Captures](../src/main/liveCapture.ts) now use the original selection to crop each backing image, avoiding a second round of scaling from the integer click target.

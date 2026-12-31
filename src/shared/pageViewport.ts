@@ -4,14 +4,19 @@ import type { Box } from './capture'
 // a smaller rectangle over that layout without changing the page's CSS
 // size. Keep scrollbar space in the bitmap, unlike visualViewport.width.
 // This function is also serialized into an isolated Chromium world.
-export function documentViewport() {
+export function documentViewport(layout?: Pick<Box, 'width' | 'height'>) {
   const visual = window.visualViewport
   const scale = visual?.scale || 1
+  // innerWidth and innerHeight round CSS pixels before site zoom.
+  // A measured size can recover the fraction. Ignore a stale measurement
+  // if the document has reflowed between the menu and the action.
+  const extent = (inner: number, measured?: number) =>
+    (measured && Math.abs(measured - inner) <= 1 ? measured : inner) / scale
   return {
     x: visual?.offsetLeft || 0,
     y: visual?.offsetTop || 0,
-    width: window.innerWidth / scale,
-    height: window.innerHeight / scale,
+    width: extent(window.innerWidth, layout?.width),
+    height: extent(window.innerHeight, layout?.height),
     scale,
   }
 }
