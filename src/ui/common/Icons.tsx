@@ -506,6 +506,15 @@ export function Favicon({
         />
       </svg>
     )
+  if (host === 'scholar.google.com')
+    return (
+      <svg aria-hidden data-site-icon="scholar" width={size} height={size} viewBox="0 0 16 16">
+        <path d="M8 1 0.5 7 8 13Z" fill="#4285f4" />
+        <path d="M8 1 15.5 7 8 13Z" fill="#3669c3" />
+        <path d="M4.12 10a4 4 0 0 1 7.76 0Z" fill="#77a6fa" />
+        <path d="M4.12 10a4 4 0 1 0 7.76 0Z" fill="#a0c3ff" />
+      </svg>
+    )
   if (host === 'music.youtube.com')
     return (
       <svg aria-hidden width={size} height={size} viewBox="0 0 16 16">

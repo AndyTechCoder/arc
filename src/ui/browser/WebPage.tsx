@@ -138,8 +138,14 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
     // Retain a known sample through reload, history state changes and
     // session restore. A different document starts on its own canvas.
     if (!sameDocument && p.url !== url) delete p.toolbarColor
+    // Keep an icon through a reload or same-document update. Even on
+    // the same display host a different port or scheme can have its
+    // own artwork. Clear it before logging the new document's visit.
+    if (!sameDocument && p.favicon && p.url !== url) {
+      const previous = webURL(p.url)
+      if (!previous || previous.origin !== webURL(url)?.origin) p.favicon = undefined
+    }
     if (hostOf(p.url) !== hostOf(url)) {
-      p.favicon = undefined
       p.developer = undefined
       p.zoom = undefined
       runtime.color = undefined
