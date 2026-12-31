@@ -7,6 +7,7 @@ import { PlayerControls } from './sidebar/PlayerControls'
 import { useEdge } from './sidebar/useEdge'
 import { illuminateWindow } from './browser/launchGlow'
 import { usePaging } from './sidebar/paging'
+import { usePreviewHover } from './sidebar/previewHover'
 import { SpaceBlend, useSpaceBlend } from './spaces/SpaceBlend'
 import { useSidebarArea, useSidebarToggle } from './sidebar/sidebarInput'
 import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
@@ -31,6 +32,8 @@ export function App() {
   useLiveFolders()
   const state = useUI()
   const { root, stage } = usePaging()
+  // The Library can unmount the entire sidebar between swipe events.
+  usePreviewHover()
   const librarySlide = stage?.kind === 'library' ? stage : undefined
   useLayoutEffect(() => {
     const stop = window.arc.on('launchGlow', () => {

@@ -106,7 +106,6 @@ import { Speaker } from './NowPlaying'
 import { Shelf } from './Shelf'
 import { useLiveCalendars } from './liveCalendar'
 import { CalendarTime, JoinCard } from './AppPreview'
-import { usePreviewHover } from './previewHover'
 import type { PageJourney } from './paging'
 import { themeValues } from '../../shared/themes'
 
@@ -1419,7 +1418,6 @@ function resize(e: PointerEvent) {
 }
 
 export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movingLights?: boolean }) {
-  usePreviewHover()
   useLiveCalendars()
   const s = useUI()
   const { page, profile } = current(s)

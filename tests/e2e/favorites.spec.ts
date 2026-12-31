@@ -98,7 +98,11 @@ test('dragging a Favorite opens its intended slot and a fifth tile wraps to thre
   const first = (await tiles.first().boundingBox())!
   const last = (await tiles.last().boundingBox())!
   expect(last.width).toBeCloseTo(first.width, 1)
-  expect(last.x).toBe(81.5)
+  // In the 228 pt sidebar each column spans 73⅓ pt including its gutter.
+  // Standard displays round each position directly to a whole pixel.
+  const standard = await p.evaluate(() => devicePixelRatio === 1)
+  expect(last.width).toBeCloseTo(standard ? 65 : 220 / 3 - 8, 1)
+  expect(last.x).toBe(standard ? 81 : 81.5)
   expect(last.y).toBe(145)
 })
 

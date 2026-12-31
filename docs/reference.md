@@ -5056,3 +5056,9 @@ This version prepares a single connection through [the Profile’s Electron sess
 In [Chromium History](https://github.com/chromium/chromium/blob/156.0.8078.159/components/history/core/browser/history_backend.cc#L1159-L1206) only the first redirect can carry typed credit from HTTP to an equivalent HTTPS address. A later hop can return to exactly that address without inheriting the credit. Comparing just the two endpoints in 0.112.0 missed that distinction.
 
 The browser now counts main-frame redirects for the pending navigation. The [native page](../src/main/nativePage.ts) forwards the event without its address. Committing or replacing the navigation discards the count. The [loopback test](../tests/e2e/historySearch.spec.ts) checks direct and indirect upgrades against ranked History. Only the two committed addresses appear, and the direct upgrade alone counts as typed.
+
+### 0.120.0 · Returning from Library with the pointer at rest
+
+While Library is open, its window can remove the sidebar and build it again. Chromium may send another `pointerover` to the underlying folder during that change. A [trace of the two swipes](../tests/e2e/previews.spec.ts) confirmed unchanged pointer coordinates and no intervening movement. At the end of the return spring, waiting another 430 ms was enough for the folder to take focus again.
+
+[Preview handling](../src/ui/sidebar/previewHover.ts) now stays attached to the window through the whole trip. A genuine move can still start a new hover inside the same row. The [five-tile drag test](../tests/e2e/favorites.spec.ts) also checks the 0.111.0 rounding rule at both scales. In the 228 pt sidebar the fifth tile starts at x = 81 on a 1× display and 81.5 on Retina.
