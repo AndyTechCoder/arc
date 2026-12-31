@@ -3531,6 +3531,61 @@ test('a different window earlier in a matched tab number invalidates even a plau
   )
 })
 
+test('Back and Forward collapse exact local server redirects but never expose their intermediate pages', (t) => {
+  const { root, read, hash } = fixture(t)
+  const { path, second, third } = addTabVisits(root, url + 'parent', url + 'before', url + 'after', {
+    redirects: true,
+  })
+  const before = hash()
+  const current = () => read().profiles.find((p) => p.directory === 'Default')!
+  const profile = current()
+  const stack = profile.navigation?.get('parent')
+  assert.deepEqual(
+    stack?.entries.map((p) => p.url),
+    ['before', 'parent', 'after'].map((p) => url + p),
+  )
+  assert.equal(stack?.index, 1)
+  assert.equal(JSON.stringify([...profile.history!.rows()]).includes('intermediate-'), false)
+  assert.deepEqual(hash(), before)
+
+  // A mismatch as small as one microsecond must break the chain, even
+  // if the separately displayed millisecond timestamps would agree.
+  const reject = (change: string, undo: string) => {
+    const db = new DatabaseSync(path)
+    try {
+      db.exec(change)
+      assert.equal(current().navigation?.get('parent'), undefined, change)
+      db.exec(undo)
+    } finally {
+      db.close()
+    }
+  }
+  const link = second - 1
+  const edit = (value: string) => 'UPDATE visits SET ' + value + ' WHERE id=' + link
+  reject(edit('visit_time=visit_time+1'), edit('visit_time=visit_time-1'))
+  reject(edit('from_visit=' + link), edit('from_visit=' + (link - 1)))
+  reject(edit("originator_cache_guid='another machine'"), edit('originator_cache_guid=NULL'))
+  reject(edit('transition=0x40000000'), edit('transition=0x80000000'))
+  reject(edit('transition=0x80000007'), edit('transition=0x80000000'))
+  reject(edit('transition=0x180000000'), edit('transition=0x80000000'))
+  const hidden = (flag: number) =>
+    'UPDATE urls SET hidden=' + flag + ' WHERE id=(SELECT url FROM visits WHERE id=' + link + ')'
+  reject(hidden(1), hidden(0))
+  reject(
+    'INSERT INTO context_annotations VALUES(' + link + ',21,33,302)',
+    'DELETE FROM context_annotations WHERE visit_id=' + link,
+  )
+  reject(
+    'UPDATE visits SET transition=0xA0000007 WHERE id=' + third,
+    'UPDATE visits SET transition=0xA0000000 WHERE id=' + third,
+  )
+  reject(
+    'UPDATE visits SET transition=0xA0000000 WHERE id=' + (third - 1),
+    'UPDATE visits SET transition=0x10000000 WHERE id=' + (third - 1),
+  )
+  assert.deepEqual(current().navigation?.get('parent'), stack)
+})
+
 test('a stale visit, a missing predecessor or a disallowed middle page breaks the tab chain', (t) => {
   const { root, read } = fixture(t)
   const { path, first, second, third, back } = addTabVisits(root)

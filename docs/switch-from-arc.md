@@ -152,6 +152,8 @@ Check a muted tab, a split and an older pin before you switch over permanently. 
 
 Select **Archived tabs** and **Website icons** together to keep pictures in the Archive. For the current Archive, a missing picture can come from the original Profile’s local cache if the Space and complete address match. This also applies to individual panes in a split. A dated Archive keeps pictures saved inside the file. It skips the current cache.
 
+A link can take you through several addresses before the page opens. **Back and Forward** now keeps the destination when the local History records link all the steps of a server redirect. Press Back once to return to the page you clicked from. Forms, pages redirected by a script, missing links and conflicting visits can still shorten the list.
+
 **Review pages visited from pins** appears under **Back and Forward** when a Favorite or pinned tab has a different last page on the same origin. For example, a pin saved to the front page of a journal may have a later visit to one article. Expand the list for that Profile. Compare **Saved** with **Resume at**, and check the Space, folder or split pane and the visit date. Check just the pages you want. The list shows up to eight at a time.
 
 ![Two visits in an imported Profile. My Journal will resume at the reading page and Article 1 will open its saved address.](screenshots/switch-pin-visits-many.png)
