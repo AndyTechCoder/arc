@@ -17,6 +17,7 @@ import { extensionReadingList } from './extensionReadingList'
 import { contentControls, extensionBlock } from './extensionLimits'
 import { ruleCount } from '../shared/extensionContent'
 import { extensionFonts } from './extensionFonts'
+import { extensionPrivacy } from './extensionPrivacy'
 import { extensionNotifications } from './extensionNotifications'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
@@ -234,7 +235,8 @@ export function refreshSiteRequests(ctx: WindowContext, index: number) {
   const profile = ctx.store.data.profiles[index]
   if (!profile) return
   const ses = session.fromPartition(partition(profile.id, ctx.options.mode === 'incognito'))
-  if (initialized.has(ses)) siteRequests(ses, profile)
+  if (initialized.has(ses))
+    siteRequests(ses, profile, extensionPrivacy(ses)?.blocked('hyperlinkAuditingEnabled'))
 }
 
 export function refreshSpelling(ctx: WindowContext, index: number) {
@@ -337,6 +339,12 @@ export async function extensions(
     if (!id || !controls) throw Error('Extension notifications are unavailable.')
     controls.change(id, op === 'grantNotifications')
     broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
+  if (op === 'grantPrivacy' || op === 'revokePrivacy') {
+    const privacy = extensionPrivacy(ses)
+    if (!id || !privacy) throw Error('Extension privacy settings are unavailable.')
+    if (op === 'revokePrivacy') optionalPermissions(ses)?.revoke(id, 'privacy')
+    privacy.change(id, op === 'grantPrivacy')
   }
   if (op === 'grantFontSettings' || op === 'revokeFontSettings') {
     const fonts = extensionFonts(ses)
@@ -533,6 +541,7 @@ export async function extensions(
       if (wasInstalled) managementChange(ses, 'onUninstalled', id)
       contentControls.get(ses)?.change(id, false)
       extensionFonts(ses)?.change(id, false)
+      extensionPrivacy(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)
       forgetRequestRules(ses, id)
       extensionPageRules(ses)?.forget(id)
@@ -569,6 +578,10 @@ export async function extensions(
     ]
       .map((ext) => {
         const unpacked = !storeExtension(ses, ext.path)
+        const declaredPrivacy = ext.permissions?.includes('privacy')
+        const privacySettings = declaredPrivacy
+          ? extensionPrivacy(ses)?.read(ext)
+          : optional?.privacy(ext, ext.disabled)?.values
         const declaredFonts = ext.permissions?.includes('fontSettings')
         const declaredRules = ext.permissions?.includes('contentSettings')
         const optionalRules = optional?.siteRules(ext, ext.disabled)
@@ -608,6 +621,8 @@ export async function extensions(
               ? extensionNotifications(ses)?.enabled(ext.id)
               : undefined,
           sessionsAccess,
+          privacyAccess: declaredPrivacy || privacySettings ? privacySettings !== undefined : undefined,
+          privacySettings,
           fontSettingsAccess:
             declaredFonts || optionalFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,

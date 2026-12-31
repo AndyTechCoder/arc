@@ -57,6 +57,12 @@ function install(api: {
     set: (value: unknown) => Promise<void>
     suggest: (token: string, values: unknown[]) => Promise<void>
   }
+  privacy: {
+    get: (name: string, details: unknown) => Promise<unknown>
+    set: (name: string, details: unknown) => Promise<void>
+    clear: (name: string, details: unknown) => Promise<void>
+    changes: Record<string, Signal>
+  }
   fonts: {
     get: (name: string, details?: unknown) => Promise<unknown>
     set: (name: string, details: unknown) => Promise<void>
@@ -437,6 +443,33 @@ function install(api: {
         }),
       ),
     })
+  }
+  if (
+    chrome.privacy &&
+    (chrome.runtime.getManifest().permissions?.includes('privacy') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('privacy'))
+  ) {
+    const privacy = api.privacy
+    for (const [section, name] of [
+      ['network', 'networkPredictionEnabled'],
+      ['websites', 'hyperlinkAuditingEnabled'],
+    ] as const) {
+      const target = chrome.privacy[section]
+      if (!target) continue
+      // Electron can expose a native ChromeSetting whose methods never
+      // settle. Replace only the two fields backed by this Profile.
+      Object.assign(target, {
+        [name]: {
+          get: (details: unknown, callback?: (value: unknown) => void) =>
+            invoke(privacy.get(name, details), callback),
+          set: (details: unknown, callback?: () => void) =>
+            invoke(privacy.set(name, details), callback ? () => callback() : undefined),
+          clear: (details: unknown, callback?: () => void) =>
+            invoke(privacy.clear(name, details), callback ? () => callback() : undefined),
+          onChange: event(privacy.changes[name]),
+        },
+      })
+    }
   }
   if (
     chrome.fontSettings &&
@@ -1395,6 +1428,18 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
         ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.setDefaultSuggestion', value),
       suggest: (ticket: string, values: unknown[]) =>
         ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.sendSuggestions', ticket, values),
+    },
+    privacy: {
+      get: (name: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'privacy.get', name, details),
+      set: (name: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'privacy.set', name, details),
+      clear: (name: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'privacy.clear', name, details),
+      changes: {
+        hyperlinkAuditingEnabled: signal('privacy.hyperlinkAuditingEnabled.onChange'),
+        networkPredictionEnabled: signal('privacy.networkPredictionEnabled.onChange'),
+      },
     },
     fonts: {
       get: (name: string, details?: unknown) =>

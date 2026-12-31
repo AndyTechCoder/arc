@@ -112,6 +112,8 @@ Check **Manage Extensions → Details → Permissions** before enabling a packag
 
 An extension can ask to show desktop notifications when you use a reminder feature. Check its name and Profile before choosing **Allow**. To silence it for just this Profile, open **Manage Extensions → Details** and turn off **Allow notifications**. This dismisses its current alerts and keeps its other features available.
 
+**Manage Extensions → Details → Allow privacy settings** lets an extension see and restrict link auditing and page preloading in one Profile. Turn access off to remove its restrictions and restore your preferences.
+
 For an extension with the `fontSettings` permission, **Manage Extensions → Details → Allow font settings** lets it list your installed fonts and change the default type in new tabs. Under **Customize fonts**, you can follow the link back to its controls. Turning off access restores the defaults you saved in that Profile.
 
 If an extension offers a compatible search engine, open **Manage Extensions → Details → Use as default search engine**. Check the recipient and confirm for this Profile. Turn the switch off to return to your earlier choice and keep using the extension. Choosing a replacement engine under **Settings → Profiles** asks to turn off the whole extension for that Profile.

@@ -1,6 +1,7 @@
 import type { Profile } from '../../shared/types'
 import { editProfile, Group, Switch } from './Rows'
 import { RadioChoices } from './RadioChoices'
+import { useExtensions } from '../browser/Utility'
 
 type Level = 'standard' | 'extended'
 
@@ -38,7 +39,11 @@ const options = (['extended', 'standard'] as const).map((value) => {
 })
 
 export function PreloadPages({ profile }: { profile: Profile }) {
-  const level = profile.preloadPages
+  const { items } = useExtensions(profile.id, true, true)
+  const controller = items.find(
+    (item) => !item.disabled && item.privacySettings?.networkPredictionEnabled === false,
+  )
+  const level = controller ? 'off' : profile.preloadPages
   const selected = level === 'standard' || level === 'extended' ? level : undefined
   function save(value: Level | 'off') {
     editProfile(profile.id, (p) => {
@@ -51,7 +56,9 @@ export function PreloadPages({ profile }: { profile: Profile }) {
         label="Preload pages"
         value={!!selected}
         change={(on) => save(on ? 'standard' : 'off')}
+        disabled={!!controller}
         detail="Prepare HTTPS connections when you hover over links. Pages load only after you click."
+        enforcedBy={controller?.name}
         learnMore={{ label: 'Learn more about preload pages', topic: 'performance_preload_pages' }}
       />
       <RadioChoices<Level>

@@ -223,6 +223,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
       'readingList',
       'history',
       'notifications',
+      'privacy',
       'fontSettings',
       'contentSettings',
       'contextMenus',
@@ -325,6 +326,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
   )
   await page.evaluate(restrict)
   expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
+  await page.evaluate(() => chrome.privacy.websites.hyperlinkAuditingEnabled.set({ value: false }))
   await page.evaluate(() => chrome.fontSettings.setDefaultFontSize({ pixelSize: 24 }))
   const restored = await restart('1.0.0')
   await expect.poll(() => restored.evaluate(() => typeof chrome.search?.query)).toBe('function')
@@ -333,6 +335,9 @@ test('a managed grant follows a Profile restart but never a changed version or a
     .poll(() => restored.evaluate(() => chrome.storage.local.get('clicked')))
     .toEqual({ clicked: d.url + 'next' })
   expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
+  expect(
+    await restored.evaluate(() => chrome.privacy.websites.hyperlinkAuditingEnabled.get({})),
+  ).toEqual({ value: false, levelOfControl: 'controlled_by_this_extension' })
   expect(await restored.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
     pixelSize: 24,
     levelOfControl: 'controlled_by_this_extension',
@@ -360,6 +365,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
     'bookmarks',
     'readingList',
     'notifications',
+    'privacy',
     'fontSettings',
     'contentSettings',
     'contextMenus',
@@ -370,15 +376,22 @@ test('a managed grant follows a Profile restart but never a changed version or a
     'tabs',
     'readingList',
     'notifications',
+    'privacy',
     'fontSettings',
     'contentSettings',
     'contextMenus',
     'search',
   ])
+  expect(await status()).toMatchObject({
+    privacyAccess: true,
+    privacySettings: { hyperlinkAuditingEnabled: false },
+  })
   expect(await status()).toMatchObject({ fontSettingsAccess: true, fontSettingCount: 1 })
   expect((await status())?.bookmarksEdit).toBeUndefined()
   expect(await saved('revokeOptional')).toEqual([])
   expect((await status())?.notificationAccess).toBeUndefined()
+  expect((await status())?.privacyAccess).toBeUndefined()
+  expect((await status())?.privacySettings).toBeUndefined()
   expect((await status())?.fontSettingsAccess).toBeUndefined()
   expect((await status())?.siteRulesAccess).toBeUndefined()
   expect(await restrictions()).toEqual({})
@@ -412,6 +425,10 @@ test('a managed grant follows a Profile restart but never a changed version or a
     pixelSize: 16,
     levelOfControl: 'controllable_by_this_extension',
   })
+  expect(await enabled.evaluate(() => chrome.privacy.websites.hyperlinkAuditingEnabled.get({}))).toEqual(
+    { value: true, levelOfControl: 'controllable_by_this_extension' },
+  )
+  await enabled.evaluate(() => chrome.privacy.websites.hyperlinkAuditingEnabled.set({ value: false }))
   await enabled.evaluate(() => chrome.fontSettings.setDefaultFontSize({ pixelSize: 22 }))
   expect((await status('grantBookmarkEdits'))?.bookmarksEdit).toBe(true)
   await version('1.0.1')
@@ -420,6 +437,8 @@ test('a managed grant follows a Profile restart but never a changed version or a
   expect(await saved('list')).toEqual([])
   await version('1.0.0')
   expect(await state('1.0.0')).toBe(false)
+  expect((await status())?.privacyAccess).toBeUndefined()
+  expect((await status())?.privacySettings).toBeUndefined()
   expect((await status())?.fontSettingsAccess).toBeUndefined()
   expect((await status())?.siteRulesAccess).toBeUndefined()
   expect(await restrictions()).toEqual({})

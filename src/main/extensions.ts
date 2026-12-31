@@ -16,6 +16,7 @@ import { awaitExtensionActivation, bindExtensionLifecycle, extensionLoaded } fro
 import { bindExtensionContent } from './extensionContent'
 import { contentControls } from './extensionLimits'
 import { bindExtensionFonts, extensionFonts } from './extensionFonts'
+import { bindExtensionPrivacy, extensionPrivacy } from './extensionPrivacy'
 import { bindExtensionBrowsingData } from './extensionBrowsingData'
 import { bindExtensionHistory, extensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
@@ -139,6 +140,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   }
   bindExtensionPermissions(ses, library, profileId, owner, (id, delta) => {
     extensionHistory(ses)?.permissionsChanged(id, delta)
+    if (delta.includes('privacy')) extensionPrivacy(ses)?.permissionsChanged()
     if (delta.includes('fontSettings')) extensionFonts(ses)?.permissionsChanged()
     if (delta.includes('contentSettings')) contentControls.get(ses)?.permissionsChanged(id)
     if (delta.includes('contextMenus')) forgetExtensionMenus(ses, id)
@@ -154,6 +156,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionMenus(ses, library, profileId)
   bindExtensionContent(ses, ctx, profileId)
   bindExtensionFonts(ses, ctx, profileId)
+  bindExtensionPrivacy(ses, ctx, profileId)
   bindExtensionSpeech(ses, ctx.shared, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, ctx.shared, profileId, owner)

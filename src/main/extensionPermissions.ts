@@ -14,6 +14,7 @@ import {
   selectedExtensionProfile,
 } from './extensionHost'
 import type { FontOverrides } from './extensionFontValues'
+import { validPrivacyChoice, type PrivacyChoice, type PrivacyValues } from '../shared/extensionPrivacy'
 import { storeRootFor } from './extensionPaths'
 import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
@@ -27,12 +28,15 @@ type Grant = {
   permissions: string[]
   edits?: Collection[]
   fonts?: FontChoice
+  privacy?: PrivacyChoice
   rules?: ContentRules
 }
 type Controls = {
   read(ext: Identity, disabled?: boolean): string[]
   collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
   edit(id: string, permission: Collection, allowed: boolean): void
+  privacy(ext: Identity, disabled?: boolean): PrivacyChoice | undefined
+  setPrivacy(ext: Identity, values: PrivacyValues): void
   fonts(ext: Identity, disabled?: boolean): FontChoice | undefined
   setFonts(ext: Identity, values: FontOverrides): void
   siteRules(ext: Identity, disabled?: boolean): ContentRules | undefined
@@ -145,6 +149,7 @@ export function bindExtensionPermissions(
       Array.isArray(row.permissions) &&
       row.permissions.every((p) => allowed.includes(p)) &&
       (!row.permissions.includes('contentSettings') || validContentRules(row.rules)) &&
+      (!row.permissions.includes('privacy') || validPrivacyChoice(row.privacy)) &&
       (!row.permissions.includes('fontSettings') ||
         (row.fonts &&
           Number.isFinite(row.fonts.grantedAt) &&
@@ -194,6 +199,15 @@ export function bindExtensionPermissions(
   }
   // Keep the choices in the same row as the permission. An unpacked
   // extension cannot leave overrides behind after a reload or restart.
+  function privacy(ext: Identity, disabled = false) {
+    if (!read(ext, disabled).includes('privacy')) return
+    return (disabled ? stored[ext.id] : grants.get(ext.id))?.privacy
+  }
+  function setPrivacy(ext: Identity, values: PrivacyValues) {
+    const row = grants.get(ext.id)
+    if (!row?.privacy || !privacy(ext)) throw Error('This extension requires the privacy permission.')
+    publish(ext.id, { ...row, privacy: { ...row.privacy, values } })
+  }
   function fonts(ext: Identity, disabled = false) {
     if (!read(ext, disabled).includes('fontSettings')) return
     return (disabled ? stored[ext.id] : grants.get(ext.id))?.fonts
@@ -216,6 +230,12 @@ export function bindExtensionPermissions(
   }
   function retaining(row: Grant, permissions: string[]) {
     const edits = row.edits?.filter((p) => permissions.includes(p))
+    const privacy = permissions.includes('privacy')
+      ? ((row.permissions.includes('privacy') ? row.privacy : undefined) ?? {
+          grantedAt: Date.now(),
+          values: {},
+        })
+      : undefined
     const fonts = permissions.includes('fontSettings')
       ? ((row.permissions.includes('fontSettings') ? row.fonts : undefined) ?? {
           grantedAt: Date.now(),
@@ -227,7 +247,7 @@ export function bindExtensionPermissions(
         ? row.rules
         : {}
       : undefined
-    return { ...row, permissions, edits, fonts, rules }
+    return { ...row, permissions, edits, fonts, rules, privacy }
   }
   function save(ext: Extension, permissions: string[], added: boolean, delta: string[]) {
     const { id, version, path } = ext
@@ -255,7 +275,18 @@ export function bindExtensionPermissions(
       changed(id, delta)
     }
   }
-  controls.set(ses, { read, collection, edit, fonts, setFonts, siteRules, setSiteRules, revoke })
+  controls.set(ses, {
+    read,
+    collection,
+    edit,
+    fonts,
+    setFonts,
+    privacy,
+    setPrivacy,
+    siteRules,
+    setSiteRules,
+    revoke,
+  })
   whenExtensionLoads(ses, load)
   whenExtensionUnloads(ses, ({ id }) => {
     pending.get(id)?.()

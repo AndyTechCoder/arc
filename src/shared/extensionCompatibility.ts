@@ -35,6 +35,7 @@ const explanations = new Map([
   ['downloads', 'See and manage downloads and request new files'],
   ['downloads.open', 'Ask you to open a downloaded document or media file in its default app'],
   ['favicon', 'Read saved site icons in this Profile'],
+  ['privacy', 'Request access to link auditing and page preloading settings'],
   ['fontSettings', 'Request access to installed fonts and website font preferences'],
   ['history', 'Request access to read browsing history and ask to change it'],
   ['idle', 'Know when this device is active, idle or locked'],
@@ -70,6 +71,8 @@ export function permissionLabel(permission: string, optional = false) {
     return 'downloads · See download addresses, suggest filenames, manage transfers in this Profile and request new files. Imported downloads stay private.'
   if (optional && permission === 'contentSettings')
     return 'contentSettings · See site settings and block features like JavaScript, sound and notifications in this Profile. Only you can grant site access.'
+  if (optional && permission === 'privacy')
+    return 'privacy · See and restrict link auditing and page preloading in this Profile. Only you can turn them on.'
   if (optional && permission === 'fontSettings')
     return 'fontSettings · List installed fonts and change the default fonts and sizes for new tabs in this Profile'
   if (optional && permission === 'history')
