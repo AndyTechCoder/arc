@@ -26,6 +26,7 @@ export class VisitLog {
   private days: VisitDays
   private scores: VisitScores
   private adjustment: StatementSync
+  private referral: StatementSync
   constructor(private db: DatabaseSync) {
     db.exec('PRAGMA foreign_keys=ON')
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='visitLog'").get()) {
@@ -85,6 +86,13 @@ export class VisitLog {
       CREATE INDEX IF NOT EXISTS top_visits ON visitTypes(profile,visited DESC) WHERE kind IN (1,2);
       CREATE INDEX IF NOT EXISTS reload_visits ON visitTypes(profile,url,visited) WHERE kind=8;
     `)
+    this.referral = db.prepare(`
+      INSERT INTO visitReferrals(profile,url,visited,fromURL,fromTime)
+      SELECT v.profile,v.url,v.visited,f.url,f.visited
+      FROM visitLog v JOIN visitLog f ON f.profile=v.profile
+      WHERE v.profile=? AND v.url=? AND v.visited=? AND f.url=? AND f.visited=? AND f.visited<v.visited
+      ON CONFLICT(profile,url,visited) DO NOTHING
+    `)
     this.adjustment = db.prepare('INSERT INTO visitAdjustments VALUES(?,?,?,?,?)')
     this.scores = new VisitScores(db)
     this.days = new VisitDays(db)
@@ -120,6 +128,7 @@ export class VisitLog {
     transition?: VisitKind,
     failed = false,
     attribution?: VisitAttribution,
+    referral?: VisitReferral,
   ) {
     if (!webURL(page.url)) return
     this.transaction(() => {
@@ -142,6 +151,7 @@ export class VisitLog {
         `,
           )
           .run(profile, page.url, now, page.title)
+        if (referral) this.referral.run(profile, page.url, now, referral.fromURL, referral.fromTime)
         // Count only the failed part of a millisecond bucket. Deleting
         // a visit or a whole Profile removes the matching weight too.
         if (failed)
@@ -274,17 +284,10 @@ export class VisitLog {
   // Both ends must still exist in this Profile. This also handles a
   // deletion made between batches of a standalone History import.
   mergeReferrals(profile: ID, pairs: VisitReferral[]) {
-    const insert = this.db.prepare(`
-      INSERT INTO visitReferrals(profile,url,visited,fromURL,fromTime)
-      SELECT v.profile,v.url,v.visited,f.url,f.visited
-      FROM visitLog v JOIN visitLog f ON f.profile=v.profile
-      WHERE v.profile=? AND v.url=? AND v.visited=? AND f.url=? AND f.visited=? AND f.visited<v.visited
-      ON CONFLICT(profile,url,visited) DO NOTHING
-    `)
     let added = 0
     this.transaction(() => {
       for (const { url, time, fromURL, fromTime } of pairs)
-        added += Number(insert.run(profile, url, time, fromURL, fromTime).changes)
+        added += Number(this.referral.run(profile, url, time, fromURL, fromTime).changes)
     })
     return added
   }

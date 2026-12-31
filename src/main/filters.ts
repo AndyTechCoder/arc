@@ -3,6 +3,7 @@ import { appendPolicies, type FramePolicy } from './netRules/policy'
 import { promptPolicy } from './sitePrompt'
 import { upgradeRequest } from './secureConnection'
 import { mainRequest } from './resubmission'
+import { matchVisitRequest } from './visitReferrer'
 import { FiltersEngine, Request } from '@ghostery/adblocker'
 import type { FeaturesUpdate } from '@ghostery/adblocker-content'
 import { app, net, type Session, type WebContents } from 'electron'
@@ -249,7 +250,10 @@ export function installBlocker(
       }
       if (blocksDownloadRedirect(request.webContents, request.url)) return callback({ cancel: true })
       if (request.resourceType === 'mainFrame') {
-        if (request.webContents) mainRequest(request.webContents, request.method)
+        if (request.webContents && !request.webContents.isDestroyed()) {
+          mainRequest(request.webContents, request.method)
+          matchVisitRequest(request.webContents, profileId, request.url, request.referrer)
+        }
         const mode = store.data.profiles.find((p) => p.id === profileId)?.httpsFirst
         const redirectURL = upgradeRequest(request.webContents, mode, request.url, request.method)
         if (redirectURL) return callback({ redirectURL })

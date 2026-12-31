@@ -15,7 +15,7 @@ import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
 import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
-import type { VisitKind, VisitAttribution } from '../shared/historyImport'
+import type { VisitKind, VisitAttribution, VisitReferral } from '../shared/historyImport'
 import { VisitLog } from './visits'
 import { forgetSaveDirectory } from './saveDirectory'
 import { BookmarkStore } from './bookmarks'
@@ -520,9 +520,11 @@ export class LibraryDB {
     transition?: VisitKind,
     failed = false,
     attribution?: VisitAttribution,
+    referral?: VisitReferral,
   ) {
     // A final title or location can arrive after will-quit closed SQLite.
-    if (this.db.isOpen) this.visits.record(profile, page, count, now, transition, failed, attribution)
+    if (this.db.isOpen)
+      this.visits.record(profile, page, count, now, transition, failed, attribution, referral)
   }
 
   // A custom engine need not have been used for a search yet. Sample a

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { base, createHistoryFile, garden } from '../chromiumHistory'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import { focusNativeWindow } from './nativeMenu'
 import { addStudioProfile } from './studio'
 
@@ -130,7 +130,10 @@ test('a history extension needs a separate grant and sees only its own Profile, 
   await d.ready('Hotel de Russie')
   await d.guestClick('#link')
   await d.ready('Italian Gardens')
-  expect(await checkVisits(options, d.url + 'next')).toMatchObject([{ transition: 'link' }])
+  const reload = (await checkVisits(options, d.url))[1]
+  expect(await checkVisits(options, d.url + 'next')).toMatchObject([
+    { transition: 'link', referringVisitId: reload.visitId, isLocal: true },
+  ])
   await d.restart()
   const restored = await settings(d, personal.id, id)
   expect((await search(restored)).find((row) => row.url === d.url)).toMatchObject({
@@ -453,4 +456,33 @@ test('approved extension history preserves referring visits and locality after i
   })
   expect(await checkVisits(options, rome)).toEqual([])
   expect((await checkVisits(options, garden)).every((v) => v.referringVisitId === '0')).toBe(true)
+})
+
+test('History does not invent a referring visit for a link with no referrer or a typed destination', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('#link').rel='noreferrer'")
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.referrer')).toBe('')
+  await expect
+    .poll(() => checkVisits(options, d.url + 'next'))
+    .toMatchObject([{ referringVisitId: '0' }])
+  await d.guestKey('L', [primary])
+  const bar = d.page.locator('.command input')
+  await bar.fill(d.url + 'elsewhere')
+  await bar.press('Enter')
+  await d.ready('Around Rome')
+  await expect
+    .poll(() => checkVisits(options, d.url + 'elsewhere'))
+    .toMatchObject([{ referringVisitId: '0', transition: 'typed' }])
 })

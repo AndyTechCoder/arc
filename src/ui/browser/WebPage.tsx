@@ -90,6 +90,7 @@ function logVisit(id: ID, count: boolean, pending?: GuestState['pendingVisit']) 
     void request('visit', {
       profileId: runtime.profileId,
       page: bookmark(page),
+      guestId: count ? liveViews.get(id)?.getWebContentsId() : undefined,
       count,
       transition: pending?.kind,
       attribution: pending && redirectVisit(pending.url, page.url, pending.kind, pending.redirects),
