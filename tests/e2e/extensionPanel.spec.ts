@@ -12,7 +12,14 @@ async function panelFixture(
     profiles = false,
     optional = false,
     standalone = false,
-  }: { worker?: boolean; profiles?: boolean; optional?: boolean; standalone?: boolean } = {},
+    shortcut = false,
+  }: {
+    worker?: boolean
+    profiles?: boolean
+    optional?: boolean
+    standalone?: boolean
+    shortcut?: boolean
+  } = {},
 ) {
   await d.skip()
   if (profiles) await addStudioProfile(d)
@@ -24,6 +31,12 @@ async function panelFixture(
       manifest_version: 3,
       name: 'Side notes',
       version: '1.0',
+      commands: shortcut
+        ? {
+            mark: { description: 'Mark current place', suggested_key: { default: 'Ctrl+Shift+9' } },
+            _execute_action: { suggested_key: { default: 'Ctrl+Shift+8' } },
+          }
+        : undefined,
       permissions: optional ? ['tabs'] : ['tabs', 'sidePanel'],
       optional_permissions: optional ? ['sidePanel'] : undefined,
       options_ui: { page: 'options.html', open_in_tab: false },
@@ -665,4 +678,71 @@ test('Inspect views attaches to the side panel and retires its target on close',
     ),
   ).rejects.toThrow(/no longer available/)
   await d.ready('Hotel de Russie')
+})
+
+test('the first shortcut in a focused extension side panel reaches its command once', async ({
+  desktop: d,
+}) => {
+  const { options, panel, read, first } = await panelFixture(d, { shortcut: true })
+  await options.evaluate(async () => {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+    const seen: unknown[] = []
+    Reflect.set(window, 'commandsSeen', seen)
+    chrome.commands.onCommand.addListener((name, tab) => seen.push([name, tab?.id]))
+  })
+  await d.guest('document.querySelector("input").focus()')
+  await d.guestKey('8', [process.platform === 'darwin' ? 'meta' : 'control', 'shift'])
+  await expect(panel).toBeVisible()
+  await expect.poll(() => read()).toMatchObject({ focus: true, text: '' })
+  const panelId = (await read())!.id
+  // The actual key window must focus the panel, including its autofocus
+  // control. No Playwright click, .focus() or webview key redirect here.
+  const ready = await d.app.evaluate(async ({ webContents }, id) => {
+    const view = webContents.fromId(id)!
+    await new Promise<void>((done) => setImmediate(done))
+    const editing = await view.executeJavaScript(`(() => {
+      window.strokes = []
+      document.addEventListener('keydown', e => {
+        if (e.metaKey || e.ctrlKey) {
+          window.strokes.push(e.code)
+          e.preventDefault()
+        }
+      })
+      return document.hasFocus() && document.activeElement?.tagName === 'TEXTAREA'
+    })()`)
+    if (!editing) return false
+    await view.insertText('An unfinished entry')
+    return true
+  }, panelId)
+  expect(ready).toBe(true)
+  const press = (keyCode: string) =>
+    d.app.evaluate(
+      async ({ webContents }, { panelId, keyCode }) => {
+        await new Promise<void>((done) => setImmediate(done))
+        const view = webContents.fromId(panelId)!
+        const modifiers: Electron.KeyboardInputEvent['modifiers'] = [
+          process.platform === 'darwin' ? 'meta' : 'control',
+          'shift',
+        ]
+        view.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+        view.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+      },
+      { panelId, keyCode },
+    )
+  await press('9')
+  const commands = () => options.evaluate(() => Reflect.get(window, 'commandsSeen'))
+  await expect.poll(commands).toEqual([['mark', first.id]])
+  await expect.poll(() => read()).toMatchObject({ focus: true, text: 'An unfinished entry' })
+  const strokes = await d.app.evaluate(
+    ({ webContents }, id) => webContents.fromId(id)!.executeJavaScript('window.strokes'),
+    panelId,
+  )
+  expect(strokes).toEqual([])
+  await press('8')
+  await expect(panel).toHaveCount(0)
+  await expect.poll(() => read()).toBe(null)
+  expect(await commands()).toEqual([['mark', first.id]])
+  await expect
+    .poll(() => d.guest('document.hasFocus() && document.activeElement?.tagName === "INPUT"'))
+    .toBe(true)
 })

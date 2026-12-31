@@ -4906,3 +4906,9 @@ A keyboard shortcut can use one ID while Actions uses another. [Switch](../src/m
 Arc’s menu has separate identifiers for **Cut**, **Paste**, **Paste and Match Style** and **Paste URL as New Tab**. The first two appear in [Actions](../src/shared/ranking.ts) for writable text controls and rich editors in the main document. Cut also requires a selection. Neither appears for password fields. Chromium does the edit. The [browser checks](../tests/e2e/commandActions.spec.ts) cover preserving italics inside a shadow root, cutting that selection, moving the selection before Return and changing a field to read-only while Actions is open.
 
 Mac menu search terms include **Request**, **Quit App** and **Paste Without Formatting**. The latter two stay in Actions. Typing **Back** or **Forward** in Actions gives priority to the available navigation command so a match on “Backup Notes” or window cycling cannot displace it in a fresh Profile. The [navigation test](../tests/e2e/commandActions.spec.ts) changes a page’s address, goes back and then goes forward again.
+
+### 0.109.0 · Extension shortcuts in a side panel
+
+The [extension panel](../src/main/extensionPanelView.ts) can receive key events before the application menu. Its focused page now checks the same bindings as a browser tab. A matched key belongs to the invoked action. It cannot also start a gesture in the extension that owns the panel.
+
+The [keyboard test](../tests/e2e/extensionPanel.spec.ts) opens a panel with its toolbar shortcut. Its textarea takes focus and accepts a draft without a click. A second shortcut invokes a named command once with the active browser tab. The first shortcut then closes the panel and returns typing to the web form. Tested on Linux with native pages and embedded webviews.

@@ -134,7 +134,7 @@ For a compatible screenshot extension, select a web page and invoke the extensio
 
 To use an extension that reopens closed tabs, go to **Manage Extensions → Details → Allow access to recently closed tabs**. It can list and reopen up to 25 recent web tabs in that Profile. A split comes back together in its Space. [See which pages qualify](docs/privacy.md#extensions) before enabling it.
 
-For a compatible extension, right-click its icon and choose **Open side panel**. Some extensions also open it when you click their icon or press their shortcut. Drag the divider to resize. Double-click it to restore the default width. A panel can follow a single tab or stay open across tabs in one window and Profile.
+For a compatible extension, right-click its icon and choose **Open side panel**. Some extensions also open it when you click their icon or press their shortcut. You can use extension shortcuts while typing in the panel. Press the same toolbar shortcut again to close an action panel. Drag the divider to resize. Double-click it to restore the default width. A panel can follow a single tab or stay open across tabs in one window and Profile.
 
 Some extensions ask to **Show an extension page beside your tabs** when you first use the feature. Choose **Allow** for the Profile where you want the panel. Save your work before removing that permission in **Manage Extensions → Details**. Removal closes even the panels hidden behind other tabs.
 
