@@ -33,7 +33,7 @@ import { isStarter, type StagedSwitch } from './prepare'
 import { availableSettings } from '../maxPolicy'
 import { reviewExtension } from './storeExtension'
 import { switchDocuments } from './reconnectFiles'
-import { switchNotes, linkedHTMLNote } from './notes'
+import { chooseNoteExport, switchNotes, linkedHTMLNote } from './notes'
 
 type Open = (options: WindowOptions, state: Reopening) => WindowContext
 
@@ -201,34 +201,44 @@ class Job {
     })
   }
   private pageRequest?: { id: string; resolve: (result: SwitchResult) => void }
-  private boardRequest?: { id: string; resolve: (result: SwitchResult) => void }
-  private closePageRequest(keepBoard = false) {
+  private exportRequest?: { id: string; resolve: (result: SwitchResult) => void }
+  private closePageRequest(keepExport = false) {
     this.pageRequest?.resolve(cancelled)
     this.pageRequest = undefined
-    if (!keepBoard) {
-      this.boardRequest?.resolve(cancelled)
-      this.boardRequest = undefined
+    if (!keepExport) {
+      this.exportRequest?.resolve(cancelled)
+      this.exportRequest = undefined
     }
   }
-  async reviewEasels(ticket: string) {
+  async reviewExport(action: Extract<SwitchRequest, { op: 'reviewEasels' | 'reviewNoteExport' }>) {
+    const { ticket } = action
     const current = () => this.live() && this.state === 'preview' && this.location.ticket === ticket
-    if (!current() || this.boardRequest) return error(unavailable)
+    if (!current() || this.exportRequest) return error(unavailable)
     this.expire(15 * 60_000)
     try {
-      const input = await openEasels(this.ctx)
-      if (!input) return cancelled
-      if (!current() || !this.worker || this.boardRequest) return error(unavailable)
+      // The window only sends the choice and previous preview token.
+      // File paths must come from this window's native chooser.
+      let request: Extract<SwitchInput, { review: string }>['request']
+      if (action.op === 'reviewEasels') {
+        const input = await openEasels(this.ctx)
+        if (!input) return cancelled
+        request = { op: action.op, ticket, input }
+      } else {
+        const { choice, refresh } = action
+        if (choice?.ticket !== ticket) return error(unavailable)
+        const paths = refresh ? undefined : await chooseNoteExport(this.ctx.window)
+        if (!refresh && !paths) return cancelled
+        request = { op: action.op, ticket, choice, refresh, paths }
+      }
+      if (!current() || !this.worker || this.exportRequest) return error(unavailable)
       const id = uid()
       this.expire(15 * 60_000)
-      this.worker.postMessage({
-        review: id,
-        request: { op: 'reviewEasels', ticket, input },
-      } satisfies SwitchInput)
+      this.worker.postMessage({ review: id, request } satisfies SwitchInput)
       return new Promise<SwitchResult>((resolve) => {
-        this.boardRequest = { id, resolve }
+        this.exportRequest = { id, resolve }
       })
     } catch {
-      return error('Couldn’t open this Easels export. Check the selection and try again.')
+      return error('Couldn’t open this export. Check the selection and try again.')
     }
   }
   reviewPage(action: SwitchReviewRequest) {
@@ -306,9 +316,9 @@ class Job {
     try {
       if ('error' in message) return this.finish(error(message.error))
       if ('review' in message) {
-        if (this.boardRequest?.id === message.review && this.state === 'preview') {
-          this.boardRequest.resolve(message.result)
-          this.boardRequest = undefined
+        if (this.exportRequest?.id === message.review && this.state === 'preview') {
+          this.exportRequest.resolve(message.result)
+          this.exportRequest = undefined
           return
         }
         const request = this.pageRequest
@@ -687,7 +697,8 @@ export async function switchArc(
       action.op === 'boostCSS'
     )
       return await job.reviewPage(action)
-    if (action.op === 'reviewEasels') return await job.reviewEasels(action.ticket)
+    if (action.op === 'reviewEasels' || action.op === 'reviewNoteExport')
+      return await job.reviewExport(action)
     if (action.op === 'inspect') return await job.inspect()
     if (action.op === 'sidebar' || action.op === 'archiveVersion' || action.op === 'windowVersion')
       return await job.compare(action.name, action.op)

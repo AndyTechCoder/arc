@@ -28,6 +28,8 @@ import {
 import { readCollection } from '../../src/shared/easelArchive'
 import { reviewBoards, stageBoards } from '../../src/main/arcSwitch/easels'
 import { boardTargets } from '../../src/shared/switchEasels'
+import { reviewSwitchNotes, stageSwitchNotes } from '../../src/main/arcSwitch/switchNotes'
+import { noteScope, revisedTargets } from '../../src/shared/switchNotes'
 import { localDay } from '../../src/shared/membership'
 import { dnsProviders } from '../../src/shared/dns'
 import { packageIcon, packageTitle } from '../../src/main/arcSwitch/extensionNames'
@@ -8779,4 +8781,106 @@ test('Switch avoids choosing between duplicate Easels and accounts for missing p
     recovered: 0,
     missing: 1,
   })
+})
+
+test('a Notes export is matched against the selected local copies and does not send bodies or paths to the review', (t) => {
+  const { read, root, home, store, lib } = fixture(t)
+  addDocumentFixture(root)
+  const plan = read()
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id, other.id],
+    categories: ['notes'],
+    reopen: false,
+  }
+  const files = {
+    skipped: 0,
+    notes: [
+      { name: 'Packing.md', title: 'Travel notes', body: 'Private packing list' },
+      { name: 'Local draft.md', title: 'Local draft', body: 'First line\nSecond line' },
+      { name: 'Studio.md', title: 'Plans', body: 'Unpublished text' },
+    ],
+  }
+  const draft = reviewSwitchNotes(plan, choice, files)
+  assert.doesNotMatch(JSON.stringify(draft.preview), /Private packing list|First line|Unpublished text/)
+  const [pin, repeat, extra] = draft.preview.items
+  assert.ok(draft.preview.links.some((link) => link.id === pin.target && link.profileId === first.id))
+  assert.ok(repeat.repeated && !repeat.target)
+  assert.equal(extra.target, '')
+  const bundle = prepareSwitch(plan, choice)
+  const noteExport = { token: draft.preview.ticket, targets: [pin.target, first.id, other.id] }
+  const target = { ...choice, noteExport }
+  const changed: SwitchChoice = { ...target, categories: [] }
+  assert.throws(() => stageSwitchNotes(bundle, changed, draft), /destinations changed/)
+  assert.throws(
+    () => stageSwitchNotes(bundle, { ...choice, noteExport: { ...noteExport, token: uid() } }, draft),
+    /destinations changed/,
+  )
+  assert.throws(
+    () =>
+      stageSwitchNotes(
+        bundle,
+        {
+          ...choice,
+          noteExport: { ...noteExport, targets: [pin.target, first.id, store.data.profiles[0].id] },
+        },
+        draft,
+      ),
+    /changed/,
+  )
+  assert.equal(Object.keys(bundle.data.docs).length, 1)
+  stageSwitchNotes(bundle, target, draft)
+  assert.equal(Object.keys(store.data.docs).length, 0)
+  assert.deepEqual(bundle.report.profiles[0].noteExport, { imported: 1, attached: 1, repeated: 1 })
+  assert.deepEqual(bundle.report.profiles[1].noteExport, { imported: 1, attached: 0, repeated: 0 })
+  assert.equal(bundle.data.docs[pin.target].title, 'Travel notes')
+  assert.equal(bundle.data.docs[pin.target].profileId, first.id)
+  assert.equal(Object.values(bundle.data.docs).find((d) => d.title === 'Plans')?.profileId, other.id)
+  assert.equal(Object.values(bundle.data.docs).filter((d) => d.title === 'Local draft').length, 1)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  tx.finish()
+  assert.equal(store.data.docs[pin.target].title, 'Travel notes')
+  validateWorkspace(store.data)
+})
+
+test('changing the switch selection rechecks Note suggestions and keeps deliberate overrides inside their chosen Profile', (t) => {
+  const { read, root } = fixture(t)
+  addDocumentFixture(root)
+  const plan = read()
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id, other.id],
+    categories: ['notes'],
+    reopen: false,
+  }
+  const file = {
+    skipped: 0,
+    notes: [
+      { name: 'Packing.md', title: 'Travel notes', body: 'Cameras' },
+      { name: 'Local draft.md', title: 'Local draft', body: 'First line\nSecond line' },
+      { name: 'Studio.md', title: 'Plans', body: 'Sunday' },
+    ],
+  }
+  const current = reviewSwitchNotes(plan, choice, file).preview
+  const updated = reviewSwitchNotes(plan, { ...choice, categories: [] }, file).preview
+  assert.ok(current.items[1].repeated)
+  const link = updated.items[1].target
+  assert.ok(link && link !== first.id)
+  assert.deepEqual(
+    revisedTargets(updated, { ...current, targets: ['', '', other.id] }, choice.profiles),
+    ['', link, other.id],
+  )
+  const removed = reviewSwitchNotes(plan, { ...choice, profiles: [first.id] }, file).preview
+  assert.deepEqual(revisedTargets(removed, { ...current, targets: ['', '', other.id] }, [first.id]), [
+    '',
+    '',
+    '',
+  ])
+  assert.equal(
+    noteScope(choice),
+    noteScope({ ...choice, categories: ['notes', 'history'], reopen: true }),
+  )
+  assert.notEqual(noteScope(choice), noteScope({ ...choice, categories: ['notes', 'archive'] }))
 })

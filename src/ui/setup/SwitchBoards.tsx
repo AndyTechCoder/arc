@@ -103,7 +103,9 @@ export function SwitchBoards({
   board,
   preview,
   choice,
+  waiting,
 }: {
+  waiting: boolean
   board: ReturnType<typeof useSwitchBoards>
   preview: SwitchPreview
   choice: SwitchChoice
@@ -138,14 +140,14 @@ export function SwitchBoards({
         {active && (
           <button
             className="secondary"
-            disabled={!!status}
+            disabled={!!status || waiting}
             onClick={clear}
             aria-label="Remove Easels export"
           >
             Remove
           </button>
         )}
-        <button className="secondary" disabled={!!status} onClick={choose}>
+        <button className="secondary" disabled={!!status || waiting} onClick={choose}>
           {active ? 'Replace…' : 'Add Easels…'}
         </button>
       </div>
@@ -167,7 +169,7 @@ export function SwitchBoards({
               <span>Assign all boards</span>
               <select
                 value="keep"
-                disabled={!!status}
+                disabled={!!status || waiting}
                 onChange={(e) => {
                   const id = e.target.value
                   select(id === 'auto' ? [] : docs.map(() => id))
@@ -208,7 +210,7 @@ export function SwitchBoards({
                 </span>
                 <select
                   aria-label={'Profile for ' + doc.title}
-                  disabled={!!status}
+                  disabled={!!status || waiting}
                   value={targets[i]}
                   onChange={(e) => {
                     const next = [...active.selected]

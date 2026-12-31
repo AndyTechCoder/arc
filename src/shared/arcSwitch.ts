@@ -283,6 +283,7 @@ export interface SwitchPreview {
   defaults: SwitchCategory[]
 }
 export interface SwitchChoice {
+  noteExport?: { token: ID; targets: ID[] }
   easels?: import('./switchEasels').BoardChoice
   // New display names only. Keys refer to this scan, never to an existing Profile.
   copyNames?: Record<ID, string>
@@ -352,6 +353,7 @@ export interface SwitchExtension {
   nativeMessaging?: boolean
 }
 export interface SwitchDestination {
+  noteExport?: { imported: number; attached: number; repeated: number }
   easels?: import('./switchEasels').BoardReceipt
   sourceName?: string
   usedBookmarkBackup?: true
@@ -467,6 +469,7 @@ export type SwitchReviewRequest =
   | { op: 'pinVisits'; ticket: ID; profileId: ID; offset: number }
   | { op: 'archivePage'; ticket: ID; group: number; offset: number }
 export type SwitchReviewResult =
+  | { stage: 'noteExportPreview'; preview: NotePreview }
   | { stage: 'boardPreview'; preview: import('./switchEasels').BoardPreview; images: Uint8Array[] }
   | { stage: DraftCategory; items: DraftReviewItem[] }
   | { stage: 'pinVisits'; visits: PinVisitReview[] }
@@ -495,6 +498,7 @@ export type SwitchRequest =
   | { op: SwitchVersionAction; ticket: ID; name: string }
   | SwitchReviewRequest
   | { op: 'reviewEasels'; ticket: ID }
+  | { op: 'reviewNoteExport'; ticket: ID; choice: SwitchChoice; refresh?: ID }
   | { op: 'apply'; choice: SwitchChoice }
   | { op: 'cancel'; ticket: ID }
   | { op: 'report' }

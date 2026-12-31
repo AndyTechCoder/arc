@@ -2,6 +2,8 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { reviewArchiveGroup } from './archiveReview'
 import { reviewPinVisits } from './tabVisits'
 import { reviewBoosts } from './extras'
+import { readNoteFiles } from './noteExport'
+import { reviewSwitchNotes, stageSwitchNotes, type SwitchNotes } from './switchNotes'
 import type { EaselInput } from '../../shared/easelArchive'
 import { reviewBoards, stageBoards, type BoardSource } from './easels'
 import type {
@@ -24,7 +26,16 @@ export type SwitchInput =
   | { windows: string; ticket: string }
   | {
       review: string
-      request: SwitchReviewRequest | { op: 'reviewEasels'; ticket: string; input: EaselInput }
+      request:
+        | SwitchReviewRequest
+        | { op: 'reviewEasels'; ticket: string; input: EaselInput }
+        | {
+            op: 'reviewNoteExport'
+            ticket: string
+            choice: SwitchChoice
+            refresh?: string
+            paths?: string[]
+          }
     }
 export type SwitchMessage =
   | { progress: Omit<SwitchProgress, 'ticket'> }
@@ -52,10 +63,12 @@ function* sequence(
   plan: SourcePlan,
   choice: SwitchChoice,
   boards?: BoardSource,
+  notes?: SwitchNotes,
 ): Generator<SwitchMessage> {
   const profiles = selectedSource(plan, choice)
   const bundle = prepareSwitch(plan, choice)
   const pictures = stageBoards(bundle, boards, choice.easels)
+  stageSwitchNotes(bundle, choice, notes)
   yield { bundle }
   for (const [picture, bytes] of pictures) yield { picture, bytes }
   if (choice.categories.includes('history')) {
@@ -102,10 +115,37 @@ try {
   let plan = readSource(location, report)
   let stream: Generator<SwitchMessage> | undefined
   let boards: BoardSource | undefined
-  port.on('message', (input: SwitchInput) => {
+  let notes: SwitchNotes | undefined
+  port.on('message', async (input: SwitchInput) => {
     if (input !== 'next' && 'review' in input) {
       const { review, request } = input
       const available = !stream && request.ticket === plan.preview.ticket
+      if (request.op === 'reviewNoteExport') {
+        try {
+          if (!available || request.choice.ticket !== request.ticket)
+            throw new SwitchError('Review the current switch first.')
+          const files = request.refresh
+            ? notes?.preview.ticket === request.refresh
+              ? notes.plan
+              : undefined
+            : request.paths && (await readNoteFiles(request.paths))
+          if (!files || stream || request.ticket !== plan.preview.ticket)
+            throw new SwitchError('Choose this Notes export again.')
+          notes = reviewSwitchNotes(plan, request.choice, files)
+          return post({ review, result: { stage: 'noteExportPreview', preview: notes.preview } })
+        } catch (e) {
+          return post({
+            review,
+            result: {
+              stage: 'error',
+              message:
+                e instanceof SwitchError
+                  ? e.message
+                  : 'Couldn’t read this Notes export. Choose a ZIP or individual Notes.',
+            },
+          })
+        }
+      }
       if (request.op === 'reviewEasels') {
         try {
           if (!available) throw new SwitchError('Review the current switch first.')
@@ -177,6 +217,7 @@ try {
         )
         plan = next
         boards = undefined
+        notes = undefined
         post({ preview: plan.preview })
       } catch (error) {
         post({
@@ -189,7 +230,7 @@ try {
       return
     }
     try {
-      if (input !== 'next' && !stream) stream = sequence(plan, input.choice, boards)
+      if (input !== 'next' && !stream) stream = sequence(plan, input.choice, boards, notes)
       const message = stream?.next()
       if (message && !message.done) post(message.value)
     } catch (error) {

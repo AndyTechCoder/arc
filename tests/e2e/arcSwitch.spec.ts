@@ -9069,3 +9069,230 @@ test('Switch can replace, remove and cancel a reviewed Easels export without wri
     'empty',
   )
 })
+
+test('Switch includes exported Notes with reviewed destinations, rechecks local copies and saves both receipts', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const file = join(d.profile, 'Arc-Notes-Export-1.zip')
+  const bytes = zipSync({
+    'Notes/Packing.md': strToU8('# Travel notes\n\nA waterproof camera'),
+    'Notes/Local draft.md': strToU8('First line\nSecond line'),
+    'Notes/Studio.txt': strToU8('Unpublished text'),
+    'Notes/Photo.jpg': new Uint8Array(32),
+  })
+  await folderPicker(d, file)
+  await writeFile(file, bytes)
+  await button(d, 'Add Notes…').click()
+  const picker = modal(d).getByRole('region', { name: 'Notes export' })
+  const row = (name: string) => picker.getByLabel('Destination for Notes/' + name)
+  await expect(row('Packing.md')).toHaveValue(/.+/)
+  const id = await row('Packing.md').inputValue()
+  await expect(row('Local draft.md')).toHaveValue('')
+  await expect(picker).toContainText('Already in Library')
+  await expect(picker).not.toContainText('Unpublished text')
+  await expect(picker).toContainText('One file couldn’t be read as a Note')
+  await expect(row('Studio.txt')).toHaveValue('')
+  await row('Studio.txt').selectOption({ label: 'Studio · Profile 2' })
+  const second = await row('Studio.txt').inputValue()
+  await writeFile(file, zipSync({ 'Counterfeit.md': strToU8('unreviewed') }))
+  const local = modal(d).getByRole('checkbox', { name: /Local Notes/ })
+  await local.click()
+  await expect(row('Local draft.md')).toHaveValue(/.+/)
+  await expect(row('Studio.txt')).toHaveValue(second)
+  await local.click()
+  await expect(row('Local draft.md')).toHaveValue('')
+  await expect(row('Packing.md')).toHaveValue(id)
+  await expect(picker).toContainText('2 of 3 included')
+  await picker.scrollIntoViewIfNeeded()
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-add-notes.png'))
+  await row('Local draft.md').selectOption({ label: 'Home · Default' })
+  await expect(picker).toContainText('3 of 3 included')
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await expect(modal(d)).toContainText('2 exported Notes imported · 1 reconnected · 1 duplicate skipped')
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const home = data.profiles.find((p) => p.name === 'Home')!
+  const studio = data.profiles.find((p) => p.name === 'Studio')!
+  expect(data.docs[id]).toMatchObject({
+    title: 'Travel notes',
+    body: 'A waterproof camera',
+    profileId: home.id,
+  })
+  expect(home.pendingDocuments?.[id]).toBeUndefined()
+  const notes = Object.values(data.docs).filter((d) => d.type === 'note')
+  expect(notes.filter((n) => n.title === 'Local draft')).toHaveLength(1)
+  expect(notes.find((n) => n.title === 'Studio')).toMatchObject({
+    profileId: studio.id,
+    body: 'Unpublished text',
+  })
+  expect(JSON.stringify(data)).not.toContain('unreviewed')
+  const restored = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  expect(
+    restored.stage === 'done' && restored.report.profiles.find((p) => p.id === home.id)?.noteExport,
+  ).toEqual({ imported: 1, attached: 1, repeated: 1 })
+  expect(
+    restored.stage === 'done' && restored.report.profiles.find((p) => p.id === studio.id)?.noteExport,
+  ).toEqual({ imported: 1, attached: 0, repeated: 0 })
+})
+
+test('Switch combines a Notes ZIP and Easel collection, saves the reviewed pictures and reconnects their original links together', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const png = new Resvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="52"><rect width="72" height="52" fill="#4890ad"/></svg>',
+  )
+    .render()
+    .asPng()
+  const notes = join(d.profile, 'Notes.zip')
+  const boards = join(d.profile, 'Easels.zip')
+  const noteFiles = zipSync({
+    'Notes/Map.html': strToU8(
+      '<title>Travel notes</title><p><strong>Bay</strong> <img src="coast.png" alt="Pacific"></p>',
+    ),
+    'Notes/coast.png': png,
+  })
+  const boardFiles = zipSync({
+    'Collection/Board/easel.json': strToU8(
+      JSON.stringify({
+        title: 'Moodboard',
+        easelID: 'sample-board',
+        objects: [
+          {
+            frame: { x: 0.1, y: 0.2, width: 0.3, height: 0.2 },
+            content: { type: 'image', src: 'images/shore.png', altText: 'Shore' },
+          },
+        ],
+      }),
+    ),
+    'Collection/Board/images/shore.png': png,
+  })
+  await writeFile(notes, noteFiles)
+  await writeFile(boards, boardFiles)
+  await folderPicker(d, notes)
+  await button(d, 'Add Notes…').click()
+  const dialog = modal(d)
+  const review = dialog.getByRole('region', { name: 'Notes export' })
+  const note = review.getByLabel('Destination for Notes/Map.html')
+  await expect(note).toHaveValue(/.+/)
+  const id = await note.inputValue()
+  await expect(review).toContainText('Formatted · 1 picture')
+  await folderPicker(d, boards)
+  await button(d, 'Add Easels…').click()
+  const album = dialog.getByRole('region', { name: 'Easels export' })
+  const target = album.getByLabel('Profile for Moodboard')
+  await target.selectOption({ label: 'Home · Default' })
+  await expect(album).toContainText('1 of 1 included')
+  await expect(album).toContainText('1 picture')
+  await button(d, 'Back').click()
+  await button(d, 'Continue').click()
+  await expect(note).toHaveValue(id)
+  await expect(target).toHaveValue(/.+/)
+  await target.scrollIntoViewIfNeeded()
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-add-exports.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog).toContainText('1 Easel imported · 1 reconnected')
+  await expect(dialog).toContainText('1 exported Note imported · 1 reconnected')
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const home = data.profiles.find((p) => p.name === 'Home')!
+  const doc = data.docs[id]
+  if (doc?.type !== 'note') throw Error('Missing Note')
+  expect(doc.profileId).toBe(home.id)
+  expect(doc.body).toBe('Bay \ufffc')
+  expect(doc.formats?.length).toBeGreaterThan(0)
+  expect(doc.images).toEqual([{ location: 4, alt: 'Pacific', png: Buffer.from(png).toString('base64') }])
+  const board = Object.values(data.docs).find((d) => d.title === 'Moodboard')
+  if (board?.type !== 'easel') throw Error('Missing Easel')
+  expect(board.profileId).toBe(home.id)
+  expect(board.objects[0].href).toMatch(/^arc-media:\/\/[a-f0-9-]+$/)
+  const key = board.objects[0].href!.slice('arc-media://'.length)
+  const copy = join(d.profile, 'Captures', key + '.png')
+  expect(
+    await d.app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), copy),
+  ).toEqual({ width: 72, height: 52 })
+  expect(
+    Object.values(home.pendingDocuments ?? {}).some((p) => p.type === 'easel' || p.type === 'note'),
+  ).toBe(false)
+  expect((await readFile(notes)).equals(noteFiles)).toBe(true)
+  expect((await readFile(boards)).equals(boardFiles)).toBe(true)
+})
+
+test('Switch keeps reviewed Notes on cancel and invalid replacement, supports bulk assignment and removes Notes before closing', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const prior = await d.snapshot()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const notes = join(d.profile, 'Notes.zip')
+  const bytes = zipSync({
+    'Plan.md': strToU8('Draft for April'),
+    'Draft.md': strToU8('Draft for May'),
+    'Pinned.md': strToU8('# Travel notes\n\nA waterproof camera'),
+  })
+  await writeFile(notes, bytes)
+  await folderPicker(d, notes)
+  await button(d, 'Add Notes…').click()
+  const review = modal(d).getByRole('region', { name: 'Notes export' })
+  const first = review.getByLabel('Destination for Plan.md')
+  const pin = review.getByLabel('Destination for Pinned.md')
+  await expect(first).toHaveValue('')
+  await expect(pin).toHaveValue(/.+/)
+  const id = await pin.inputValue()
+  await review.getByLabel('Notes without a match').selectOption({ label: 'Studio · Profile 2' })
+  await expect(review).toContainText('3 of 3 included')
+  await expect(pin).toHaveValue(id)
+  const plan = await first.inputValue()
+  await folderPicker(d, '')
+  await button(d, 'Replace Notes export').click()
+  await expect(first).toBeEnabled()
+  await expect(first).toHaveValue(plan)
+  await folderPicker(d, notes)
+  await writeFile(notes, bytes.slice(0, -5))
+  await button(d, 'Replace Notes export').click()
+  await expect(review.getByRole('alert')).toContainText('ZIP')
+  await expect(first).toHaveValue(plan)
+  await writeFile(notes, zipSync({ 'June.md': strToU8('Next') }))
+  await button(d, 'Replace Notes export').click()
+  await expect(review.getByLabel('Destination for June.md')).toHaveValue('')
+  await expect(pin).toHaveCount(0)
+  await button(d, 'Remove Notes export').click()
+  await expect(review.getByLabel('Destination for June.md')).toHaveCount(0)
+  await button(d, 'Add Notes…').click()
+  await review.getByLabel('Destination for June.md').selectOption({ label: 'Home · Default' })
+  await d.page.keyboard.press('Escape')
+  await expect(modal(d)).toHaveCount(0)
+  const current = await d.snapshot()
+  expect(current.profiles).toEqual(prior.profiles)
+  expect(current.docs).toEqual(prior.docs)
+  expect((await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))).stage).toBe(
+    'empty',
+  )
+})

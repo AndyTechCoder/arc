@@ -5372,3 +5372,9 @@ The [Arc export guide](https://resources.arc.net/hc/en-us/articles/2558385160603
 The [reader](../src/main/arcSwitch/easels.ts) associates the export with the current preview. Pictures are decoded in the sandbox and only the selected boards’ images enter the [switch journal](../src/main/arcSwitch/journal.ts). The original ZIP stays untouched. A viewer with the two inert data attributes in the opposite order can now supply a board. The importer continues to reject repeated data blocks and executable content.
 
 [Transaction tests](../tests/unit/arcSwitch.test.ts) cover a missing image batch, interruption after staging, selection changes, duplicate board IDs and a picture used twice on one board. [Desktop tests](../tests/e2e/arcSwitch.spec.ts) change the destinations, replace and remove a collection, cancel before confirmation and restart after import. They check Profile ownership, an original split, saved image size and the counts in the receipt.
+
+### 0.170.0 · Bring exported Notes into the first switch
+
+[Add Notes](../src/ui/setup/SwitchNoteExport.tsx) uses the same [local file reader](../src/main/arcSwitch/noteExport.ts) as the receipt. The [switch worker](../src/main/arcSwitch/switchNotes.ts) previews the Library, sidebar and Archive that the selected Profiles would receive. It returns names, counts and possible destinations. The reviewed Note bodies and pictures stay in the worker until the user confirms the switch. [Destination changes](../src/shared/switchNotes.ts) follow the current selection and preserve deliberate overrides where possible.
+
+[Tests](../tests/unit/arcSwitch.test.ts) cover changed destinations, mismatched previews, duplicate suppression, unselected Profiles and the final transaction. [Desktop checks](../tests/e2e/arcSwitch.spec.ts) change the ZIP on disk, toggle local Notes, cancel an import and combine a formatted Note with an Easel. Both pictures and both original links survive a restart.
