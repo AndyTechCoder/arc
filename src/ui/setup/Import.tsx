@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { reviewNames } from '../../shared/reviewNames'
 import { ArrowRight, FileText, FolderInput, FolderOpen, History, ChevronRight } from 'lucide-react'
 import {
   counts,
@@ -138,14 +139,14 @@ function preview(body: string, regular: boolean): Plan | RoutePlan | Error {
   }
 }
 
-function SpaceLabel({ source, index }: { source: ImportSpace; index: number }) {
+function SpaceLabel({ source, index, label }: { source: ImportSpace; index: number; label: string }) {
   const count = useUI((s) => s.data.spaces.length)
   const paint = source.theme ?? themeList[(count + index) % themeList.length]
   return (
     <>
       <SpaceSwatch className="import-space" space={source} theme={paint} />
       <span className="import-name">
-        <span className="truncate">{source.name}</span>
+        <span className="truncate">{label}</span>
         {source.profile && <small className="truncate">{source.profile}</small>}
       </span>
     </>
@@ -198,7 +199,13 @@ function SpaceImport({
   panel: Extract<Panel, { kind: 'importPreview' }>
   plan: Plan | Error
 }) {
-  const options = useMemo(() => (plan instanceof Error ? [] : plan.spaces.map(counts)), [plan])
+  const options = useMemo(
+    () =>
+      plan instanceof Error
+        ? []
+        : reviewNames(plan.spaces).map(({ entry, label }) => ({ ...counts(entry), label })),
+    [plan],
+  )
   const [selection, select] = useState(() =>
     options.flatMap(({ links }, i) =>
       links || (!(plan instanceof Error) && plan.source === 'Arc sidebar') ? [i] : [],
@@ -267,10 +274,10 @@ function SpaceImport({
         <span>{plan.source}</span>
       </div>
       <div className="import-summary">
-        {options.map(({ links, folders, splits }, i) => (
+        {options.map(({ links, folders, splits, label }, i) => (
           <div key={i} className="import-summary-row">
             <CheckBox
-              label={<SpaceLabel source={plan.spaces[i]} index={i} />}
+              label={<SpaceLabel source={plan.spaces[i]} index={i} label={label} />}
               checked={selection.includes(i)}
               onChange={(checked) =>
                 select(checked ? [...selection, i] : selection.filter((v) => v !== i))
@@ -296,9 +303,9 @@ function SpaceImport({
           {plan.source === 'Arc sidebar' ? 'Map Default to' : 'Import into'}
           <i className="spacer" />
           <select value={profileId} onChange={(e) => setProfile(e.target.value)}>
-            {s.data.profiles.map((p) => (
+            {reviewNames(s.data.profiles).map(({ entry: p, label }) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {label}
               </option>
             ))}
           </select>

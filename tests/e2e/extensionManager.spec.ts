@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, mod, type Desktop } from './browser'
-import { applicationAction, pick } from './nativeMenu'
+import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
 import { desktopKey } from './desktopKey'
 import { virtualDisplay } from './windowCapture'
@@ -341,10 +341,7 @@ test('an extension action menu dispatches its own nested command and opens permi
   await pick(d, pin, ['Options'])
   const options = await next
   await expect(options).toHaveTitle('Listening')
-  const primary = await d.app.browserWindow(p)
-  await primary.evaluate((w) => w.focus())
-  await expect.poll(() => primary.evaluate((w) => w.isFocused())).toBe(true)
-  await primary.dispose()
+  await focusNativeWindow(d, p)
   await address.hover()
   await pick(d, pin, ['Save', 'Save Place'])
   await expect(options.locator('h1')).toHaveText('place ' + d.url)

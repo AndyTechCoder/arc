@@ -6,6 +6,7 @@ import { openTab } from '../../shared/workspace'
 import { focusContent } from '../browser/navigation'
 import { CheckBox } from '../common/Controls'
 import { get, hidePanel, organize, selectInWindow, useUI } from '../store'
+import { reviewNames } from '../../shared/reviewNames'
 
 export function ReviewSites({ profile, busy }: { profile: SwitchDestination; busy: boolean }) {
   const [expanded, expand] = useState(false)
@@ -120,9 +121,9 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
                     Choose a Space
                   </option>
                 )}
-                {spaces.map((s) => (
+                {reviewNames(spaces).map(({ entry: s, label }) => (
                   <option value={s.id} key={s.id}>
-                    {s.name}
+                    {label}
                   </option>
                 ))}
               </select>

@@ -228,6 +228,11 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   guest.on('update-target-url', (_, url) => {
     hovering = !!webURL(url)
     trace('target '+(['off','away','brief','docs','local'].find(h=>url.startsWith('https://'+h+'.example.'))??(url?'link':'empty')))
+    if (guest.getURL()==='https://news.example.org/') {
+      const cursor=screen.getCursorScreenPoint(), bounds=owner().window.getContentBounds()
+      trace('desktop '+(cursor.x-bounds.x)+'/'+(cursor.y-bounds.y))
+      void guest.executeJavaScript("document.querySelector('a:hover')?.textContent?.slice(0,12)+' '+(window.events||[]).slice(-3).join(',')").then((v)=>trace('page '+v),()=>{})
+    }
     preload.target(url)
     notify()
   })

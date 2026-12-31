@@ -32,7 +32,9 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
         ses.protocol.handle('https', (req) => {
           visits.push(req.url)
           return new Response(
-            `<!doctype html><title>Hover fixture</title><style>
+            `<!doctype html><title>Hover fixture</title><script>
+    window.events=[]; for(const key of ['mousemove','mouseover','mouseout','wheel','pointerenter'])window.addEventListener(key, e=>events.push(key+'='+e.clientX+'/'+e.clientY+'@'+Math.round(performance.now())),true)
+    </script><style>
           body {margin:0} a{display:block;width:380px;height:60px}</style>
           <a href="https://off.example.org/path">Off</a>
           <a href="https://away.example.com/elsewhere">External</a>

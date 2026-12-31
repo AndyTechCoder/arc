@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { reviewNames } from '../../shared/reviewNames'
 import { ArrowRight, Command } from 'lucide-react'
 import type { ChoicePreview } from '../../shared/bridge'
 import { dismiss, get, notifyError, request, toast, useUI } from '../store'
@@ -64,34 +65,35 @@ export function ChoiceImport({
       </div>
       <p>Choose where to use your saved suggestions from Arc. Skip any Profiles you don’t need.</p>
       <div className="import-summary" key={start}>
-        {sources.slice(start, end).map((source, i) => (
-          <div className="import-summary-row" key={i}>
-            <span className="import-name">
-              <b>{source.name}</b>
-              <small>{label(source.count)}</small>
-            </span>
-            <ArrowRight size={14} />
-            <select
-              aria-label={'Destination for ' + source.name}
-              disabled={pending}
-              value={targets[start + i] ?? ''}
-              onChange={(event) => {
-                const value = event.currentTarget.value
-                setValues((previous) => previous.map((id, index) => (index === start + i ? value : id)))
-              }}
-            >
-              <option value="">Skip</option>
-              {profiles.map((profile, index) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name}
-                  {profiles.some((p) => p.id !== profile.id && p.name === profile.name)
-                    ? ' (' + (index + 1) + ')'
-                    : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-        ))}
+        {reviewNames(sources)
+          .slice(start, end)
+          .map(({ entry: source, label: sourceLabel }, i) => (
+            <div className="import-summary-row" key={i}>
+              <span className="import-name">
+                <b>{sourceLabel}</b>
+                <small>{label(source.count)}</small>
+              </span>
+              <ArrowRight size={14} />
+              <select
+                aria-label={'Destination for ' + sourceLabel}
+                disabled={pending}
+                value={targets[start + i] ?? ''}
+                onChange={(event) => {
+                  const value = event.currentTarget.value
+                  setValues((previous) =>
+                    previous.map((id, index) => (index === start + i ? value : id)),
+                  )
+                }}
+              >
+                <option value="">Skip</option>
+                {reviewNames(profiles).map(({ entry: profile, label }) => (
+                  <option key={profile.id} value={profile.id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
       </div>
       {sources.length > pageSize && (
         <div className="row route-pages">
