@@ -1,5 +1,6 @@
 import type { Extension, Session } from 'electron'
 import {
+  autofillKeys,
   isPrivacyKey,
   isRestriction,
   privacyApproval,
@@ -220,12 +221,18 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       if (missing) throw Error('Allow ' + missing + ' in Extensions → Details first.')
       const value = privacyEdit(action, input, field)
       if (action === 'get') return privacyDetails(privacyState(base, active, field), ext.id)
+      // A set on the legacy API writes all three preferences. Check
+      // the complete change before saving any of it. A clear only
+      // releases the named preference, even after a combined write.
+      const fields = field === 'autofillEnabled' && value !== undefined ? autofillKeys : [field]
       if (value !== undefined) {
         const others = active.filter((row) => row.id !== ext.id)
         if (
           typeof value === 'boolean' &&
-          !isRestriction(field, value) &&
-          isRestriction(field, privacyState(base, others, field).value)
+          fields.some(
+            (key) =>
+              !isRestriction(key, value) && isRestriction(key, privacyState(base, others, key).value),
+          )
         ) {
           if (field === 'doNotTrackEnabled')
             throw Error('An extension cannot turn off Do Not Track for this Profile.')
@@ -237,11 +244,13 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
         )
           throw Error('An extension cannot weaken this Profile’s WebRTC routing restriction.')
       }
-      if (grant.values[field] === value) return
+      if (fields.every((key) => grant.values[key] === value)) return
       const values = { ...grant.values }
       if (value === undefined) delete values[field]
       else if (field === 'webRTCIPHandlingPolicy' && typeof value === 'string') values[field] = value
-      else if (field !== 'webRTCIPHandlingPolicy' && typeof value === 'boolean') values[field] = value
+      else if (typeof value === 'boolean') {
+        for (const key of fields) if (key !== 'webRTCIPHandlingPolicy') values[key] = value
+      }
       if (declares(loaded)) save(grants.map((row) => (same(row, ext) ? { ...row, values } : row)))
       else {
         optional!.setPrivacy(loaded, values)

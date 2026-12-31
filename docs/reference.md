@@ -5332,3 +5332,9 @@ Across 360 Mac samples of the same line, the closest fit used half a point of sp
 Arc’s `SidebarItemsFaviconCache` uses an item identifier. An old sidebar can have the same identifier attached to another website. The [switch tests](../tests/unit/arcSwitch.test.ts) reproduce that collision with a Favorite and a split. The current sidebar keeps its item cache. A chosen JSON file, a dated alternative and automatic recovery from damage all read embedded PNGs first, then consult the original Profile by address. Turning off **Website icons** excludes both sources.
 
 The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches from a dated sidebar with a conflicting icon in the current folder. It checks the recovered Favorite, Space colors and History after restart and verifies that the current icon file is unchanged.
+
+### 0.164.0 · Older autofill extensions
+
+[Chromium 156](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/preference/preference_api.cc#L443-L455) still accepts `privacy.services.autofillEnabled`. In Chrome for Testing 159, setting it notified listeners for cards, addresses and the combined control, in that order. Setting it again after changing just one category reapplied that category. Clearing the combined control released only that control. A fresh Profile with both individual settings off reported the combined control’s default value of true.
+
+[The desktop test](../tests/e2e/savedData.spec.ts) switches between callbacks in a service worker and promises in the extension page. Both require the existing address and payment approval. An extension trying to enable both options while one is disabled by the user gets an error before either is changed. The password preference and saved entries are outside this API.

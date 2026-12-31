@@ -780,3 +780,86 @@ test('locking a fill chooser clears an unfinished passphrase before the Profile 
   await expect(chooser.locator('.matches')).toHaveCount(0)
   await expect.poll(empty).toBe(true)
 })
+
+test('the legacy autofill extension switch writes both choices together and only clears its own value', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const panel = await installNotebook(d, {
+    search: ['privacy'],
+    worker: `
+      const services = chrome.privacy.services
+      const combined = services.autofillEnabled
+      const events = []
+      const settings = [services.autofillCreditCardEnabled, services.autofillAddressEnabled, combined]
+      settings.forEach((s, i) => s?.onChange.addListener(val => events.push([i, val.value])))
+      chrome.runtime.onMessage.addListener((message, sender, send) => {
+        if (message === 'events') { send(events.splice(0)); return }
+        if (!combined) { send('missing autofillEnabled'); return }
+        combined.set({value: message}, () => send(chrome.runtime.lastError?.message || 'done'))
+        return true
+      })
+    `,
+  })
+  const window = await d.app.browserWindow(panel)
+  await window.evaluate((w) => w.hide())
+  await window.dispose()
+  const id = await panel.evaluate(() => chrome.runtime.id)
+  const set = (value: boolean) => panel.evaluate((v) => chrome.runtime.sendMessage(v), value)
+  const events = () => panel.evaluate(() => chrome.runtime.sendMessage('events'))
+  const status = () =>
+    panel.evaluate(async () => {
+      const services = chrome.privacy.services
+      return Promise.all([
+        services.autofillEnabled.get({}),
+        services.autofillAddressEnabled.get({}),
+        services.autofillCreditCardEnabled.get({}),
+      ])
+    })
+  const off = { value: false, levelOfControl: 'controlled_by_this_extension' }
+  const enabled = { value: true, levelOfControl: 'controlled_by_this_extension' }
+  const free = { value: true, levelOfControl: 'controllable_by_this_extension' }
+  await focusNativeWindow(d, d.page)
+  expect(await set(false)).toContain('Allow privacy settings')
+  await d.open('arc://extensions/?id=' + id)
+  const grant = d.page.getByRole('switch', { name: 'Allow privacy settings' })
+  await grant.click()
+  await expect(grant).toBeChecked()
+  expect(await status()).toEqual([free, free, free])
+  expect(await set(false)).toBe('done')
+  expect(await status()).toEqual([off, off, off])
+  expect(await events()).toEqual([
+    [0, false],
+    [1, false],
+    [2, false],
+  ])
+  await panel.evaluate(() => chrome.privacy.services.autofillCreditCardEnabled.set({ value: true }))
+  expect(await status()).toEqual([off, off, enabled])
+  // Setting the same value again must reapply the two independent choices.
+  await panel.evaluate(() => chrome.privacy.services.autofillEnabled.set({ value: false }))
+  expect(await status()).toEqual([off, off, off])
+  await panel.evaluate(() => chrome.privacy.services.autofillEnabled.clear({}))
+  expect(await status()).toEqual([free, off, off])
+  expect(await events()).toEqual([
+    [0, true],
+    [0, false],
+    [2, true],
+  ])
+  await panel.evaluate(() => chrome.privacy.services.autofillAddressEnabled.clear({}))
+  await d.open('arc://settings/addresses')
+  const toggle = d.page.getByRole('switch', { name: 'Offer to fill addresses' })
+  await expect(toggle).toBeEnabled()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  const disabled = { ...free, value: false }
+  await expect.poll(status).toEqual([free, disabled, off])
+  // An address preference must also prevent a partial write to cards.
+  expect(await set(true)).toContain('cannot turn it on')
+  expect(await status()).toEqual([free, disabled, off])
+  await expect(
+    panel.evaluate(() =>
+      chrome.privacy.services.autofillEnabled.clear({ scope: 'incognito_session_only' }),
+    ),
+  ).rejects.toThrow(/regular Profile/)
+  expect((await d.snapshot()).profiles[0].disabledFill).toEqual(['addresses'])
+})

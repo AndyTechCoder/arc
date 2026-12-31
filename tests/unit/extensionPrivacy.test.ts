@@ -300,3 +300,22 @@ test('Do Not Track requires separate approval and an opt-out wins regardless of 
   assert.throws(() => privacyEdit('set', { value: 1 }, key))
   assert.throws(() => privacyEdit('clear', { scope: 'incognito_persistent' }, key))
 })
+
+test('the legacy autofill preference has independent state and requires the same approval as both categories', () => {
+  const key = 'autofillEnabled'
+  const earlier = { id: 'existing', grantedAt: 1, values: { [key]: false } }
+  assert.equal(isPrivacyKey(key), true)
+  assert.equal(privacyApproval(earlier, key), 'autofill controls')
+  assert.equal(validPrivacyChoice(earlier), false)
+  assert.deepEqual(privacyState({}, [earlier], key), { value: true })
+  const approved = { ...earlier, fillControl: true as const }
+  assert.equal(validPrivacyChoice(approved), true)
+  assert.deepEqual(privacyState({}, [approved], key), { value: false, owner: 'existing' })
+  for (const section of ['autofillCreditCardEnabled', 'autofillAddressEnabled'] as const) {
+    // Separate controls can be released without clearing the combined setting.
+    assert.deepEqual(privacyState({}, [approved], section), { value: true })
+  }
+  assert.deepEqual(privacyState({ disabledFill: ['addresses', 'cards'] }, [], key), { value: true })
+  assert.throws(() => privacyEdit('set', { value: 'false' }, key), /boolean/)
+  assert.throws(() => privacyEdit('get', { incognito: true }, key), /Incognito/)
+})

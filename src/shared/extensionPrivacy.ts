@@ -1,6 +1,14 @@
 import type { Profile } from './types'
 import { isRtcPolicy, rtcPolicies, type RtcPolicy } from './rtcPolicy'
 
+// Chromium emits changes to the individual preferences in this order
+// before reporting the legacy combined setting.
+export const autofillKeys = [
+  'autofillCreditCardEnabled',
+  'autofillAddressEnabled',
+  'autofillEnabled',
+] as const
+
 export const privacyKeys = [
   'hyperlinkAuditingEnabled',
   'referrersEnabled',
@@ -8,8 +16,7 @@ export const privacyKeys = [
   'networkPredictionEnabled',
   'searchSuggestEnabled',
   'translationServiceEnabled',
-  'autofillAddressEnabled',
-  'autofillCreditCardEnabled',
+  ...autofillKeys,
   'webRTCIPHandlingPolicy',
 ] as const
 export type PrivacyKey = (typeof privacyKeys)[number]
@@ -43,8 +50,7 @@ export function privacyApproval(grant: PrivacyChoice, key: PrivacyKey) {
   if (key === 'translationServiceEnabled' && !grant.translationControl) return 'translation controls'
   if (key === 'searchSuggestEnabled' && !grant.searchControl) return 'search suggestion controls'
   if (key === 'webRTCIPHandlingPolicy' && !grant.rtcControl) return 'WebRTC controls'
-  if ((key === 'autofillAddressEnabled' || key === 'autofillCreditCardEnabled') && !grant.fillControl)
-    return 'autofill controls'
+  if (!grant.fillControl && autofillKeys.some((name) => name === key)) return 'autofill controls'
   return undefined
 }
 
@@ -90,6 +96,9 @@ function baseline(profile: Base, key: BooleanKey) {
   if (key === 'referrersEnabled') return profile.referrers !== false
   if (key === 'translationServiceEnabled') return !profile.translation?.disabled
   if (key === 'searchSuggestEnabled') return profile.suggest === true
+  // This is a separate stored preference, even after changing either
+  // of the modern per-category switches.
+  if (key === 'autofillEnabled') return true
   if (key === 'autofillAddressEnabled') return !profile.disabledFill?.includes('addresses')
   if (key === 'autofillCreditCardEnabled') return !profile.disabledFill?.includes('cards')
   return key === 'hyperlinkAuditingEnabled'

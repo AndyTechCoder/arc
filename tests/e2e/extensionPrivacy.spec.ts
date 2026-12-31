@@ -490,6 +490,9 @@ test('earlier privacy approvals keep their limits until search controls are appr
     const allowFill = d.page.getByRole('button', { name: 'Allow autofill controls' })
     const fill = () => panel.evaluate(() => chrome.privacy.services.autofillAddressEnabled.get({}))
     await expect(allowFill).toBeVisible()
+    await expect(
+      panel.evaluate(() => chrome.privacy.services.autofillEnabled.set({ value: false })),
+    ).rejects.toThrow(/Allow autofill controls/)
     await expect(fill()).rejects.toThrow(/Allow autofill controls/)
     await expect(upgrade).toBeVisible()
     await expect(allowRtc).toBeVisible()
