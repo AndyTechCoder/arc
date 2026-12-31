@@ -1091,6 +1091,8 @@ export async function operateGuest(
       ])
       return typeof result === 'string' ? result : ''
     }
+    case 'cutSelection':
+    case 'pasteSelection':
     case 'copySelection':
     case 'pasteMatch':
     case 'selectAll':

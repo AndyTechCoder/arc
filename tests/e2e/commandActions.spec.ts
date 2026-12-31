@@ -233,6 +233,10 @@ test('Actions scrolls to the end of the command list and alternate menu names ru
   await expect(first).toBeInViewport()
   await field.fill('mini window')
   await expect(first).toHaveText('New Little Arc Window')
+  await field.fill('paste without formatting')
+  await expect(first).toHaveText('Paste and Match Style')
+  await field.fill('quit app')
+  await expect(first).toHaveText('Quit Arc')
   await field.fill('view spaces')
   await expect(first).toHaveText('Manage Spaces…')
   await d.snap(info.outputPath('actions-spaces.png'))
@@ -381,6 +385,32 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
     })
   }
   await d.snap(info.outputPath('actions-pinned.png'))
+  if (process.platform === 'darwin') {
+    const rule = await p.addStyleTag({ content: '/* label samples */' })
+    const variants = [
+      ['control', 600, 0.275, 0.24,   0.2, 670, 2.03, 0.17, 7, 4, 'none'],
+      ['stroke1', 600, 0.28,  0.21,  0.19, 670, 2.03, 0.18, 5, 6, 'none'],
+      ['stroke2', 600, 0.28,  0.23,   0.2, 670, 2.03, 0.17, 6, 5, 'translateY(1px)'],
+      ['weight1', 600, 0.28,  0.21,   0.2, 685, 2.00, 0.16, 5, 6, 'translateY(1px)'],
+      ['weight2', 600, 0.28,  0.24,   0.2, 690, 2.05, 0.17, 5, 6, 'translateY(0.5px)'],
+      ['weight3', 600, 0.28,  0.21,   0.2, 725, 2.15, 0.13, 5, 6, 'translateY(0.575px)'],
+      ['mix',     600, 0.28,  0.21,  0.185,700, 2.10, 0.15, 5, 6, 'translateY(0.65px)'],
+    ] as const
+    for (const vals of variants) {
+      await rule.evaluate((el,[,weight,heading,field,rest,cap,track,ink,left,right,shift])=>{
+        const prefix='.mac .centered .command:has(.scope[data-actions]) '
+        el.textContent = [
+          '.scope[data-actions]{font-weight:'+weight+';-webkit-text-stroke-width:'+heading+'px;}',
+          '.command-input input::placeholder{-webkit-text-stroke-width:'+field+'px;}',
+          '.result:not(.selected) .result-main strong{-webkit-text-stroke-width:'+rest+'px;display:inline-block;transform:'+shift+';}',
+          '.result kbd{font-weight:'+cap+';letter-spacing:'+track+'px;-webkit-text-stroke-width:'+ink+'px;padding-left:'+left+'px;padding-right:'+right+'px;}',
+        ].map((rule)=>prefix+rule).join('\n')
+      },vals)
+      await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+      await d.snap(info.outputPath('variants-'+vals[0]+'.png'))
+    }
+    await rule.evaluate(el=>el.remove())
+  }
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
   await expect(rows.nth(5)).toBeInViewport({ ratio: 1 })
   await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(50)
@@ -463,18 +493,16 @@ test('window actions keep shortcut hints on the right rows and Quit goes through
   }
 })
 
+const isolatedClipboard =
+  virtualDisplay ||
+  (process.platform === 'darwin' &&
+    process.env.GITHUB_ACTIONS === 'true' &&
+    process.env.RUNNER_ENVIRONMENT === 'github-hosted')
+
 test('Actions edits the original document and rejects paste after navigation or a frame change', async ({
   desktop: d,
 }) => {
-  test.skip(
-    !virtualDisplay &&
-      !(
-        process.platform === 'darwin' &&
-        process.env.GITHUB_ACTIONS === 'true' &&
-        process.env.RUNNER_ENVIRONMENT === 'github-hosted'
-      ),
-    'Requires an isolated clipboard',
-  )
+  test.skip(!isolatedClipboard, 'Requires an isolated clipboard')
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
@@ -546,4 +574,112 @@ test('Actions edits the original document and rejects paste after navigation or 
   expect(
     await d.guest('document.querySelector("iframe").contentDocument.querySelector("textarea").value'),
   ).toBe('')
+})
+
+test('Actions cuts a selection and pastes rich text only into the captured editor', async ({
+  desktop: d,
+}) => {
+  test.skip(!isolatedClipboard, 'Requires an isolated clipboard')
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const field = p.locator('.command input')
+  const selected = p.locator('.command .result.selected').first()
+  const mac = process.platform === 'darwin'
+  const edit = async (label: 'Cut' | 'Paste') => {
+    await d.guestKey('T', [primary])
+    await field.fill('/ ' + label)
+    await expect(selected.locator('strong')).toHaveText(label)
+    await expect(selected.locator('kbd')).toHaveText(
+      (mac ? '⌘' : 'Ctrl+') + (label === 'Cut' ? 'X' : 'V'),
+    )
+  }
+  await d.app.evaluate(({ clipboard }) => clipboard.clear())
+  const value = () => d.guest('document.querySelector("input").value')
+  await d.guest(
+    '(() => {const a=document.querySelector("input");a.value="Piazza Navona";a.focus();a.setSelectionRange(7,13)})()',
+  )
+  await edit('Cut')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect.poll(value).toBe('Piazza ')
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Navona')
+  await edit('Paste')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect.poll(value).toBe('Piazza Navona')
+
+  await d.guest('document.querySelector("input").setSelectionRange(0,6)')
+  await edit('Cut')
+  await d.guest('document.querySelector("input").setSelectionRange(7,13)')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  const rejection = p.getByText('Reopen Actions on the page you want to edit.')
+  await expect(rejection).toBeVisible()
+  expect(await value()).toBe('Piazza Navona')
+  await expect(rejection).toBeHidden()
+
+  await d.guest('document.querySelector("input").focus()')
+  await edit('Paste')
+  await d.guest('document.querySelector("input").readOnly=true')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect(rejection).toBeVisible()
+  expect(await value()).toBe('Piazza Navona')
+
+  await d.app.evaluate(({ clipboard, ClipboardItem }) =>
+    clipboard.write([
+      new ClipboardItem({
+        'text/html': new Blob(['<i>Formatted</i>'], { type: 'text/html' }),
+        'text/plain': new Blob(['Plain'], { type: 'text/plain' }),
+      }),
+    ]),
+  )
+  await d.guest(
+    '(() => { const host=document.createElement("section");document.body.prepend(host);const root=host.attachShadow({mode:"open"});root.innerHTML="<div contenteditable=true></div>";root.firstChild.focus() })()',
+  )
+  await edit('Paste')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect
+    .poll(() => d.guest('document.querySelector("section").shadowRoot.firstChild.innerText'))
+    .toBe('Formatted')
+  expect(
+    await d.guest(
+      'getComputedStyle(document.querySelector("section").shadowRoot.firstChild.firstElementChild).fontStyle',
+    ),
+  ).toBe('italic')
+  await d.guest(
+    '(() => {const a=document.querySelector("section").shadowRoot.firstChild;const r=document.createRange();r.selectNodeContents(a);const s=document.getSelection();s.removeAllRanges();s.addRange(r)})()',
+  )
+  await edit('Cut')
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect
+    .poll(() => d.guest('document.querySelector("section").shadowRoot.firstChild.innerText.trim()'))
+    .toBe('')
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Formatted')
+})
+
+test('Back and Forward resolve to page navigation in Actions when a visit is available', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const field = d.page.locator('.command input')
+  const selected = d.page.locator('.result.selected strong').first()
+  const original = await d.guest('location.href')
+  await d.guest('history.pushState(null,"","#where")')
+  const travel = async (direction: 'Back' | 'Forward', expected: string) => {
+    await d.guestKey('T', [primary])
+    await field.fill('/ ' + direction)
+    await expect(selected).toHaveText('Go ' + direction)
+    await field.press('Enter')
+    await expect(field).toBeHidden()
+    await expect.poll(() => d.guest('location.href')).toBe(expected)
+  }
+  await travel('Back', String(original))
+  await travel('Forward', original + '#where')
 })

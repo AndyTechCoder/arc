@@ -402,10 +402,13 @@ test('Actions usage recognizes the menu’s own identifiers separately from keyb
     ...count('openLibrary'),
     ...count('updateChannel'),
     ...count('paste'),
+    ...count('cut', 3),
     ...count('__proto__'),
   )
   assert.deepEqual(Object.fromEntries(plan.sources[0].actions!.map((a) => [a.id, a.uses])), {
     copySelection: 4,
+    cutSelection: 3,
+    pasteSelection: 1,
     copy: 9,
     markdown: 8,
     downloads: 7,
@@ -420,5 +423,5 @@ test('Actions usage recognizes the menu’s own identifiers separately from keyb
     little: 1,
   })
   // Both spellings of Library are present. Neither wins by file order.
-  assert.equal(plan.skipped, 5)
+  assert.equal(plan.skipped, 4)
 })

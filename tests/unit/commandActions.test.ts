@@ -153,12 +153,25 @@ test('alternate menu names reach only available actions and keep ordinary one-wo
     ['Mini Window', 'little'],
     ['unload', 'close'],
     ['feature request', 'contact'],
+    ['Request', 'contact'],
+    ['Paste Without Formatting', 'pasteMatch'],
+    ['Quit App', 'quit'],
+    ['Toggle Hide Show Toolbar', 'toolbar'],
+    ['Back', 'back'],
+    ['Forward', 'forward'],
+    ['Backup', 'restoreData'],
+    ['Share', 'share'],
     ["what's new", 'releaseNotes'],
   ]) {
     assert.equal(keys(q)[0], 'action:' + id, q)
   }
-  for (const q of ['memory', 'unload', 'plugins', 'cpu'])
+  for (const q of ['memory', 'unload', 'plugins', 'cpu', 'request'])
     assert.equal(run(q, false)[0].kind, 'search', q)
+  for (const [q, key] of [
+    ['Quit App', 'action:quit'],
+    ['Paste Without Formatting', 'action:pasteMatch'],
+  ])
+    assert.ok(!run(q, false).map(resultKey).includes(key))
   assert.ok(!keys('close split view').includes('action:removePane'))
   const list = keys('')
   assert.ok(list.length > 70)
@@ -401,4 +414,35 @@ test('Reset in Actions follows real pins, folded folders and Favorites shared by
   assert.ok(!offersReset())
   openTab(data, 'https://team.example/', { spaceId: data.spaces[0].id, zone: 'favorites' })
   assert.ok(offersReset())
+})
+
+test('Cut and Paste apply only to the active editor in Actions', () => {
+  const { data, space } = actions()
+  const run = (input: string, editor?: 'selection' | 'writable', actionsOnly = true) =>
+    matches({
+      data,
+      space,
+      currentId: space.activeId ?? undefined,
+      mode: 'new',
+      input,
+      editor,
+      actionsOnly,
+      history: [],
+      recent: [],
+      suggestions: [],
+    }).map(resultKey)
+  const cut = 'action:cutSelection',
+    paste = 'action:pasteSelection'
+  assert.ok(!run('', 'selection').some((key) => key === cut || key === paste))
+  openTab(data, 'https://edit.example/', { spaceId: space.id, zone: 'pinned' })
+  assert.ok(!run('').some((key) => key === cut || key === paste))
+  assert.ok(!run('Cut', 'writable').includes(cut))
+  assert.equal(run('Cut', 'selection')[0], cut)
+  assert.equal(run('Paste', 'writable')[0], paste)
+  assert.equal(run('Paste', 'selection')[0], paste)
+  assert.equal(run('Paste URL as New Tab', 'selection')[0], 'action:paste')
+  assert.equal(run('Paste and Match Style', 'selection')[0], 'action:pasteMatch')
+  assert.ok(!run('Cut', 'selection', false).includes(cut))
+  assert.ok(!run('Paste', 'selection', false).includes(paste))
+  for (const id of ['cutSelection', 'pasteSelection']) assert.equal(shortcutIndex.has(id), false)
 })

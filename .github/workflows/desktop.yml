@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check imported menu usage and native Mac action symbols, clipboard choices and editing
+      - name: Measure Actions type on Mac and test editing ordinary and rich fields
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts actionSample.spec.ts commandActions.spec.ts pasteAndGo.spec.ts -g 'command usage from Arc|Mac command symbol optical samples|Actions shows|window actions keep|Actions edits the original|pasteAndGo.spec.ts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts commandPaint.spec.ts arcSwitch.spec.ts actionSample.spec.ts pasteAndGo.spec.ts -g 'Back and Forward resolve|Actions scrolls|Actions cuts|Actions edits|Actions shows|window actions keep|commandPaint.spec.ts|command usage from Arc|Mac command symbol optical samples|pasteAndGo.spec.ts' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
