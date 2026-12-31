@@ -5190,3 +5190,11 @@ The [desktop test](../tests/e2e/siteRequests.spec.ts) checks Chromium's preferen
 The [Chromium API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/privacy.json) exposes `chrome.privacy.network.webRTCIPHandlingPolicy`. The bridge implements its four enum values, get, set, clear and change events in extension pages and workers. [Priority and grant checks](../src/shared/extensionPrivacy.ts) keep the most restrictive route in force. Timestamp order breaks ties between extensions. Rejecting weaker settings, requiring separate consent for older approvals and excluding Incognito are safeguards in this browser.
 
 The [tests](../tests/e2e/extensionPrivacy.spec.ts) cover required and optional permissions, two extensions in the same Profile, independent approvals, event visibility, clearing a limit, restart, revocation and Chromium’s effective setting. The tests inspect browser preferences locally without making calls.
+
+### 0.137.0 · Peek frame recovery
+
+A native tab can deliver its first video frame and stop updating without reporting an error. On a moving Peek, the [page layer](../src/ui/browser/pageLayer.ts) checks for another frame once after 260 ms. If the track has stalled, a current image of that tab covers it until a new frame arrives. The check stops when the Peek settles. Reconnecting a failed stream also refreshes an older image while keeping it visible until the replacement is ready.
+
+The [Peek tests](../tests/e2e/peek.spec.ts) freeze the first frame, change the page color and check the new image, live handoff, final cleanup and clipping during the spring. The [native page tests](../tests/e2e/nativePages.spec.ts) also hold back the entire video during a reconnect. These recovery timings come from testing this renderer.
+
+The [Cast fixture](../tests/fixtures/castRoom.ts) now uses the same [Electron bundling settings](../scripts/electron-target.json) as the app, including the loader for built-in site icons. The Little Arc download test waits for the first chunk before pausing and comparing both windows.
