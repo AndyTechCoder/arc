@@ -1151,7 +1151,12 @@ export function serveIPC(
       const spellingEdits = new Set<number>()
       for (const { path } of patches) {
         if (path[0] !== 'profiles' || typeof path[1] !== 'number') continue
-        if (!path[2] || path[2] === 'doNotTrack' || path[2] === 'globalPrivacyControl')
+        if (
+          !path[2] ||
+          path[2] === 'doNotTrack' ||
+          path[2] === 'globalPrivacyControl' ||
+          path[2] === 'hyperlinkAuditing'
+        )
           trackingEdits.add(path[1])
         if (path[2] === 'webLanguages') languageEdits.add(path[1])
         if (path[2] === 'spellcheck') spellingEdits.add(path[1])

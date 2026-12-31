@@ -8205,3 +8205,87 @@ test('Switch distinguishes same-name Spaces through setup, the Archive and sign-
   expect(data.archive[0].from.spaceId).toBe(second)
   expect(await readFile(file)).toEqual(before)
 })
+
+test('Switch restores hyperlink auditing per Profile and keeps sendBeacon and navigation working', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(80000)
+  const root = join(d.profile, 'Saved site requests')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const raw = await readFile(path, 'utf8')
+  await switchWebPreferences(d, root)
+  const seen = new Map<string, string[]>()
+  const server = createServer((req, res) => {
+    const url = req.url ?? ''
+    if (req.method === 'POST') {
+      seen.set(url, [
+        String(req.headers.dnt ?? ''),
+        String(req.headers['sec-gpc'] ?? ''),
+        req.headers['ping-to'] ? 'ping' : 'beacon',
+      ])
+      res.writeHead(204).end()
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' })
+    if (url.startsWith('/from/')) {
+      const id = url.slice(6)
+      res.end(
+        '<!doctype html><title>Postcards</title><a href="/landing/' +
+          id +
+          '" ping="/count/' +
+          id +
+          ' /other/' +
+          id +
+          '">Send</a>',
+      )
+    } else res.end('<!doctype html><title>Letterbox</title>')
+  })
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  try {
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const space = async (name: string) => {
+      await d.page.getByRole('button', { name: 'Switch to ' + name, exact: true }).click()
+      await expect(d.page.locator('.space-name')).toHaveText(name)
+    }
+    const follow = async (id: string, signals: string, allowed: boolean) => {
+      await d.open(base + '/from/' + id)
+      await d.ready('Postcards')
+      expect(await d.guest("navigator.sendBeacon('/beacon/" + id + "','message')")).toBe(true)
+      await d.guestClick('a')
+      await d.ready('Letterbox')
+      await expect.poll(() => d.guest('location.pathname')).toBe('/landing/' + id)
+      await expect.poll(() => seen.get('/beacon/' + id)).toEqual([signals, signals, 'beacon'])
+      if (allowed)
+        for (const part of ['count', 'other']) {
+          await expect.poll(() => seen.get('/' + part + '/' + id)).toEqual([signals, signals, 'ping'])
+        }
+    }
+    await space('Client work')
+    await follow('saved', '1', false)
+    await d.open('arc://settings/cookies')
+    const toggle = d.page
+      .locator('.web-settings:visible')
+      .getByRole('switch', { name: /Allow hyperlink auditing/ })
+    await expect(toggle).not.toBeChecked()
+    await toggle.click()
+    await expect(toggle).toBeChecked()
+    await follow('allowed', '1', true)
+    await d.open('arc://settings/privacy')
+    await toggle.click()
+    await expect(toggle).not.toBeChecked()
+    await follow('blocked', '1', false)
+    await space('Fieldwork')
+    await follow('home', '', true)
+    expect([...seen.keys()].filter((path) => /^\/(count|other)\//.test(path)).sort()).toEqual([
+      '/count/allowed',
+      '/count/home',
+      '/other/allowed',
+      '/other/home',
+    ])
+    expect(await readFile(path, 'utf8')).toBe(raw)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})

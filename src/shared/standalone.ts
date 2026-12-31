@@ -75,6 +75,7 @@ export function separateWorkspace(
     profile.siteSearchSpace = parent.siteSearchSpace
     profile.askDownload = parent.askDownload
     profile.downloadPDFs = parent.downloadPDFs
+    profile.hyperlinkAuditing = parent.hyperlinkAuditing
     profile.doNotTrack = parent.doNotTrack
     profile.globalPrivacyControl = parent.globalPrivacyControl
     profile.jsonDisplay = parent.jsonDisplay

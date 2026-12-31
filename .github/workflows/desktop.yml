@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac extension site icons, Favorites and stationary link gestures
+      - name: Verify Mac link auditing transfer, Profile controls, page beacons and privacy headers
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionFavicon.spec.ts preloading.spec.ts favorites.spec.ts -g 'extension favicon URL reads only|optional favicon permission stops|imported bookmark icon|preloading warms|dragging a Favorite opens its intended slot' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts siteRequests.spec.ts -g 'Switch restores hyperlink auditing|site requests keep|opt-out signals reach|quiet Spaces, isolated Profiles' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

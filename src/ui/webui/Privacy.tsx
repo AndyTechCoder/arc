@@ -51,6 +51,18 @@ function SiteRequests({ profile }: SectionProps) {
           })
         }
       />
+      {typeof profile.hyperlinkAuditing === 'boolean' && (
+        <Switch
+          label="Allow hyperlink auditing"
+          detail="Sites can send a separate request when you follow a link"
+          value={profile.hyperlinkAuditing}
+          change={(on) =>
+            editProfile(profile.id, (p) => {
+              p.hyperlinkAuditing = on
+            })
+          }
+        />
+      )}
       {confirming && !profile.doNotTrack && (
         <SettingsDialog className="ws-site-confirm" title="Do Not Track" close={() => confirm(false)}>
           <h2>Do Not Track</h2>

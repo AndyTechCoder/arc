@@ -281,6 +281,7 @@ export interface Profile {
   askDownload?: boolean
   blockProtocolHandlers?: boolean
   downloadPDFs?: boolean
+  hyperlinkAuditing?: boolean
   doNotTrack?: boolean
   globalPrivacyControl?: boolean
   preloadPages?: 'off' | 'standard' | 'extended'
