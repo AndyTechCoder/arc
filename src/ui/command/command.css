@@ -281,7 +281,7 @@
   .command:has(.scope[data-actions])
   .result:not(.selected)
   :is(.result-command, .result-space, .result-destination) {
-  color: rgb(var(--panel-rgb) / 0.64);
+  color: rgb(var(--panel-rgb) / 0.675);
 }
 .result-icon.result-space {
   border-radius: 5.5px;
@@ -393,6 +393,32 @@
 .centered .scope[data-actions] {
   margin-left: 2px;
   margin-right: 1px;
+}
+/* The 1× Mac recording has a heavier Actions label, a slightly
+   narrower pill and a lower placeholder. Avoid moving the rows or the bar. */
+@media (resolution < 1.5dppx) {
+  .mac .centered .scope[data-actions] {
+    padding-left: 10px;
+    -webkit-text-stroke-width: 0.275px;
+  }
+  .mac .centered .scope[data-actions] + input {
+    padding-bottom: 0;
+  }
+  .mac .centered .scope[data-actions] + input::placeholder {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    -webkit-text-stroke-width: 0.24px;
+  }
+  .mac .centered .command:has(.scope[data-actions]) .result:not(.selected) .result-main strong {
+    -webkit-text-stroke-width: 0.2px;
+  }
+  .mac .centered .command:has(.scope[data-actions]) .result kbd {
+    padding: 0 4px 0 7px;
+    margin-right: -4px;
+    letter-spacing: 2.03px;
+    font-weight: 670;
+    -webkit-text-stroke-width: 0.17px;
+  }
 }
 .scoped-site .result.selected {
   --focus: var(--scope-color, var(--tint));
