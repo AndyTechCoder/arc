@@ -209,6 +209,7 @@ export interface ExtensionInfo {
   rtcReview?: boolean
   fillReview?: boolean
   translationReview?: boolean
+  referrerReview?: boolean
   rtcController?: boolean
   privacySettings?: import('./extensionPrivacy').PrivacyValues
   privacyBlocks?: import('./extensionPrivacy').PrivacyKey[]
@@ -737,6 +738,7 @@ export interface Requests {
         | 'grantRtcPrivacy'
         | 'grantFillPrivacy'
         | 'grantTranslationPrivacy'
+        | 'grantReferrerPrivacy'
         | 'revokePrivacy'
         | 'grantFontSettings'
         | 'revokeFontSettings'

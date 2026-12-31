@@ -5276,3 +5276,7 @@ Chromium describes [translationServiceEnabled](https://chromium.googlesource.com
 ### 0.152.0 · Referrers after a switch
 
 Chromium stores [enable_referrers](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h#L895) and applies it in [navigation](https://github.com/chromium/chromium/blob/156.0.8078.159/content/browser/renderer_host/navigation_request.cc#L423) and [network contexts](https://github.com/chromium/chromium/blob/156.0.8078.159/services/network/network_context.cc#L1981). The [switch test](../tests/e2e/arcSwitch.spec.ts) exercises a Profile restart, a link overriding the site policy, a redirect, the first inline script, frames, an explicit fetch referrer and a separate Profile. The [embedded-frame limit](privacy.md#referrers) follows from Electron’s [preload scope](https://github.com/electron/electron/blob/v45.8.3/shell/renderer/renderer_client_base.cc#L241). Embedded websites continue to run without Node integration.
+
+### 0.153.0 · Extension referrer controls
+
+Chromium’s [referrersEnabled](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/privacy.json#L157) controls the outgoing `Referer` header. The [extension tests](../tests/e2e/extensionPrivacy.spec.ts) compare a site's requests with the extension's change events. Each event carries a setting and the extension's level of control. An existing grant requires separate approval before reads, writes or events.

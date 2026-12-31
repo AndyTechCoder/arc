@@ -3,6 +3,7 @@ import { isRtcPolicy, rtcPolicies, type RtcPolicy } from './rtcPolicy'
 
 export const privacyKeys = [
   'hyperlinkAuditingEnabled',
+  'referrersEnabled',
   'networkPredictionEnabled',
   'searchSuggestEnabled',
   'translationServiceEnabled',
@@ -20,6 +21,7 @@ export const privacyControls = {
   rtcControl: true,
   fillControl: true,
   translationControl: true,
+  referrerControl: true,
 } as const
 export type PrivacyControl = keyof typeof privacyControls
 export type PrivacyChoice = {
@@ -34,6 +36,7 @@ export function fillSetting(section: import('./savedData').ManagerSection) {
 }
 
 export function privacyApproval(grant: PrivacyChoice, key: PrivacyKey) {
+  if (key === 'referrersEnabled' && !grant.referrerControl) return 'referrer controls'
   if (key === 'translationServiceEnabled' && !grant.translationControl) return 'translation controls'
   if (key === 'searchSuggestEnabled' && !grant.searchControl) return 'search suggestion controls'
   if (key === 'webRTCIPHandlingPolicy' && !grant.rtcControl) return 'WebRTC controls'
@@ -46,7 +49,13 @@ type Controller = { id: string } & PrivacyChoice
 type State = { value: boolean | RtcPolicy; owner?: string }
 type Base = Pick<
   Profile,
-  'hyperlinkAuditing' | 'preloadPages' | 'suggest' | 'rtcPolicy' | 'disabledFill' | 'translation'
+  | 'referrers'
+  | 'hyperlinkAuditing'
+  | 'preloadPages'
+  | 'suggest'
+  | 'rtcPolicy'
+  | 'disabledFill'
+  | 'translation'
 >
 
 export function validPrivacyChoice(input: PrivacyChoice | undefined): input is PrivacyChoice {
@@ -73,6 +82,7 @@ export function isPrivacyKey(key: unknown): key is PrivacyKey {
 }
 
 function baseline(profile: Base, key: BooleanKey) {
+  if (key === 'referrersEnabled') return profile.referrers !== false
   if (key === 'translationServiceEnabled') return !profile.translation?.disabled
   if (key === 'searchSuggestEnabled') return profile.suggest === true
   if (key === 'autofillAddressEnabled') return !profile.disabledFill?.includes('addresses')

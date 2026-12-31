@@ -235,3 +235,32 @@ test('translation controls preserve the Profile choice and require fresh approva
   assert.throws(() => privacyEdit('set', { value: 'false' }, key))
   assert.throws(() => privacyEdit('get', { incognito: true }, key))
 })
+
+test('referrer access requires its own approval and cannot override an imported opt-out', () => {
+  const key = 'referrersEnabled'
+  const earlier = {
+    id: 'existing',
+    grantedAt: 5,
+    values: { [key]: false },
+    searchControl: true as const,
+    rtcControl: true as const,
+    fillControl: true as const,
+    translationControl: true as const,
+  }
+  assert.equal(privacyApproval(earlier, key), 'referrer controls')
+  assert.equal(validPrivacyChoice(earlier), false)
+  assert.deepEqual(privacyState({}, [earlier], key), { value: true })
+  const limited = { ...earlier, referrerControl: true as const }
+  assert.equal(validPrivacyChoice(limited), true)
+  assert.deepEqual(privacyState({}, [limited], key), { value: false, owner: 'existing' })
+  assert.deepEqual(privacyState({ referrers: true }, [limited], key), {
+    value: false,
+    owner: 'existing',
+  })
+  const permissive = { ...limited, values: { [key]: true } }
+  assert.deepEqual(privacyState({ referrers: false }, [permissive], key), { value: false })
+  assert.deepEqual(privacyState({ hyperlinkAuditing: false }, [], key), { value: true })
+  assert.deepEqual(privacyState({ referrers: false }, [], ping), { value: true })
+  assert.throws(() => privacyEdit('set', { value: 'false' }, key))
+  assert.throws(() => privacyEdit('get', { incognito: true }, key))
+})

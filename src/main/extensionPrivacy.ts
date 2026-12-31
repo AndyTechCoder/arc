@@ -28,6 +28,7 @@ const upgrades = {
   grantRtcPrivacy: 'rtcControl',
   grantFillPrivacy: 'fillControl',
   grantTranslationPrivacy: 'translationControl',
+  grantReferrerPrivacy: 'referrerControl',
 } as const
 type Approval = keyof typeof upgrades | 'revokePrivacy'
 type Controls = {
@@ -100,7 +101,7 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
     // quick clear must not revive the reply from an earlier request.
     if (blocked('searchSuggestEnabled')) suggestions.abort()
     else if (suggestions.signal.aborted) suggestions = new AbortController()
-    siteRequests(ses, base, blocked('hyperlinkAuditingEnabled'))
+    siteRequests(ses, base, blocked)
     setRtcPolicy(ses, rtcState(base, active).value)
     for (const field of privacyKeys) {
       const past = before.get(field)

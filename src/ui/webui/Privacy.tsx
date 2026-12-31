@@ -28,6 +28,7 @@ function Protection({ name, label, detail }: { name: BlockingSwitch; label: stri
 function SiteRequests({ profile }: SectionProps) {
   const { items } = useExtensions(profile.id, true, true)
   const controller = items.find((item) => item.privacyBlocks?.includes('hyperlinkAuditingEnabled'))
+  const referrers = items.find((item) => item.privacyBlocks?.includes('referrersEnabled'))
   const routing = items.find((item) => !item.disabled && item.rtcController)
   const rtc = routing?.privacySettings?.webRTCIPHandlingPolicy ?? profile.rtcPolicy
   const [confirming, confirm] = useState(false)
@@ -58,12 +59,14 @@ function SiteRequests({ profile }: SectionProps) {
           })
         }
       />
-      {typeof profile.referrers === 'boolean' && (
+      {(referrers || typeof profile.referrers === 'boolean') && (
         <Switch
           label="Send referrers when visiting websites"
           detail="Sites may need the address of the page you came from. Reload open pages after changing this setting."
-          icon="settings20:link"
-          value={profile.referrers}
+          icon="settings:language"
+          enforcedBy={referrers?.name}
+          disabled={!!referrers}
+          value={!referrers && profile.referrers !== false}
           change={(on) =>
             editProfile(profile.id, (p) => {
               p.referrers = on

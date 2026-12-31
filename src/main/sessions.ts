@@ -238,7 +238,7 @@ export function refreshSiteRequests(ctx: WindowContext, index: number) {
   const ses = session.fromPartition(partition(profile.id, ctx.options.mode === 'incognito'))
   if (initialized.has(ses)) {
     const privacy = extensionPrivacy(ses)
-    siteRequests(ses, profile, privacy?.blocked('hyperlinkAuditingEnabled'))
+    siteRequests(ses, profile, privacy?.blocked)
     setRtcPolicy(ses, privacy?.rtc().value ?? profile.rtcPolicy)
   }
 }
@@ -353,6 +353,7 @@ export async function extensions(
     op === 'revokePrivacy' ||
     op === 'grantRtcPrivacy' ||
     op === 'grantFillPrivacy' ||
+    op === 'grantReferrerPrivacy' ||
     op === 'grantTranslationPrivacy'
   ) {
     const privacy = extensionPrivacy(ses)
@@ -652,6 +653,7 @@ export async function extensions(
           privacyReview: privacy && !privacy.searchControl ? true : undefined,
           rtcReview: privacy && !privacy.rtcControl ? true : undefined,
           fillReview: privacy && !privacy.fillControl ? true : undefined,
+          referrerReview: privacy && !privacy.referrerControl ? true : undefined,
           translationReview: privacy && !privacy.translationControl ? true : undefined,
           rtcController: rtcOwner === ext.id ? true : undefined,
           fontSettingsAccess:

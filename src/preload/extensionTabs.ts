@@ -458,6 +458,7 @@ function install(api: {
       ['services', 'autofillAddressEnabled'],
       ['services', 'autofillCreditCardEnabled'],
       ['websites', 'hyperlinkAuditingEnabled'],
+      ['websites', 'referrersEnabled'],
     ] as const) {
       const target = chrome.privacy[section]
       if (!target) continue
@@ -1443,6 +1444,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
         ipcRenderer.invoke('crx-msg', extensionId, 'privacy.clear', name, details),
       changes: {
         hyperlinkAuditingEnabled: signal('privacy.hyperlinkAuditingEnabled.onChange'),
+        referrersEnabled: signal('privacy.referrersEnabled.onChange'),
         networkPredictionEnabled: signal('privacy.networkPredictionEnabled.onChange'),
         webRTCIPHandlingPolicy: signal('privacy.webRTCIPHandlingPolicy.onChange'),
         searchSuggestEnabled: signal('privacy.searchSuggestEnabled.onChange'),

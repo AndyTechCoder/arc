@@ -34,12 +34,12 @@ function signal(
 export function siteRequests(
   ses: Session,
   profile: Pick<Profile, 'doNotTrack' | 'globalPrivacyControl' | 'hyperlinkAuditing' | 'referrers'>,
-  restrictPings = false,
+  blocked?: (key: 'hyperlinkAuditingEnabled' | 'referrersEnabled') => boolean,
 ) {
   const dnt = profile.doNotTrack === true
   const gpc = profile.globalPrivacyControl === true
-  const blockPings = restrictPings || profile.hyperlinkAuditing === false
-  const noReferrer = profile.referrers === false
+  const blockPings = profile.hyperlinkAuditing === false || !!blocked?.('hyperlinkAuditingEnabled')
+  const noReferrer = profile.referrers === false || !!blocked?.('referrersEnabled')
   const prior = active.get(ses)
   if (
     dnt === !!prior?.dnt &&
