@@ -5346,3 +5346,9 @@ The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches from a dated sidebar
 [The switch test](../tests/e2e/arcSwitch.spec.ts) restarts two Profiles, opens a local checkout form under different HTTPS origins and checks each native field menu. Removing the address block on a site keeps that site's card restriction. The [matcher tests](../tests/unit/fillBlocks.test.ts) cover exact origins with a trailing DNS dot, subdomains, IPv6, non-default ports and invalid input.
 
 The second Profile in this test opens at 90%. Four of five repetitions exposed a mismatch between the live page at 90% and the browser interface at 100%. A title or load update queued before a zoom request could arrive afterward with the old scale. [Native pages](../src/main/nativePage.ts) now report the applied scale back to the interface. All five repeat runs then agreed, including the coordinates used to open the field menu.
+
+### 0.166.0 · Extension rules for autofill by site
+
+[Chromium's privacy API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/privacy.json#L16-L43) names the fields `urlPattern` and `blockedTypes`. A temporary extension in Chrome for Testing 159 could set an HTTPS domain, its `[*.]` subdomains and an all-sites rule. It rejected a `*.` prefix and unknown categories.
+
+This implementation keeps a separate list for each approved extension. Only that extension sees its list in `get` and `onChange`. The Profile and other extensions' restrictions stay effective. The [desktop check](../tests/e2e/savedData.spec.ts) changes an address rule on a live form, checks the Settings indicator and revokes access with the Profile's own payment restriction still in force. [Approval checks](../tests/e2e/extensionPrivacy.spec.ts) cover both required and optional permissions.

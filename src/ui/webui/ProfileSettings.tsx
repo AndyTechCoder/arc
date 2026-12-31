@@ -6,7 +6,14 @@ import { ProfileAvatar } from '../common/ProfileAvatar'
 import { ProfileColorPicker } from './ProfileColorPicker'
 import { savedSections } from '../../shared/settingsManager'
 import { fillSetting } from '../../shared/extensionPrivacy'
-import { removeFillBlock, type FillCategory } from '../../shared/fillBlocks'
+import {
+  removeFillBlock,
+  extensionFillBlocks,
+  type FillBlocks,
+  type FillCategory,
+} from '../../shared/fillBlocks'
+import type { ExtensionInfo } from '../../shared/bridge'
+import { ExtensionIndicator } from './ExtensionIndicator'
 import { SiteListIcon } from './SiteListControls'
 import { SiteIcon } from './SettingsIcons'
 import { useExtensions } from '../browser/Utility'
@@ -194,12 +201,20 @@ const options: Record<keyof typeof savedSections, { icon: LucideIcon; label: str
 function FillExclusions({
   profile,
   section,
-}: Pick<SectionProps, 'profile'> & { section: FillCategory }) {
+  items,
+}: Pick<SectionProps, 'profile'> & { section: FillCategory; items: ExtensionInfo[] }) {
   const [shown, show] = useState(50)
-  const sites = Object.entries(profile.fillBlocks ?? {})
-    .filter(([, keys]) => Array.isArray(keys) && keys.includes(section))
-    .map(([site]) => site)
-    .sort()
+  const sites: { site: string; controller?: ExtensionInfo }[] = []
+  function add(blocks?: FillBlocks, controller?: ExtensionInfo) {
+    for (const [site, keys] of Object.entries(blocks ?? {}))
+      if (Array.isArray(keys) && keys.includes(section)) sites.push({ site, controller })
+  }
+  add(profile.fillBlocks)
+  for (const item of items) {
+    const rules = !item.disabled && item.privacySettings?.autofillSettings
+    if (rules && rules.length) add(extensionFillBlocks(rules), item)
+  }
+  sites.sort((a, b) => a.site.localeCompare(b.site))
   if (!sites.length) return null
   const label =
     section === 'addresses'
@@ -208,8 +223,8 @@ function FillExclusions({
   return (
     <div role="group" aria-label={label}>
       <Row label={label} />
-      {sites.slice(0, shown).map((site) => (
-        <div key={site} className="ws-exception">
+      {sites.slice(0, shown).map(({ site, controller }) => (
+        <div key={(controller?.id ?? '') + ':' + site} className="ws-exception">
           <span className="ws-exception-site">
             <SiteListIcon profileId={profile.id} site={site.includes('*') ? undefined : site} />
             <span className="ws-name">
@@ -218,13 +233,17 @@ function FillExclusions({
               </bdi>
             </span>
           </span>
-          <button
-            className="ws-round"
-            aria-label={'Remove ' + (site === '*' ? 'all sites rule' : site)}
-            onClick={() => editProfile(profile.id, (p) => removeFillBlock(p, site, section))}
-          >
-            <SiteIcon name="cr:delete" />
-          </button>
+          {controller ? (
+            <ExtensionIndicator label={'Controlled by ' + controller.name} name={controller.name} />
+          ) : (
+            <button
+              className="ws-round"
+              aria-label={'Remove ' + (site === '*' ? 'all sites rule' : site)}
+              onClick={() => editProfile(profile.id, (p) => removeFillBlock(p, site, section))}
+            >
+              <SiteIcon name="cr:delete" />
+            </button>
+          )}
         </div>
       ))}
       {sites.length > shown && (
@@ -281,7 +300,7 @@ export function ProfileSettings(props: SectionProps & { pageId: string }) {
           {button}
         </button>
       </Row>
-      {section !== 'passwords' && <FillExclusions profile={p} section={section} />}
+      {section !== 'passwords' && <FillExclusions profile={p} section={section} items={items} />}
     </>
   )
 }

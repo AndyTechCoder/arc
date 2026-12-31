@@ -55,3 +55,39 @@ export function removeFillBlock(profile: Profile, site: string, section: FillCat
   else delete blocks[site]
   if (!Object.keys(blocks).length) delete profile.fillBlocks
 }
+
+// Chrome's privacy API uses camel case for the two fields in each
+// preference rule. Keep the requested spelling for get() and onChange.
+export type ExtensionFillRule = { urlPattern: string; blockedTypes: string[] }
+const allowedTypes = new Set(['all', 'contact_info', 'payments', 'identity_docs', 'travel'])
+export function validFillRules(value: unknown): value is ExtensionFillRule[] {
+  if (!Array.isArray(value) || value.length > 1000) return false
+  let budget = 128 * 1024
+  for (const row of value) {
+    if (
+      !row ||
+      Array.isArray(row) ||
+      typeof row !== 'object' ||
+      Object.keys(row).length !== 2 ||
+      !Object.hasOwn(row, 'urlPattern') ||
+      !Object.hasOwn(row, 'blockedTypes') ||
+      !fillPattern(row.urlPattern) ||
+      !Array.isArray(row.blockedTypes) ||
+      row.blockedTypes.length > 64
+    )
+      return false
+    budget -= 40 + 3 * row.urlPattern.length
+    for (const type of row.blockedTypes) {
+      if (!allowedTypes.has(type)) return false
+      budget -= type.length + 3
+    }
+    if (budget < 0) return false
+  }
+  return true
+}
+
+export function extensionFillBlocks(rules: ExtensionFillRule[]) {
+  return savedFillBlocks(
+    rules.map((row) => ({ url_pattern: row.urlPattern, blocked_types: row.blockedTypes })),
+  ).blocks
+}

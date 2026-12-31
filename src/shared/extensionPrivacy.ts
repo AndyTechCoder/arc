@@ -1,4 +1,5 @@
 import type { Profile } from './types'
+import { type ExtensionFillRule, validFillRules } from './fillBlocks'
 import { isRtcPolicy, rtcPolicies, type RtcPolicy } from './rtcPolicy'
 
 // Chromium emits changes to the individual preferences in this order
@@ -21,7 +22,10 @@ export const privacyKeys = [
 ] as const
 export type PrivacyKey = (typeof privacyKeys)[number]
 type BooleanKey = Exclude<PrivacyKey, 'webRTCIPHandlingPolicy'>
-export type PrivacyValues = Partial<Record<BooleanKey, boolean>> & { webRTCIPHandlingPolicy?: RtcPolicy }
+export type PrivacyValues = Partial<Record<BooleanKey, boolean>> & {
+  webRTCIPHandlingPolicy?: RtcPolicy
+  autofillSettings?: ExtensionFillRule[]
+}
 // An existing approval covers only the controls it named. Keep one
 // permission check for saved values, reads, changes and event delivery.
 export const privacyControls = {
@@ -44,13 +48,14 @@ export function fillSetting(section: import('./savedData').ManagerSection) {
   return undefined
 }
 
-export function privacyApproval(grant: PrivacyChoice, key: PrivacyKey) {
+export function privacyApproval(grant: PrivacyChoice, key: PrivacyKey | 'autofillSettings') {
   if (key === 'doNotTrackEnabled' && !grant.doNotTrackControl) return 'Do Not Track controls'
   if (key === 'referrersEnabled' && !grant.referrerControl) return 'referrer controls'
   if (key === 'translationServiceEnabled' && !grant.translationControl) return 'translation controls'
   if (key === 'searchSuggestEnabled' && !grant.searchControl) return 'search suggestion controls'
   if (key === 'webRTCIPHandlingPolicy' && !grant.rtcControl) return 'WebRTC controls'
-  if (!grant.fillControl && autofillKeys.some((name) => name === key)) return 'autofill controls'
+  if (!grant.fillControl && (key === 'autofillSettings' || autofillKeys.some((name) => name === key)))
+    return 'autofill controls'
   return undefined
 }
 
@@ -78,12 +83,14 @@ export function validPrivacyChoice(input: PrivacyChoice | undefined): input is P
     (Object.keys(privacyControls) as PrivacyControl[]).every(
       (field) => input[field] === undefined || input[field] === true,
     ) &&
-    Object.keys(values).every(
-      (key) =>
-        isPrivacyKey(key) &&
-        !privacyApproval(input, key) &&
-        (key === 'webRTCIPHandlingPolicy' ? isRtcPolicy(values[key]) : typeof values[key] === 'boolean'),
-    )
+    Object.keys(values).every((key) => {
+      if (key !== 'autofillSettings' && !isPrivacyKey(key)) return false
+      if (privacyApproval(input, key)) return false
+      if (key === 'autofillSettings') return validFillRules(values[key])
+      return key === 'webRTCIPHandlingPolicy'
+        ? isRtcPolicy(values[key])
+        : typeof values[key] === 'boolean'
+    })
   )
 }
 
@@ -160,7 +167,11 @@ export function privacyDetails(state: State, id: string) {
   }
 }
 
-export function privacyEdit(action: 'get' | 'set' | 'clear', input: unknown, key?: PrivacyKey) {
+export function privacyEdit(
+  action: 'get' | 'set' | 'clear',
+  input: unknown,
+  key?: PrivacyKey | 'autofillSettings',
+) {
   if (!input || typeof input !== 'object' || Array.isArray(input))
     throw Error('Expected privacy setting details.')
   const record = input as Record<string, unknown>
@@ -172,6 +183,10 @@ export function privacyEdit(action: 'get' | 'set' | 'clear', input: unknown, key
   if (record.scope !== undefined && record.scope !== 'regular' && record.scope !== 'regular_only')
     throw Error('Only regular Profile settings are available.')
   if (action === 'set') {
+    if (key === 'autofillSettings') {
+      if (!validFillRules(record.value)) throw Error('Invalid or oversized autofill rule list.')
+      return record.value
+    }
     if (key === 'webRTCIPHandlingPolicy') {
       if (!isRtcPolicy(record.value)) throw Error('Expected a WebRTC IP handling policy.')
       return record.value
