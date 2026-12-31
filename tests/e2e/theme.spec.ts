@@ -1,4 +1,4 @@
-import { test, expect } from './browser'
+import { sidebarFill, test, expect } from './browser'
 import { pick, applicationAction } from './nativeMenu'
 test('the pad centers its controls, commits on dismissal and opens empty after removing the final swatch', async ({
   desktop: d,
@@ -107,7 +107,7 @@ test('the selected dark row loses its highlight and desktop translucency on blur
     row.evaluate((node) => {
       const css = getComputedStyle(node)
       return {
-        fill: css.backgroundColor,
+        fill: getComputedStyle(node, '::before').backgroundColor,
         shadow: css.boxShadow,
         opacity: Number(css.getPropertyValue('--window-opacity')),
       }
@@ -123,10 +123,7 @@ test('the selected dark row loses its highlight and desktop translucency on blur
   await expect(background.locator('.command')).toBeVisible()
   await expect.poll(read).toEqual({ fill: 'rgba(255, 255, 255, 0.1)', shadow: 'none', opacity: 1 })
   await expect(favorite).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)')
-  await expect(page.locator('.address').first()).toHaveCSS(
-    'background-color',
-    'rgba(255, 255, 255, 0.1)',
-  )
+  await sidebarFill(page.locator('.address').first()).toBe('rgba(255, 255, 255, 0.1)')
   const main = await d.app.browserWindow(page)
   await main.evaluate((w) => w.focus())
   await main.dispose()

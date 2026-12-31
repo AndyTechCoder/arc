@@ -200,10 +200,28 @@
   width: 100%;
   height: 36px;
   color: rgb(var(--rgb) / 0.63);
-  background: var(--tile-fill);
   border-radius: 12px;
-  overflow: hidden;
-  transition: background 0.15s;
+  /* Enough clearance for the mask's own antialiasing at the edge. */
+  overflow: clip;
+  overflow-clip-margin: 2px;
+}
+/* Stack the fills behind the row controls once per scroller. No extra
+   stacking context or visible mask is needed on an idle tab. */
+.address,
+.tab-stack {
+  isolation: isolate;
+}
+.address::before,
+.side-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.address::before {
+  transition: inherit;
+  background: var(--tile-fill);
 }
 .light-ink .sidebar .address:not(.empty) {
   color: rgb(255 255 255 / 65%);
@@ -213,7 +231,7 @@
     opacity: 0.65;
   }
 }
-.address:hover {
+.address:hover::before {
   background: var(--tile-hover);
 }
 .address-body {
@@ -654,10 +672,12 @@
 /* Slice our Core Animation samples through the flat part of the edge.
    Only the paint layer is masked. Drop indicators, focus rings, badges
    and the lifting shadow must remain free to extend outside the tile. */
+.address::before,
+.side-row::before,
 .favorite-surface,
 .favorite-panes {
   -webkit-mask-box-image: image-set(url('./favorite-mask-1x.png') 1x, url('./favorite-mask-2x.png') 2x)
-    17 fill / 17px stretch;
+    18 fill / 18px stretch;
 }
 .favorite-surface {
   position: absolute;
@@ -1022,31 +1042,41 @@
   letter-spacing: -0.022em;
   outline-offset: -1px;
   transition:
-    background 0.09s,
     box-shadow 0.12s,
     opacity 0.16s;
   app-region: no-drag;
 }
-.side-row:hover {
+.side-row::before {
+  /* Visibility holds through the fade out, then skips the mask at rest. */
+  transition:
+    background 0.09s,
+    visibility 0.09s;
+}
+.side-row:not(:hover, :active, .current, .editing, .multi, .drag-source, .drop-into)::before {
+  visibility: hidden;
+}
+.side-row:hover::before {
   background: var(--hover-fill);
 }
-.side-row:active {
+.side-row:active::before {
   background: var(--pressed-fill);
 }
 .side-row.current,
 .side-row.editing {
-  background: var(--active-fill);
   box-shadow: var(--active-shadow);
+}
+.side-row.current::before,
+.side-row.editing::before {
+  background: var(--active-fill);
 }
 .side-row.tab {
   color: var(--tab-ink, var(--ink));
   animation: arrive 0.19s var(--spring);
 }
-.side-row.multi:not(.current):not(.editing) {
+.side-row.multi:not(.current):not(.editing)::before {
   background: rgb(0 0 0 / 10%);
-  box-shadow: none;
 }
-.light-ink .side-row.multi:not(.current):not(.editing) {
+.light-ink .side-row.multi:not(.current):not(.editing)::before {
   background: rgb(255 255 255 / 10%);
 }
 .side-row.folder {
@@ -1213,16 +1243,12 @@
   visibility: hidden;
   opacity: 0;
 }
-.away:not(.current):not(.multi):hover:not(.editing) {
-  background: transparent;
-}
-.away:not(.current):not(.multi):hover:has(.return-pin:not(:hover))::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 0 30px;
-  border-radius: inherit;
+.away:not(.current):not(.multi):hover:has(.return-pin)::before {
+  left: 30px;
   background: var(--hover-fill);
-  pointer-events: none;
+}
+.away:not(.current):not(.multi):has(.return-pin:hover)::before {
+  background: transparent;
 }
 .return-pin:hover {
   background: var(--hover-fill);
@@ -1395,6 +1421,10 @@
 .side-row.tab[data-active-tab],
 .side-row.new-tab {
   transition: opacity 0.16s;
+}
+.side-row.tab[data-active-tab]::before,
+.side-row.new-tab::before {
+  transition: none;
 }
 .side-row.new-tab {
   font-weight: 505;
@@ -1817,7 +1847,7 @@
   -webkit-line-clamp: max(1, round(down, (var(--face-height) - 64px) / 16px, 1));
   -webkit-box-orient: vertical;
 }
-.side-row.drag-source:not(.current) {
+.side-row.drag-source:not(.current)::before {
   background: var(--hover-fill);
 }
 .drag-image .drag-close {
@@ -1832,7 +1862,7 @@
 .side-row.drag-source.current .row-close {
   display: grid;
 }
-.drop-before::before,
+.drop-before::after,
 .drop-after::after {
   position: absolute;
   content: '';
@@ -1846,20 +1876,20 @@
   pointer-events: none;
   z-index: 10;
 }
-.drop-before::before {
+.drop-before::after {
   top: -6px;
 }
 .drop-after::after {
   bottom: -6px;
 }
-.favorite.drop-before::before,
+.favorite.drop-before::after,
 .favorite.drop-after::after {
   width: 3px;
   top: 0;
   bottom: 0;
   height: auto;
 }
-.favorite.drop-before::before {
+.favorite.drop-before::after {
   left: -6px;
 }
 .favorite.drop-after::after {
@@ -1897,8 +1927,10 @@
   left: calc(50% + 6px);
   right: 0;
 }
-.side-row.folder.drop-into {
+.side-row.folder.drop-into::before {
   background: rgb(var(--rgb) / 0.14);
+}
+.side-row.folder.drop-into {
   box-shadow: inset 0 0 0 0.5px rgb(var(--rgb) / 0.05);
 }
 .drop-zone {
@@ -2366,8 +2398,10 @@
   --active-fill: rgb(255 255 255 / 0.16);
   --hover-fill: rgb(255 255 255 / 0.074);
 }
-.private-palette:not(.inactive) .side-row.new-tab.current {
+.private-palette:not(.inactive) .side-row.new-tab.current::before {
   background: rgb(255 255 255 / 0.195);
+}
+.private-palette:not(.inactive) .side-row.new-tab.current {
   color: var(--tab-ink);
 }
 .standalone:not(.edge) {

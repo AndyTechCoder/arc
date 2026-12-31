@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
-import { test, expect, mod, type Desktop } from './browser'
+import { sidebarFill, test, expect, mod, type Desktop } from './browser'
 import { applicationAction as menu, pick } from './nativeMenu'
 
 async function itinerary(d: Desktop, shortcuts: Record<string, string> = {}) {
@@ -62,9 +62,9 @@ test('Command selects a folder without opening it and Shift follows visible rows
   await row(trip).click(primary)
   await expect(row(trip)).toHaveAttribute('aria-expanded', 'false')
   await expect.poll(selected).toEqual([hotel, trip])
-  await expect(row(trip)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.1)')
+  await sidebarFill(row(trip)).toBe('rgba(0, 0, 0, 0.1)')
   await expect(row(trip)).toHaveCSS('box-shadow', 'none')
-  await expect(row(hotel)).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.68)')
+  await sidebarFill(row(hotel)).toBe('rgba(255, 255, 255, 0.68)')
   await row(trip).click()
   await expect(row(sites[0])).toBeVisible()
   await expect.poll(selected).toEqual([hotel, trip])
@@ -86,7 +86,7 @@ test('Command selects a folder without opening it and Shift follows visible rows
   })
   await expect(p.locator('.app')).toHaveClass(/light-ink/)
   await row(trip).hover()
-  await expect(row(trip)).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.1)')
+  await sidebarFill(row(trip)).toBe('rgba(255, 255, 255, 0.1)')
   await d.snap(info.outputPath('picked-folders-dark.png'))
   await row(hotel).click()
   await expect.poll(selected).toEqual([])

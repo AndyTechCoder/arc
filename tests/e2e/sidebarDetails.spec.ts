@@ -6,7 +6,7 @@ import { primaryPalette } from '../../src/shared/colors'
 import { createWorkspace, newFolder, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import type { CDPSession } from 'playwright'
-import { expect, mod, test, type Desktop } from './browser'
+import { sidebarFill, expect, mod, test, type Desktop } from './browser'
 
 // An Intel Mac's 1× Cocoa surface can wrap at the original 640-pixel
 // bottom edge during 2× emulation. Keep our tallest 740px measurement
@@ -939,14 +939,14 @@ test('hover on New Tab keeps the label muted and reserves the selected fill for 
   await row.click()
   await expect(row).toHaveAttribute('aria-pressed', 'true')
   await expect(row).not.toHaveCSS('box-shadow', 'none')
-  await expect(row).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.68)')
+  await sidebarFill(row).toBe('rgba(255, 255, 255, 0.68)')
   await p.keyboard.press('Escape')
   await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
   await expect(p.locator('.app')).toHaveClass(/light-ink/)
   await expect(p.locator('.space-name').first()).toHaveText('Work')
   const muted = await row.evaluate((el) => getComputedStyle(el).color)
   await row.hover()
-  await expect(row).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.09)')
+  await sidebarFill(row).toBe('rgba(255, 255, 255, 0.09)')
   await expect(row).toHaveCSS('box-shadow', 'none')
   await expect(row.locator('.new-tab-label')).toHaveCSS('color', muted)
   await d.snap(info.outputPath('new-tab-dark-hover.png'))
@@ -1148,6 +1148,7 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
     await expect(subtitle).toHaveCSS('opacity', '0.58')
     await expect(slash).toHaveCSS('opacity', '0')
     await expect(pin.locator('.row-close')).toBeHidden()
+    await sidebarFill(pin).toBe('rgba(0, 0, 0, 0)')
     expect(await subtitle.boundingBox()).toMatchObject({
       x: 44,
       y: bounds.y + 20.5,
@@ -1155,6 +1156,8 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
       height: 12,
     })
     await label.hover()
+    await sidebarFill(pin).toBe('rgba(255, 255, 255, 0.09)')
+    expect(await pin.evaluate((row) => getComputedStyle(row, '::before').left)).toBe('30px')
     await expect(label).toHaveCSS('transform', 'none')
     await expect(subtitle).toBeHidden()
     await expect(slash).toHaveCSS('opacity', '1')

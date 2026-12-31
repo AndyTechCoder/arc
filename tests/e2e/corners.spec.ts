@@ -65,3 +65,59 @@ test('sidebar and Library curves render with their calibrated continuous corners
   expect(await sheet.boundingBox()).toMatchObject({ width: 663, height: 612 })
   await sheet.screenshot({ path: info.outputPath('browser-corners.png'), scale: 'css' })
 })
+
+test('the address and selected row each paint one continuous edge behind their controls', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.mouse.move(600, 280)
+  // Use the real controls, with high contrast to isolate coverage. A
+  // second clip through the old radius darkens the edge considerably.
+  await p.addStyleTag({
+    content: `
+    .app .sidebar {
+      background: black !important;
+      --active-shadow: none;
+      --active-fill: white;
+      --tile-fill: white;
+    }
+    /* The localhost developer stripes cover the first two points. */
+    .app .sidebar .developer-outline { visibility: hidden; }
+  `,
+  })
+  const address = p.locator('.address').first()
+  const tab = p.locator('.side-row.tab.current').first()
+  await expect(tab).toBeVisible()
+  const path = info.outputPath('sidebar-edges.png')
+  await d.snap(path)
+  const boxes = [(await address.boundingBox())!, (await tab.boundingBox())!]
+  const viewport = await p.evaluate(() => innerWidth)
+  const { scale, readings } = await d.app.evaluate(
+    ({ nativeImage }, { path, boxes, viewport }) => {
+      const image = nativeImage.createFromPath(path)
+      const { width } = image.getSize()
+      const scale = width / viewport
+      const buf = image.toBitmap()
+      const readings = boxes.map((box) => {
+        const left = Math.round(box.x * scale)
+        const top = Math.round(box.y * scale)
+        return [7, 8, 9, 10, 12, 16, 19].map((x) => buf[4 * (top * width + left + x * scale)])
+      })
+      return { scale, readings }
+    },
+    { path, boxes, viewport },
+  )
+  // First pixel row of the 62 × 36 pt reference in corner-samples.swift.
+  expect([1, 2]).toContain(scale)
+  const coverage = scale === 2 ? [0, 0, 21, 90, 176, 238, 255] : [38, 93, 138, 174, 216, 247, 255]
+  for (const [index, samples] of readings.entries()) {
+    for (const [x, ink] of samples.entries())
+      expect(
+        Math.abs(ink - coverage[x]),
+        (index ? 'tab' : 'address') + ' sample ' + x,
+      ).toBeLessThanOrEqual(10)
+  }
+})

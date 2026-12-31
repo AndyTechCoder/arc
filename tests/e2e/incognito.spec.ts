@@ -1,4 +1,4 @@
-import { test, expect, mod } from './browser'
+import { sidebarFill, test, expect, mod } from './browser'
 import { resizeSidebar } from './resizeSidebar'
 import { applicationAction } from './nativeMenu'
 
@@ -106,7 +106,7 @@ test('a full-screen Incognito window keeps the empty card and floating sidebar d
     const first = p.getByRole('option').first()
     await expect(first).toContainText('Contact the Team')
     await expect(first).toHaveCSS('background-color', 'rgb(65, 72, 215)')
-    await expect(panel.locator('.new-tab')).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.196)')
+    await sidebarFill(panel.locator('.new-tab')).toBe('rgba(255, 255, 255, 0.196)')
     expect(await panel.locator('.private-badge').boundingBox()).toMatchObject({
       x: 19,
       y: 56,
