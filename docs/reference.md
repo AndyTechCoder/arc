@@ -5446,3 +5446,9 @@ The [tests](../tests/unit/arcSwitch.test.ts) cover both signed and unsigned flag
 [Arc for Mac](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) offers both Export All Easels and Export as Web Page. [The chooser](../src/main/easelFiles.ts) accepts multiple individual boards in one pass. Each board keeps its selected place in the preview and resolves only its own artwork. File, byte and board limits apply across the entire selection. A gallery scan or ZIP read needs a single selection.
 
 [File tests](../tests/unit/easelSource.test.ts) cover identical folder and picture names, unrelated pages and a linked folder. [The desktop test](../tests/e2e/arcSwitch.spec.ts) assigns an HTML board and a JSON board to different Profiles, tries an invalid replacement and verifies both destinations after restart.
+
+### 0.182.0 · Easels saved as images
+
+Arc’s [Export as Image](https://resources.arc.net/hc/en-us/articles/25583851606039-How-Do-I-Export-My-Data-from-Arc) writes a PNG or JPEG. [The file reader](../src/main/easelSource.ts) accepts these only when individually selected. A single picture gets its post-decode aspect ratio, space around it and no second canvas heading. A board saved as an image can reconnect by a unique matching title. Its original text and links are pixels.
+
+[Library tests](../tests/e2e/easelArchive.spec.ts) mix PNG, JPEG and a truncated picture. [Setup](../tests/e2e/arcSwitch.spec.ts) checks that the failed conversion blocks publication, verifies the keyboard action to omit it, and opens the saved picture after restart. The switch worker also rejects an incomplete image even if the review is bypassed.

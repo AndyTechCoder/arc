@@ -1478,6 +1478,7 @@ function Receipt({
                 ? [
                     quantity(r.easels.imported, 'Easel') + ' (' + r.easels.attached + ' reconnected)',
                     ...(r.easels.recovered ? [r.easels.recovered + ' from HTML'] : []),
+                    ...(r.easels.imageBoards ? [r.easels.imageBoards + ' image-only'] : []),
                     ...(r.easels.missing ? [quantity(r.easels.missing, 'missing picture')] : []),
                   ]
                 : []),
@@ -1800,7 +1801,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
   const board = useSwitchBoards(choice)
   const noteExport = useSwitchNotes(choice, step === 'options', !!board.status)
   const preparing = !!(board.status || noteExport.status)
-  const cannotStart = preparing || board.pending || board.oversize
+  const cannotStart = preparing || board.pending || board.blocked
   const [storedReport, finish] = useState<SwitchReport>()
   const [storedReports, listReports] = useState<SwitchReport[]>([])
   const owners = useUI((s) => s.data.profiles)
@@ -2594,6 +2595,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                     <small>
                       {description} · {quantity(doc.objects.length, 'object')}
                       {boards.selection.recovered?.includes(doc.id) && ' · From HTML'}
+                      {boards.selection.imageBoards?.includes(doc.id) && ' · Image only'}
                     </small>
                   </span>
                   <select
@@ -2649,7 +2651,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
             <small>{quantity(profileCount, 'Profile')} selected</small>
           ))}
         {step === 'options' &&
-          (board.oversize ? (
+          (board.blocked ? (
             <button
               className="switch-link"
               onClick={() => {
@@ -2658,7 +2660,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                 notice?.scrollIntoView({ block: 'center' })
               }}
             >
-              Review picture limit
+              {board.oversize ? 'Review picture limit' : 'Review images'}
             </button>
           ) : (
             <small>

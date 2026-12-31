@@ -194,14 +194,21 @@ export async function pictureCanvas<T extends HTMLCanvasElement | OffscreenCanva
   return canvas
 }
 export async function storePicture(file: File, max: number) {
+  return (await storePictureWithSize(file, max)).href
+}
+export async function storePictureWithSize(file: File, max: number) {
   const canvas = await pictureCanvas(file, max, document.createElement('canvas'))
-  const id = await request('capture', {
-    image: canvas.toDataURL(),
-    copy: false,
-    store: true,
-    name: file.name || 'Picture',
-  })
-  return 'arc-media://' + id
+  try {
+    const id = await request('capture', {
+      image: canvas.toDataURL(),
+      copy: false,
+      store: true,
+      name: file.name || 'Picture',
+    })
+    return { href: 'arc-media://' + id, width: canvas.width, height: canvas.height }
+  } finally {
+    canvas.width = 0
+  }
 }
 export async function imageInfo(href: string) {
   const asset = await loadImage(href)

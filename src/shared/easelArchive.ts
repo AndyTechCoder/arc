@@ -24,6 +24,7 @@ export interface LooseBoard {
   images?: [string, Uint8Array][]
   recovered?: boolean
   metadata?: BoardMetadata
+  imageOnly?: true
 }
 
 export type EaselInput =
@@ -35,6 +36,7 @@ export interface ImportedEasels {
   missing: number
   flattened: number
   recovered?: ID[]
+  imageBoards?: ID[]
   missingByBoard?: Record<ID, number>
 }
 type ImportItem = EaselObject['kind']
@@ -374,8 +376,30 @@ export function readableEasel(data: Uint8Array | undefined) {
   }
 }
 
+// Image exports have no original layer geometry. Center the normalized
+// picture without upscaling small boards or adding a second title.
+export function fitBoardImage(board: Easel, width: number, height: number) {
+  const item = board.objects[0]
+  if (
+    board.objects.length !== 1 ||
+    item?.kind !== 'image' ||
+    !item.href ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1
+  )
+    throw Error('This Easel image could not be opened.')
+  const scale = Math.min(1, (easelWidth - 100) / width, 1800 / height)
+  item.width = Math.max(1, width * scale)
+  item.height = Math.max(1, height * scale)
+  item.x = (easelWidth - item.width) / 2
+  item.y = 50
+}
+
 function files(input: EaselInput) {
   const recovered = new Set<string>()
+  const imageBoards = new Set<string>()
   const labels = new Map<string, BoardMetadata>()
   const bundles = new Map<string, string>()
   if ('boards' in input || !input.zip) {
@@ -389,6 +413,7 @@ function files(input: EaselInput) {
       const name = root + 'easel.json'
       entries.set(name, board.data)
       if (board.recovered) recovered.add(name)
+      if (board.imageOnly) imageBoards.add(name)
       if (board.metadata) labels.set(name, board.metadata)
       size += board.data.byteLength
       for (const [key, image] of board.images ?? []) {
@@ -399,7 +424,7 @@ function files(input: EaselInput) {
       if (size > MAX_ARCHIVE || entries.size > MAX_FILES)
         throw Error('Choose a smaller collection of Easels.')
     }
-    return { entries, recovered, labels, bundles }
+    return { entries, recovered, labels, bundles, imageBoards }
   }
   if (input.data.byteLength > MAX_ARCHIVE) throw Error('Choose an Easel archive smaller than 128 MB.')
   const viewers = new Map<string, string>()
@@ -507,10 +532,10 @@ function files(input: EaselInput) {
       recovered.add(key)
     }
   }
-  return { entries, recovered, labels, bundles }
+  return { entries, recovered, labels, bundles, imageBoards }
 }
 export function readCollection(input: EaselInput, profileId: ID): ImportedEasels {
-  const { entries, recovered, labels, bundles } = files(input)
+  const { entries, recovered, labels, bundles, imageBoards } = files(input)
   const pictureFor = siblingLookup(entries.keys())
   const stats: ImportedEasels = {
     documents: [],
@@ -576,6 +601,7 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
     if (total > 20_000) throw Error('Choose a smaller collection of Easels.')
     if (stats.missing > prior) (stats.missingByBoard ??= {})[doc.id] = stats.missing - prior
     if (recovered.has(name)) (stats.recovered ??= []).push(doc.id)
+    if (imageBoards.has(name)) (stats.imageBoards ??= []).push(doc.id)
     stats.documents.push(doc)
   }
   if (!stats.documents.length)

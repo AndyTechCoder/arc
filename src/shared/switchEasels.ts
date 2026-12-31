@@ -10,6 +10,7 @@ export interface EaselMatch {
 export interface SwitchBoard {
   title: string
   recovered: boolean
+  imageOnly?: boolean
   pictures: number[]
   matches: EaselMatch[]
   missing: number
@@ -35,6 +36,7 @@ export interface BoardReceipt {
   imported: number
   attached: number
   recovered: number
+  imageBoards?: number
   missing: number
 }
 

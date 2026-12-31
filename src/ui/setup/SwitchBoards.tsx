@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PanelsTopLeft } from 'lucide-react'
+import { PanelsTopLeft, TriangleAlert } from 'lucide-react'
 import { switchCopyName, type SwitchChoice, type SwitchPreview } from '../../shared/arcSwitch'
 import { ReviewPictures } from './ReviewPictures'
 import {
@@ -91,6 +91,11 @@ export function useSwitchBoards(choice?: SwitchChoice) {
   const current = conversion?.key === key ? conversion : undefined
   const pictures = current?.pictures
   const oversize = pictures === 'oversize'
+  const invalid = new Set<number>()
+  if (active && Array.isArray(pictures))
+    active.preview.documents.forEach((doc, i) => {
+      if (targets[i] && doc.imageOnly && !pictures[doc.pictures[0]]) invalid.add(i)
+    })
   const pending = !!key && !pictures
   const selection: BoardChoice | undefined =
     active && pictures && !oversize
@@ -113,6 +118,8 @@ export function useSwitchBoards(choice?: SwitchChoice) {
         ? 'Preparing picture ' + (current?.progress ?? 1) + ' of ' + used.size + '…'
         : '',
     oversize,
+    invalid,
+    blocked: oversize || invalid.size > 0,
     error,
     clear,
     choose,
@@ -140,11 +147,12 @@ export function SwitchBoards({
       {switchCopyName(p, choice)} · {p.directory}
     </option>
   ))
+  const firstInvalid = useRef<HTMLSelectElement>(null)
   const docs = active?.preview.documents ?? []
   const ready = board.selection ? board.selection.pictures.filter(Boolean).length : 0
   const lost =
     docs.reduce((n, doc, i) => n + (targets[i] ? doc.missing : 0), 0) +
-    (board.selection ? used.size - ready : 0)
+    (board.selection ? used.size - ready - board.invalid.size : 0)
   return (
     <section className="switch-card switch-boards" aria-label="Easels export">
       <div className="board-heading">
@@ -160,7 +168,7 @@ export function SwitchBoards({
                   docs.length +
                   ' included' +
                   (ready ? ' · ' + ready + (ready === 1 ? ' picture' : ' pictures') : '')
-                : 'Add a ZIP, folder or individual Easels.')}
+                : 'Add a ZIP, folder, board or exported image.')}
           </small>
         </span>
         {active && (
@@ -183,6 +191,27 @@ export function SwitchBoards({
           later from the receipt.
         </p>
       )}
+      {active && board.invalid.size > 0 && (
+        <div role="alert" className="switch-warning" data-picture-limit tabIndex={-1}>
+          <TriangleAlert size={16} aria-hidden="true" />
+          <span>
+            {board.invalid.size === 1
+              ? 'One image couldn’t be opened.'
+              : board.invalid.size + ' images couldn’t be opened.'}{' '}
+            <button
+              type="button"
+              className="switch-link"
+              disabled={!!status || waiting}
+              onClick={() => {
+                firstInvalid.current?.focus()
+                select(docs.map((_, i) => (board.invalid.has(i) ? '' : active.selected[i])))
+              }}
+            >
+              {board.invalid.size === 1 ? 'Leave this image out' : 'Leave unreadable images out'}
+            </button>
+          </span>
+        </div>
+      )}
       {error && (
         <p role="alert" className="switch-fine">
           {error}
@@ -193,6 +222,8 @@ export function SwitchBoards({
         <>
           <p className="switch-fine">
             Choose a Profile to save each board in its Library. Matching links keep their places.
+            {docs.some((d) => d.imageOnly) &&
+              ' PNG and JPEG boards contain one picture. Text and links stay part of the picture.'}
             {lost > 0 && ' ' + lost + ' missing ' + (lost === 1 ? 'picture.' : 'pictures.')}
             {active.preview.skipped > 0 && ' ' + active.preview.skipped + ' skipped.'}
             {active.preview.flattened > 0 && ' ' + active.preview.flattened + ' simplified.'}
@@ -239,10 +270,13 @@ export function SwitchBoards({
                   <small>
                     {note}
                     {doc.recovered && ' · From HTML'}
+                    {doc.imageOnly && (board.invalid.has(i) ? ' · Unreadable image' : ' · Image only')}
                   </small>
                 </span>
                 <select
                   aria-label={'Profile for ' + doc.title}
+                  ref={i === board.invalid.values().next().value ? firstInvalid : undefined}
+                  aria-invalid={board.invalid.has(i) || undefined}
                   disabled={!!status || waiting}
                   value={targets[i]}
                   onChange={(e) => {
