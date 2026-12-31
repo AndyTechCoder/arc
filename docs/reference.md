@@ -5474,3 +5474,13 @@ With empty local forms, Chrome for Testing 159.0.8154.107 reported `form_submit`
 [The isolated preload](../src/preload/navigationCause.ts) observes the source control and navigation type on trusted Navigation API events in the top frame. It sends a label alone, clears canceled actions and leaves the page’s navigation untouched. The [live entry list](../src/main/navigationKinds.ts) separates the type of the current event from the type used if you return to a replaced fragment. A page that submits a form into another frame or a new window can still appear as a link.
 
 [Extension tests](../tests/e2e/extensionNavigation.spec.ts) follow empty forms, cancellation, redirects, anchor changes, pushState and replaceState. [Unit tests](../tests/unit/navigationKinds.test.ts) cover ordered qualifiers and repeated visits to replaced addresses.
+
+### 0.186.0 · Back, Forward and restart in saved history
+
+A history extension in Chrome for Testing 159.0.8154.107 saw four `typed` visits to the same URL after one address entry and three returns. The URL’s typed count remained one. A submitted form repeated its type on Forward until a reload. Relaunching Chrome with its saved window added a `reload` visit to the selected page without increasing its URL count. Following a restored Forward entry also produced `reload`.
+
+[The history writer](../src/main/ipc.ts) uses the matching live page and Profile when it has no explicit Command Bar action. The [navigation list](../src/main/navigationKinds.ts) separates the transition from autocomplete credit and whether this visit can start a Top Sites segment. On restart, the existing saved list supplies the restored positions. When there is only one entry and no saved scroll offset, [the opening window](../src/main/index.ts) remembers the selected pane IDs until their first load. This requires no extra stored addresses.
+
+[Desktop tests](../tests/e2e/extensionHistory.spec.ts) read visits through an extension with only History access, compare Command Bar counts and install the extension after relaunch. They include a POST followed by a GET, returning to a typed redirect and restarting a single-page tab twice.
+
+A [cache test](../tests/unit/topSitesCache.test.ts) reproduces the late search error seen during a restart. Closing the reader invalidates pending Top Sites lookups in every Profile. A canceled read now returns the same empty result as a stale success. Active reads still report failures and allow a fresh attempt.

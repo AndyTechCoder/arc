@@ -73,6 +73,7 @@ export function startNavigation(
   })
   const { library } = ctx
   const { pageId, profileId, url } = launch
+  const reopening = ctx.restoredPages?.delete(pageId)
   const pending = ctx.pendingNavigation?.get(pageId)
   if (pending) ctx.pendingNavigation?.delete(pageId)
   const saved =
@@ -128,6 +129,9 @@ export function startNavigation(
   // Chromium handles history entries and navigation itself, including
   // repeated visits to one URL. Only the selected entry issues a request.
   const source = handoff ?? saved
+  if (saved && !handoff) liveKinds.get(guest)?.restore(saved.entries, saved.index)
+  else if (reopening && !launch.transition && !handoff && webURL(url))
+    liveKinds.get(guest)?.restore([{ url }], 0)
   if (source && (handoff || source.entries.length > 1)) {
     void history.restore({ entries: source.entries, index: source.index }).catch(() => {
       if (!guest.isDestroyed() && !guest.getURL() && !guest.isLoading())

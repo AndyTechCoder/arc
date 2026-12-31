@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import type { VisitKind } from '../shared/historyImport'
+import type { VisitAttribution, VisitKind } from '../shared/historyImport'
 import { webURL } from '../shared/webURL'
 
 type Position = { index: number; count: number; url?: string }
@@ -45,9 +45,27 @@ export const liveKinds = new WeakMap<WebContents, NavigationKinds>()
 export class NavigationKinds {
   private entries: (Entry | undefined)[] = []
   private lastClientRedirect = false
+  private recent?: { transition: VisitKind; attribution?: VisitAttribution }
   constructor(private previous: Position) {}
 
+  // A restored Chromium stack loads its selected document as a reload
+  // and uses reload + forward_back for the other saved entries. Seed
+  // their positions from the already validated, Profile-local snapshot.
+  restore(entries: readonly { url: string }[], index: number) {
+    this.forget()
+    if (!entries[index]) return
+    this.entries = entries.map(({ url }) => ({ url, kind: 'reload' }))
+    this.previous = { index, count: entries.length, url: entries[index].url }
+  }
+
+  // Page titles and favicons can arrive after another navigation. Only
+  // associate a counted visit with the currently committed address.
+  visit(url: string) {
+    return url === this.previous.url ? this.recent : undefined
+  }
+
   forget(index?: number) {
+    if (index === undefined || index === this.previous.index) this.recent = undefined
     if (index === undefined) {
       this.entries = []
       this.lastClientRedirect = false
@@ -115,6 +133,13 @@ export class NavigationKinds {
         : undefined
       this.previous = current
       this.lastClientRedirect = clientRedirect
+      // The History API reports the original kind again on Back or
+      // Forward. Autocomplete and Top Sites count only direct choices.
+      const indirect = traversal || redirected || clientRedirect
+      const attribution = indirect
+        ? { indirect: true, typedCredit: kind === 'typed' ? false : undefined }
+        : undefined
+      this.recent = { transition: kind, attribution }
     } else this.forget()
 
     const qualifiers: string[] = []

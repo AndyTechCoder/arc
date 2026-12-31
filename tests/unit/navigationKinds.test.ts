@@ -165,3 +165,49 @@ test('form submissions and client redirects survive traversal, their server redi
   assert.deepEqual(trail.update(position(0, 'result', 2), page), result('form_submit', 'forward_back'))
   assert.deepEqual(trail.update(position(1, 'again'), { ...page, intent: 'link' }), result('link'))
 })
+
+test('only the committed address supplies labels to stored visits, and returning does not earn typed credit', () => {
+  const trail = blank()
+  const page = { committed: true }
+  const typed = position(0, 'typed')
+  const form = position(1, 'result')
+  trail.update(typed, { ...page, intent: 'typed' })
+  assert.equal(trail.visit(typed.url)?.transition, 'typed')
+  assert.equal(trail.visit(typed.url)?.attribution, undefined)
+  assert.equal(trail.visit(form.url), undefined)
+  trail.update(form, { ...page, intent: 'form_submit' })
+  assert.equal(trail.visit(typed.url), undefined)
+  assert.equal(trail.visit(form.url)?.transition, 'form_submit')
+  trail.update({ ...typed, count: 2 }, page)
+  assert.deepEqual(trail.visit(typed.url), {
+    transition: 'typed',
+    attribution: { indirect: true, typedCredit: false },
+  })
+  trail.forget(0)
+  assert.equal(trail.visit(typed.url), undefined)
+  trail.update(form, page)
+  assert.equal(trail.visit(form.url)?.attribution?.indirect, true)
+  trail.forget()
+  assert.equal(trail.visit(form.url), undefined)
+})
+
+test('a session restores the whole saved stack as reloads and does not invent an address choice', () => {
+  const trail = blank()
+  const page = { committed: true }
+  const a = position(0, 'first', 3)
+  const b = position(1, 'second', 3)
+  const c = position(2, 'third', 3)
+  trail.restore([a, b, c], 1)
+  assert.equal(trail.visit(b.url), undefined)
+  assert.deepEqual(trail.update(b, page), result('reload'))
+  assert.deepEqual(trail.update(a, page), result('reload', 'forward_back'))
+  assert.deepEqual(trail.update(c, page), result('reload', 'forward_back'))
+  assert.deepEqual(trail.update(a, page), result('reload', 'forward_back'))
+  assert.deepEqual(
+    trail.update(position(1, 'fourth'), { ...page, intent: 'typed' }),
+    result('typed', 'from_address_bar'),
+  )
+  trail.restore([a], 0)
+  assert.deepEqual(trail.update(position(0, 'first'), page), result('reload'))
+  assert.deepEqual(trail.update(position(1, 'fourth'), page), result('link'))
+})
