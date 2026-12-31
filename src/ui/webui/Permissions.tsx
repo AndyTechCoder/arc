@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { BlockingControl, PictureControl } from './SiteControls'
 import { SlidersHorizontal, Download, PanelsTopLeft, X } from 'lucide-react'
 import { SiteIcon } from './SettingsIcons'
 import { SiteExceptionRow } from './SiteExceptionRow'
@@ -234,65 +235,93 @@ function PermissionDetail({
   )
 }
 
-export function SitePermissionRows({ profile: p, origin }: { profile: Profile; origin: string }) {
+function siteLabel(item: Permission) {
+  switch (item.key) {
+    case 'popups':
+      return 'Pop-ups and redirects'
+    case 'local-fonts':
+      return 'Fonts'
+    default:
+      return settingsPages[item.route]
+  }
+}
+
+export function SitePermissionRows({
+  profile: p,
+  origin,
+  details = false,
+}: {
+  profile: Profile
+  origin: string
+  details?: boolean
+}) {
   const grants = p.sites[origin]?.permissions
   const rules = matchingBlocks(p.blockedSitePatterns, origin, p.timedSiteBlocks)
   const restricted = useSiteRestrictions(p.id, origin)
   return categories.map((item) => {
     const owners = restricted?.[item.key]
     const rule = rules.find(([, keys]) => keys.includes(item.key))
+    const label = details ? siteLabel(item) : settingsPages[item.route]
+    const device = isDeviceType(item.key)
+    const sound = item.key === 'sound'
+    const blockLabel = sound ? 'Mute' : 'Block'
+    const byDefault = profileDefault(p, item.key)
     return (
-      <Row
-        key={item.key}
-        label={settingsPages[item.route]}
-        icon={item.icon}
-        detail={
-          owners?.length
-            ? 'Blocked by ' + owners.join(', ')
-            : rule && !siteGrant(grants, item.key)
-              ? ['Blocked by ' + rule[0], siteBlockDeadline(p, rule[0], item.key)]
-                  .filter(Boolean)
-                  .join(' · ')
-              : undefined
-        }
-      >
-        <select
-          aria-label={settingsPages[item.route]}
-          value={owners?.length ? 'deny' : (siteGrant(grants, item.key) ?? 'default')}
-          disabled={!!owners?.length}
-          onChange={(e) => {
-            const value = e.target.value
-            siteEdit(p.id, origin, (s) =>
-              setGrant(
-                (s.permissions ??= {}),
-                item.key,
-                value === 'default' ? undefined : (value as Grant),
-              ),
-            )
-          }}
+      <Fragment key={item.key}>
+        <Row
+          label={label}
+          icon={item.icon}
+          detail={
+            owners?.length
+              ? 'Blocked by ' + owners.join(', ')
+              : rule && !siteGrant(grants, item.key)
+                ? ['Blocked by ' + rule[0], siteBlockDeadline(p, rule[0], item.key)]
+                    .filter(Boolean)
+                    .join(' · ')
+                : undefined
+          }
         >
-          <option value="default">
-            {rule
-              ? 'Block'
-              : profileDefault(p, item.key) === 'deny'
-                ? 'Block'
-                : profileDefault(p, item.key) === 'allow'
-                  ? 'Allow'
-                  : 'Ask'}{' '}
-            {rule ? '(site rule)' : '(default)'}
-          </option>
-          <option
-            value="allow"
-            disabled={
-              (item.key === 'keyboardLock' || item.key === 'automatic-fullscreen') &&
-              !secureControlOrigin(origin)
-            }
+          <select
+            aria-label={label}
+            value={owners?.length ? 'deny' : (siteGrant(grants, item.key) ?? 'default')}
+            disabled={!!owners?.length}
+            onChange={(e) => {
+              const value = e.target.value
+              siteEdit(p.id, origin, (s) =>
+                setGrant(
+                  (s.permissions ??= {}),
+                  item.key,
+                  value === 'default' ? undefined : (value as Grant),
+                ),
+              )
+            }}
           >
-            {isDeviceType(item.key) ? 'Can ask' : 'Allow'}
-          </option>
-          <option value="deny">Block</option>
-        </select>
-      </Row>
+            <option value="default">
+              {rule || byDefault === 'deny'
+                ? blockLabel
+                : sound
+                  ? 'Automatic'
+                  : byDefault === 'allow'
+                    ? 'Allow'
+                    : 'Ask'}{' '}
+              {rule ? '(site rule)' : '(default)'}
+            </option>
+            {device && <option value="deny">Block</option>}
+            <option
+              value="allow"
+              disabled={
+                (item.key === 'keyboardLock' || item.key === 'automatic-fullscreen') &&
+                !secureControlOrigin(origin)
+              }
+            >
+              {device ? 'Ask' : 'Allow'}
+            </option>
+            {!device && <option value="deny">{blockLabel}</option>}
+          </select>
+        </Row>
+        {details && item.key === 'popups' && <BlockingControl profile={p} origin={origin} />}
+        {details && item.key === 'local-fonts' && <PictureControl profile={p} origin={origin} />}
+      </Fragment>
     )
   })
 }

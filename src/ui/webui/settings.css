@@ -619,12 +619,15 @@
 
 /* Chromium's site page has a 48 pt row pitch. The first-line label
    starts 96 pt into a desktop card. */
+/* Site information uses a 40px indent for storage and a second 36px
+   column for permission icons. */
 .web-settings[data-route='content/siteDetails'] .ws-toprow {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .web-settings[data-route='content/siteDetails'] .ws-toprow h2 {
   font-size: 14px;
-  color: var(--ws-fg);
+  color: var(--ws-muted);
+  letter-spacing: normal;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -640,27 +643,114 @@
 }
 .ws-site-details .site-grants {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   margin-top: 24px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ws-site-details .site-grants h3 {
+  margin-top: 2px;
 }
 .ws-site-details .ws-row {
   padding: 6px 0 6px 40px;
+  position: relative;
+}
+.ws-site-details .ws-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.ws-site-details .ws-row:has(.ws-detail) {
+  padding-block: 12px;
 }
 .ws-site-details .ws-row select {
+  appearance: none;
   width: 200px;
-  color: var(--ws-fg);
-  background-color: transparent;
-  border: 1px solid var(--ws-line-button);
-  padding-inline: 10px;
-  border-radius: 6px;
+  color: var(--ws-site-ink);
+  background: transparent;
+  border: 1px solid #c7c7c7;
+  padding: 0 20px 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  height: 36px;
+  flex: none;
+}
+.web-settings[data-dark='true'] .ws-site-details select {
+  border-color: #757575;
+}
+.ws-site-details .ws-row:has(select)::after {
+  content: '';
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #5f6368;
+  width: 7px;
+  height: 3.5px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+.web-settings[data-dark='true'] .ws-site-details .ws-row:has(select)::after {
+  background: #9aa0a6;
+}
+.ws-site-details select:disabled,
+.ws-site-details .ws-row:has(select:disabled)::after {
+  opacity: 0.6;
 }
 .ws-site-details .ws-row select option {
-  color: var(--ws-fg);
+  color: var(--ws-site-ink);
   background: var(--ws-card);
 }
-.ws-site-details .ws-row select:hover {
+.ws-site-details .ws-row select:enabled:hover {
   background-color: var(--ws-hover);
+}
+@media (forced-colors: active) {
+  .ws-site-details .ws-row select {
+    appearance: auto;
+  }
+  .ws-site-details .ws-row:has(select)::after {
+    display: none;
+  }
+}
+/* Empty quota does not account for local storage. Keep the action on
+   hover and keyboard focus even when we have no bytes to display. */
+@media (hover: hover) and (pointer: fine) {
+  .ws-site-details .site-usage[data-empty='true']:not(:hover, :focus-within) .ws-button {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.ws-site-decision :is(p, ul) {
+  margin: 0;
+  padding-inline: 20px;
+  overflow-wrap: anywhere;
+  color: var(--ws-second);
+}
+.ws-site-decision p {
+  line-height: 18px;
+}
+.ws-site-decision ul {
+  padding-top: 14px;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+.ws-site-decision li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  line-height: 20px;
+}
+.ws-site-decision li svg {
+  color: var(--ws-muted);
+  flex: none;
+}
+.ws-site-decision li:not(:last-child) svg {
+  color: #757575;
+}
+.web-settings .ws-site-decision:has(ul) .ws-actions {
+  padding-top: 16px;
 }
 .ws-site-confirm,
 .ws-active-dialog {
@@ -741,7 +831,7 @@
   }
   .ws-site-details .ws-row select {
     max-width: 48%;
-    padding-inline: 6px;
+    padding-left: 6px;
   }
 }
 

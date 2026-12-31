@@ -30,7 +30,7 @@ import { AllSites } from './Permissions'
 import { permissionCategory } from './SiteCategories'
 import { SiteIndex, type SiteReturn } from './SiteIndex'
 import { Privacy } from './Privacy'
-import { SiteDetails } from './SiteDetails'
+import { siteTitle, SiteDetails } from './SiteDetails'
 
 const keywords: Partial<Record<SettingsRoute, string>> = {
   '': 'import export html bookmarks your profile manage profile name account sidebar spaces',
@@ -299,13 +299,13 @@ export function BrowserSettings({
                       aria-label={'Back to ' + settingsPages[up]}
                       onClick={back}
                     >
-                      {category || route === 'content' || route === 'safetyCheck' ? (
+                      {origin || category || route === 'content' || route === 'safetyCheck' ? (
                         <SiteIcon name="cr:arrow-back" />
                       ) : (
                         <ArrowLeft size={20} />
                       )}
                     </button>
-                    <h2 title={origin}>{origin ? new URL(origin).host : settingsPages[route]}</h2>
+                    <h2 title={origin}>{origin ? siteTitle(origin) : settingsPages[route]}</h2>
                     {!origin && !category && (
                       <button
                         className="ws-round"

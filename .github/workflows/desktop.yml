@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac checkout, quiet permissions and Boost draft review
+      - name: Verify Mac site controls and switch review shortcuts
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test savedData.spec.ts quietRequests.spec.ts permissionCoverage.spec.ts siteExceptions.spec.ts arcSwitch.spec.ts popups.spec.ts boostPanel.spec.ts -g 'address picker|saved address can|address fill stops|street address|request display|location request|a collapsed|three explicit|Always Allow is per site|site actions menu|broad site exceptions|site exception dialog|a different window changing|site exception controls|reviewed Boost JavaScript|Boost draft|personal Boost CSS|cached Boosts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test siteControls.spec.ts siteDetails.spec.ts networkFailure.spec.ts arcSwitch.spec.ts -g 'site controls mirror|empty usage count|uses the Chromium select|All Site Settings opens|site content preferences|Apps on device|Site Details can measure quota|Site Details respects|a redirect loop|Switch searches download matches|Find in switch works|native Find command stays' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

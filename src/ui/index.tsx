@@ -37,6 +37,7 @@ import {
 import { forgetTranslationModels, translateFromMenu } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { moveLinkPreview } from './browser/LinkPreview'
+import { isSwitchFind } from './setup/switchFind'
 import { forgetSearch } from './browser/FindBar'
 import {
   pageById,
@@ -388,7 +389,11 @@ async function start() {
       return
     }
     if (get().shortcutRecording) return
-    if (get().intro && !['closeWindow', 'fullscreen', 'newWindow', 'settings', 'about'].includes(id))
+    if (
+      get().intro &&
+      !(get().panel?.kind === 'switchArc' && isSwitchFind(id)) &&
+      !['closeWindow', 'fullscreen', 'newWindow', 'settings', 'about'].includes(id)
+    )
       return
     execute(id)
   })

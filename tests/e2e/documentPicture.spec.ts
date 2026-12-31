@@ -156,7 +156,7 @@ test('floating document requests check activation, dimensions and the popup deci
   await p.locator('.site-card .site-preferences h3').hover()
   await p.getByLabel('All Site Settings', { exact: true }).click()
   const details = p.locator('.peek .ws-site-details')
-  await details.getByLabel('Pop-ups', { exact: true }).selectOption('deny')
+  await details.getByLabel('Pop-ups and redirects', { exact: true }).selectOption('deny')
   await p.getByRole('button', { name: 'Close Peek' }).click()
   await expect(details).toHaveCount(0)
   await d.ready('Hotel de Russie')

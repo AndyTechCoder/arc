@@ -1,3 +1,4 @@
+import { isSwitchFind, switchFind } from '../setup/switchFind'
 import { shortcutCode } from '../../shared/shortcutCode'
 import { saveArticle, showArticles } from './articles'
 import { visualBoost } from './boost'
@@ -591,6 +592,10 @@ export function execute(binding: string) {
   const { tab, space, page, profile } = current(state)
   const settingsData = state.data.settings
   const panel = state.panel
+  if (panel?.kind === 'switchArc' && isSwitchFind(id)) {
+    switchFind(id)
+    return
+  }
   if (id === 'about') {
     if (panel) dismiss()
     void request('window', 'about').catch(notifyError)
@@ -1162,7 +1167,7 @@ export function handleKey(event: KeyboardEvent) {
     else escape()
     return
   }
-  if (intro) return
+  if (intro && panel?.kind !== 'switchArc') return
   const stroke = keyStroke(
     {
       key: event.key,
@@ -1176,6 +1181,7 @@ export function handleKey(event: KeyboardEvent) {
     get().data.settings.shortcuts,
   )
   const cmd = actionFor(stroke, get().data.settings.shortcuts, isMac())
+  if (intro && !isSwitchFind(cmd)) return
   if (editor && (/^(Mod\+(?:Shift\+)?(Z|Left|Right|Up|Down|Backspace))$/.test(stroke) || !cmd)) return
   if (!editor && ['Mod+Z', 'Mod+Shift+Z'].includes(stroke)) {
     if (!panel && current().page?.url.startsWith('arc://easel/')) {

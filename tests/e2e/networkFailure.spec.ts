@@ -168,7 +168,7 @@ test('a redirect loop offers site settings without clearing data', async ({ desk
     await d.snap(info.outputPath('redirect-loop.png'))
     await failed.getByRole('button', { name: 'Try deleting your cookies' }).click()
     await expect(p.locator('.ws-site-details')).toBeVisible()
-    await expect(p.locator('.ws-toprow h2')).toHaveText(host)
+    await expect(p.locator('.ws-toprow h2')).toHaveText('http://' + host)
     expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
   } finally {
     server.closeAllConnections()
