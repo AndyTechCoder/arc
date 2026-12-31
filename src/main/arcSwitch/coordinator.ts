@@ -1,5 +1,6 @@
 import { app, dialog, nativeImage, screen } from 'electron'
 import { join } from 'node:path'
+import { openEasels } from '../easelFiles'
 import type { WindowOptions } from '../../shared/bridge'
 import { restoreFrame, type Reopening } from '../windowSession'
 import { canFocusChild } from '../desktopFrame'
@@ -200,9 +201,35 @@ class Job {
     })
   }
   private pageRequest?: { id: string; resolve: (result: SwitchResult) => void }
-  private closePageRequest() {
+  private boardRequest?: { id: string; resolve: (result: SwitchResult) => void }
+  private closePageRequest(keepBoard = false) {
     this.pageRequest?.resolve(cancelled)
     this.pageRequest = undefined
+    if (!keepBoard) {
+      this.boardRequest?.resolve(cancelled)
+      this.boardRequest = undefined
+    }
+  }
+  async reviewEasels(ticket: string) {
+    const current = () => this.live() && this.state === 'preview' && this.location.ticket === ticket
+    if (!current() || this.boardRequest) return error(unavailable)
+    this.expire(15 * 60_000)
+    try {
+      const input = await openEasels(this.ctx)
+      if (!input) return cancelled
+      if (!current() || !this.worker || this.boardRequest) return error(unavailable)
+      const id = uid()
+      this.expire(15 * 60_000)
+      this.worker.postMessage({
+        review: id,
+        request: { op: 'reviewEasels', ticket, input },
+      } satisfies SwitchInput)
+      return new Promise<SwitchResult>((resolve) => {
+        this.boardRequest = { id, resolve }
+      })
+    } catch {
+      return error('Couldn’t open this Easels export. Check the selection and try again.')
+    }
   }
   reviewPage(action: SwitchReviewRequest) {
     const { op, offset } = action
@@ -217,7 +244,7 @@ class Job {
       offset < 0
     )
       return error(unavailable)
-    this.closePageRequest()
+    this.closePageRequest(true)
     const id = uid()
     this.expire(15 * 60_000)
     const ticket = this.location.ticket
@@ -279,6 +306,11 @@ class Job {
     try {
       if ('error' in message) return this.finish(error(message.error))
       if ('review' in message) {
+        if (this.boardRequest?.id === message.review && this.state === 'preview') {
+          this.boardRequest.resolve(message.result)
+          this.boardRequest = undefined
+          return
+        }
         const request = this.pageRequest
         if (request && request.id === message.review && this.state === 'preview') {
           this.pageRequest = undefined
@@ -337,7 +369,10 @@ class Job {
           this.expire()
         }
         this.tx = new SwitchTransaction(app.getPath('userData'), store, library, message.bundle)
-        this.total = (message.bundle.report.counts.history ?? 0) + message.bundle.data.media.length
+        this.total =
+          (message.bundle.report.counts.history ?? 0) +
+          message.bundle.data.media.length +
+          (message.bundle.boardAssets?.length ?? 0)
         this.next()
         return
       }
@@ -419,11 +454,16 @@ class Job {
           this.tx.bundle.report.profiles.find((p) => p.id === message.profile)?.name
       } else if ('picture' in message) {
         const image = nativeImage.createFromBuffer(Buffer.from(message.bytes))
+        const board = this.tx.bundle.boardAssets?.includes(message.picture)
         if (image.isEmpty())
-          throw new SwitchError('A capture is unreadable. Try again with Captures unchecked.')
+          throw new SwitchError(
+            board
+              ? 'An Easel picture is unreadable. Try again without the export.'
+              : 'A capture is unreadable. Try again with Captures unchecked.',
+          )
         this.tx.picture(message.picture, image.toPNG())
         this.copied++
-        label = 'Saving Captures to your Library'
+        label = board ? 'Saving Easel pictures' : 'Saving Captures to your Library'
       } else throw new Error()
       if (performance.now() - this.lastUpdate > 80) {
         this.progress({ stage: 'copying', label, step: this.copied, total: this.total })
@@ -647,6 +687,7 @@ export async function switchArc(
       action.op === 'boostCSS'
     )
       return await job.reviewPage(action)
+    if (action.op === 'reviewEasels') return await job.reviewEasels(action.ticket)
     if (action.op === 'inspect') return await job.inspect()
     if (action.op === 'sidebar' || action.op === 'archiveVersion' || action.op === 'windowVersion')
       return await job.compare(action.name, action.op)

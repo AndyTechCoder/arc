@@ -6,7 +6,7 @@ import { postcardPDF } from './pdfFixture'
 import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, rename, utimes, writeFile } from 'node:fs/promises'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { zipSync, strToU8 } from 'fflate'
@@ -8915,4 +8915,157 @@ test('Switch preserves address and payment exclusions by site and Profile across
   await show('Client work')
   await check('shop.forms.example.test', true, true, studio)
   expect(await readFile(prefs, 'utf8')).toBe(original)
+})
+
+test('Switch previews an Easels export and saves reviewed boards with the sidebar and their own pictures', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  const archive = join(d.profile, 'Arc Easels.zip')
+  const cover = new Resvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="31" height="19"><rect width="31" height="19" fill="#2044fc"/></svg>',
+  )
+    .render()
+    .asPng()
+  const files = zipSync({
+    'Collection/Board/easel.json': strToU8(
+      JSON.stringify({
+        title: 'Moodboard',
+        easelID: 'sample-board',
+        objects: [
+          {
+            frame: { x: 0.1, y: 0.2, width: 0.3, height: 0.2 },
+            content: { type: 'image', src: 'images/cover.png', altText: 'Ultramarine' },
+          },
+        ],
+      }),
+    ),
+    'Collection/Board/images/cover.png': cover,
+    'Collection/Plan/index.html': strToU8(
+      '<script type="application/json" id="easel-data">{"title":"Work plan","objects":[]}</script>',
+    ),
+    'Collection/Other/easel.json': strToU8(JSON.stringify({ title: 'Not selected', objects: [] })),
+  })
+  await writeFile(archive, files)
+  const assets = () => readdir(join(d.profile, 'Captures')).catch(() => [])
+  const before = await assets()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const picker = modal(d).getByRole('region', { name: 'Easels export' })
+  await folderPicker(d, archive)
+  await button(d, 'Add Easels…').click()
+  const board = picker.getByLabel('Profile for Moodboard')
+  await expect(board).toHaveValue('', { timeout: 15_000 })
+  await expect(picker.getByText('More than one match')).toBeVisible()
+  await expect(picker.getByText(/From HTML/)).toBeVisible()
+  await picker.getByLabel('Assign all boards').selectOption({ label: 'Studio · Profile 2' })
+  await expect(picker).toContainText('3 of 3 included')
+  await picker.getByLabel('Assign all boards').selectOption('auto')
+  await expect(picker).toContainText('0 of 3 included')
+  await board.selectOption({ label: 'Home · Default' })
+  await picker.getByLabel('Profile for Work plan').selectOption({ label: 'Studio · Profile 2' })
+  await expect(picker).toContainText('2 of 3 included')
+  await expect(picker).toContainText('1 picture')
+  await button(d, 'Back').click()
+  await button(d, 'Continue').click()
+  await expect(picker).toContainText('2 of 3 included')
+  await folderPicker(d, '')
+  await button(d, 'Replace…').click()
+  await expect(button(d, 'Start Switch')).toBeEnabled()
+  await expect(picker).toContainText('2 of 3 included')
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-add-easels.png'))
+  expect(await assets()).toEqual(before)
+  expect(Object.values((await d.snapshot()).docs).some((b) => b.title === 'Moodboard')).toBe(false)
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await expect(modal(d).getByText('2 Easels imported · 1 reconnected')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const home = data.profiles.find((p) => p.name === 'Home')!
+  const studio = data.profiles.find((p) => p.name === 'Studio')!
+  const docs = Object.values(data.docs)
+  const saved = docs.find((doc) => doc.title === 'Moodboard')
+  expect(saved).toMatchObject({ type: 'easel', profileId: home.id, arcSource: 'sample-board' })
+  if (saved?.type !== 'easel') throw Error('Missing Easel')
+  const picture = saved.objects[0].href
+  expect(picture).toMatch(/^arc-media:\/\/[a-f0-9-]+$/)
+  const key = picture!.slice('arc-media://'.length)
+  expect(data.media.some((v) => v.id === key)).toBe(false)
+  const stored = join(d.profile, 'Captures', key + '.png')
+  expect(
+    await d.app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), stored),
+  ).toEqual({ width: 31, height: 19 })
+  expect(docs.find((b) => b.title === 'Work plan')?.profileId).toBe(studio.id)
+  expect(docs.some((b) => b.title === 'Not selected')).toBe(false)
+  expect(Object.values(home.pendingDocuments ?? {}).some((v) => v.type === 'easel')).toBe(false)
+  expect(Object.values(studio.pendingDocuments ?? {}).some((v) => v.type === 'easel')).toBe(true)
+  expect(
+    Object.values(data.items).some(
+      (v) =>
+        v.kind === 'tab' && v.pages.length === 2 && v.pages[1].home?.url === 'arc://easel/' + saved.id,
+    ),
+  ).toBe(true)
+  expect(Buffer.from(await readFile(archive)).equals(files)).toBe(true)
+  const restored = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  expect(
+    restored.stage === 'done' && restored.report.profiles.find((p) => p.id === home.id)?.easels,
+  ).toMatchObject({ imported: 1, attached: 1 })
+})
+
+test('Switch can replace, remove and cancel a reviewed Easels export without writing pictures or closing the Arc preview', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  const file = join(d.profile, 'Easel.zip')
+  const board = (title: string) =>
+    writeFile(
+      file,
+      zipSync({
+        'easel.json': strToU8(JSON.stringify({ title, easelID: 'sample-board', objects: [] })),
+      }),
+    )
+  const prior = await d.snapshot()
+  const assets = () => readdir(join(d.profile, 'Captures')).catch(() => [])
+  const before = await assets()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await folderPicker(d, file)
+  await board('April')
+  await button(d, 'Add Easels…').click()
+  const picker = modal(d).getByRole('region', { name: 'Easels export' })
+  const april = picker.getByLabel('Profile for April')
+  await april.selectOption({ label: 'Home · Default' })
+  await writeFile(file, 'not a ZIP')
+  await button(d, 'Replace…').click()
+  await expect(picker.getByRole('alert')).toContainText('Easels export')
+  await expect(picker).toContainText('1 of 1 included')
+  await board('May')
+  await button(d, 'Replace…').click()
+  await expect(april).toHaveCount(0)
+  await expect(picker.getByLabel('Profile for May')).toHaveValue('')
+  await button(d, 'Remove Easels export').click()
+  await expect(picker.getByLabel('Profile for May')).toHaveCount(0)
+  await button(d, 'Add Easels…').click()
+  await picker.getByLabel('Profile for May').selectOption({ label: 'Studio · Profile 2' })
+  await d.page.keyboard.press('Escape')
+  await expect(modal(d)).toHaveCount(0)
+  expect(await assets()).toEqual(before)
+  const current = await d.snapshot()
+  expect(current.profiles).toEqual(prior.profiles)
+  expect(current.docs).toEqual(prior.docs)
+  expect((await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))).stage).toBe(
+    'empty',
+  )
 })

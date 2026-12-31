@@ -301,9 +301,13 @@ test('ZIP recovery prefers intact boards, uses the inert viewer data and keeps p
 test('viewer recovery needs exactly one Arc JSON data block and never treats executable scripts as boards', () => {
   const obj = '{"title":"Test","objects":[]}'
   const element = '<script id="easel-data" type="application/json">' + obj + '</script>'
+  const reordered = "<script type='application/json'\n id = 'easel-data'>" + obj + '</script>'
+  assert.equal(zip({ 'Board/index.html': strToU8(reordered) }).documents[0].title, 'Test')
   for (const markup of [
     obj,
     element + element,
+    reordered + element,
+    reordered.replace('<script ', '<script src="remote" '),
     element.replace('application/json', 'text/javascript'),
     element.replace('easel-data', 'data'),
     element.replace('</script>', ''),

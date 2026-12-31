@@ -1,4 +1,5 @@
 import { ReviewFind } from './ReviewFind'
+import { SwitchBoards, useSwitchBoards } from './SwitchBoards'
 import { switchFind } from './switchFind'
 import { pageFormatTitle } from '../../shared/pageFormats'
 import { rtcPolicyLabels } from '../../shared/rtcPolicy'
@@ -412,7 +413,9 @@ function Options({
   preview,
   choice,
   update,
+  board,
 }: {
+  board: ReturnType<typeof useSwitchBoards>
   preview: SwitchPreview
   choice: SwitchChoice
   update: (value: SwitchChoice) => void
@@ -544,6 +547,7 @@ function Options({
       </p>
       {sync}
       {recovery}
+      <SwitchBoards board={board} choice={choice} preview={preview} />
       {categories.length > 0 && (
         <section className="switch-card switch-list">
           {categories.map(([id, title, body]) => (
@@ -1045,8 +1049,8 @@ function Options({
       </section>
       <Notes items={preview.problems} />
       <p className="switch-fine">
-        Extensions, passwords, addresses and Easels have an extra step. Sign in again on websites.
-        Payment cards and active sessions stay in Arc.
+        Extensions, passwords and addresses have an extra step. Sign in again on websites. Payment cards
+        and active sessions stay in Arc.
       </p>
     </>
   )
@@ -1410,6 +1414,15 @@ function Receipt({
           ].join(' · ')}
         </p>
       </div>
+      {report.profiles.some((p) => p.easels) && (
+        <p className="switch-fine">
+          {quantity(
+            report.profiles.reduce((n, p) => n + (p.easels?.imported ?? 0), 0),
+            'Easel',
+          )}{' '}
+          imported · {report.profiles.reduce((n, p) => n + (p.easels?.attached ?? 0), 0)} reconnected
+        </p>
+      )}
       {report.windowDate && (
         <p className="switch-fine">Restored the window layout from {report.windowDate}.</p>
       )}
@@ -1442,6 +1455,13 @@ function Receipt({
               quantity(r.spaces, 'Space'),
               quantity(r.pages, 'page'),
               quantity(r.folders, 'folder'),
+              ...(r.easels
+                ? [
+                    quantity(r.easels.imported, 'Easel') + ' (' + r.easels.attached + ' reconnected)',
+                    ...(r.easels.recovered ? [r.easels.recovered + ' from HTML'] : []),
+                    ...(r.easels.missing ? [quantity(r.easels.missing, 'missing picture')] : []),
+                  ]
+                : []),
               ...(r.pausedSearchCount
                 ? [quantity(r.pausedSearchCount, 'Site Search shortcut') + ' kept inactive']
                 : []),
@@ -1748,6 +1768,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
   const [progress, track] = useState<SwitchProgress>()
   const [preview, review] = useState<SwitchPreview>()
   const [choice, update] = useState<SwitchChoice>()
+  const board = useSwitchBoards(choice)
   const [storedReport, finish] = useState<SwitchReport>()
   const [storedReports, listReports] = useState<SwitchReport[]>([])
   const owners = useUI((s) => s.data.profiles)
@@ -2057,11 +2078,13 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
   }
   const profileCount = (choice?.profiles.length ?? 0) + (choice?.recover?.length ?? 0)
   async function apply() {
-    if (!choice || !profileCount || profileCount > 100 || busy) return
+    if (!choice || !profileCount || profileCount > 100 || busy || board.status) return
     track(undefined)
     show('copying')
     try {
-      const result = await request('switchArc', { op: 'apply', choice })
+      const submitted = board.selection ? { ...choice, easels: board.selection } : choice
+      const result = await request('switchArc', { op: 'apply', choice: submitted })
+      board.clear()
       if (result.stage !== 'done') return back(result.stage === 'error' ? result.message : '')
       pending.current = undefined
       finish(result.report)
@@ -2393,7 +2416,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
           </>
         )}
         {step === 'options' && choice && preview && (
-          <Options preview={preview} choice={choice} update={update} />
+          <Options preview={preview} choice={choice} update={update} board={board} />
         )}
         {step === 'done' && report && reports.length > 1 && (
           <label className="switch-select switch-receipt">
@@ -2650,7 +2673,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
           <>
             <button
               className="secondary"
-              disabled={busy && progress?.stage === 'finishing'}
+              disabled={!!board.status || (busy && progress?.stage === 'finishing')}
               onClick={() =>
                 step === 'options' ? show('profiles') : step === 'profiles' ? back() : close()
               }
@@ -2672,7 +2695,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
               </button>
             )}
             {step === 'options' && (
-              <button className="primary" onClick={apply}>
+              <button className="primary" disabled={!!board.status} onClick={apply}>
                 Start Switch
               </button>
             )}

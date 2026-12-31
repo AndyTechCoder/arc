@@ -26,6 +26,8 @@ import {
   reconnectLocalFile,
 } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
+import { reviewBoards, stageBoards } from '../../src/main/arcSwitch/easels'
+import { boardTargets } from '../../src/shared/switchEasels'
 import { localDay } from '../../src/shared/membership'
 import { dnsProviders } from '../../src/shared/dns'
 import { packageIcon, packageTitle } from '../../src/main/arcSwitch/extensionNames'
@@ -8617,4 +8619,164 @@ test('Switch reads only selected Profiles’ site autofill limits and leaves pat
   assert.equal(run(a.id, false).data.profiles[0].fillBlocks, undefined)
   assert.equal(run(b.id, true).data.profiles[0].fillBlocks, undefined)
   assert.deepEqual(hash(), before)
+})
+
+test('reviewing an Easels export keeps the source and unpublished pictures apart until the switch commits', async (t) => {
+  const { root, home, store, lib, read, hash } = fixture(t)
+  addDocumentFixture(root)
+  const before = hash()
+  const plan = read()
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id, other.id],
+    categories: [],
+    reopen: false,
+  }
+  const image = plan.captures[0].bytes
+  const frame = { x: 0.1, y: 0.2, width: 0.35, height: 0.3 }
+  const input = {
+    zip: false,
+    name: 'easel.json',
+    data: Buffer.from(
+      JSON.stringify({
+        easelID: 'sample-board',
+        title: 'New board title',
+        objects: [
+          { frame, content: { type: 'image', src: 'images/1.png' } },
+          { frame, content: { type: 'image', src: 'images/1.png' } },
+        ],
+      }),
+    ),
+    images: [['images/1.png', image] as [string, Uint8Array]],
+  }
+  const { source, images } = reviewBoards(choice.ticket, plan.profiles, input)
+  const { preview } = source
+  assert.deepEqual(boardTargets(preview, choice, []), [''])
+  assert.deepEqual(boardTargets(preview, { ...choice, profiles: [first.id] }, []), [first.id])
+  assert.deepEqual(boardTargets(preview, { ...choice, profiles: [other.id] }, [first.id]), [''])
+  assert.equal(images.length, 1)
+  assert.deepEqual(preview.documents[0].pictures, [0])
+  assert.equal(Object.keys(store.data.docs).length, 0)
+  const selected = { token: preview.token, targets: [first.id], pictures: images }
+  function stage() {
+    const bundle = prepareSwitch(plan, choice)
+    const assets = stageBoards(bundle, source, selected)
+    assert.equal(assets.size, 1)
+    assert.equal(bundle.data.media.length, 0)
+    const [picture] = assets
+    const path = join(home, 'Captures', picture[0] + '.png')
+    assert.ok(!existsSync(path))
+    const tx = new SwitchTransaction(home, store, lib, bundle)
+    return { tx, bundle, path, picture }
+  }
+  const short = stage()
+  assert.throws(() => short.tx.finish(), /capture/i)
+  await short.tx.cancel()
+  const interrupted = stage()
+  interrupted.tx.picture(...interrupted.picture)
+  assert.ok(existsSync(interrupted.path))
+  await recoverSwitch(home, store, lib)
+  assert.ok(!existsSync(interrupted.path))
+  assert.equal(Object.keys(store.data.docs).length, 0)
+  const { tx, path, picture, bundle } = stage()
+  tx.picture(...picture)
+  tx.finish()
+  const board = Object.values(store.data.docs)[0]
+  assert.ok(board.type === 'easel' && board.profileId === first.id)
+  assert.equal(board.objects.length, 2)
+  assert.ok(board.objects.every((obj) => obj.href === 'arc-media://' + picture[0]))
+  assert.ok(existsSync(path))
+  assert.deepEqual(bundle.report.profiles[0].easels, {
+    imported: 1,
+    attached: 1,
+    recovered: 0,
+    missing: 0,
+  })
+  assert.equal(bundle.report.profiles[1].easels, undefined)
+  assert.ok(
+    Object.values(store.data.profiles.find((p) => p.id === other.id)!.pendingDocuments!).some(
+      (v) => v.type === 'easel',
+    ),
+  )
+  assert.deepEqual(hash(), before)
+  validateWorkspace(store.data)
+})
+
+test('Easels from another selection cannot enter a switch or choose a destination outside its Profiles', (t) => {
+  const { plan, store } = fixture(t)
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id],
+    categories: [],
+    reopen: false,
+  }
+  const bundle = prepareSwitch(plan, choice)
+  const { source } = reviewBoards(choice.ticket, plan.profiles, {
+    zip: false,
+    name: 'board.json',
+    data: Buffer.from(JSON.stringify({ title: 'No matching pin', objects: [] })),
+  })
+  const selection = { token: source.preview.token, targets: [first.id], pictures: [] }
+  for (const targets of [[], [''], [other.id], [first.id, first.id], [store.data.profiles[0].id]])
+    assert.throws(() => stageBoards(bundle, source, { ...selection, targets }), /selection changed/)
+  assert.throws(() => stageBoards(bundle, source, { ...selection, token: uid() }), /selection changed/)
+  assert.throws(() => stageBoards(bundle, { ...source, ticket: uid() }, selection), /selection changed/)
+  assert.throws(() => stageBoards(bundle, undefined, selection), /selection changed/)
+  assert.deepEqual(Object.keys(bundle.data.docs), [])
+  const row = source.preview.documents[0]
+  row.matches = [{ owner: other.id, archive: false, byTitle: false }]
+  assert.deepEqual(boardTargets(source.preview, choice, []), [''])
+  row.matches = [{ owner: first.id, archive: true, byTitle: false }]
+  assert.deepEqual(boardTargets(source.preview, choice, []), [''])
+  assert.deepEqual(boardTargets(source.preview, { ...choice, categories: ['archive'] }, []), [first.id])
+  assert.deepEqual(boardTargets(source.preview, { ...choice, categories: ['archive'] }, ['']), [''])
+})
+
+test('Switch avoids choosing between duplicate Easels and accounts for missing pictures only in selected boards', (t) => {
+  const { root, read } = fixture(t)
+  addDocumentFixture(root)
+  const plan = read()
+  const owner = plan.profiles[0].id
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [owner],
+    categories: [],
+    reopen: false,
+  }
+  const board = (name: string, src: string) => ({
+    name,
+    data: Buffer.from(
+      JSON.stringify({
+        easelID: 'sample-board',
+        title: name,
+        objects: [
+          { frame: { x: 0.1, y: 0.2, width: 0.35, height: 0.3 }, content: { type: 'image', src } },
+        ],
+      }),
+    ),
+  })
+  const { source } = reviewBoards(choice.ticket, plan.profiles, {
+    name: 'Collection',
+    boards: [board('April/easel.json', 'images/april.png'), board('May/easel.json', 'images/may.png')],
+  })
+  assert.deepEqual(boardTargets(source.preview, choice, []), ['', ''])
+  const bundle = prepareSwitch(plan, choice)
+  stageBoards(bundle, source, { token: source.preview.token, targets: [owner, owner], pictures: [] })
+  assert.deepEqual(bundle.report.profiles[0].easels, {
+    imported: 2,
+    attached: 0,
+    recovered: 0,
+    missing: 2,
+  })
+  assert.equal(Object.keys(bundle.data.docs).length, 2)
+  const again = prepareSwitch(plan, choice)
+  stageBoards(again, source, { token: source.preview.token, targets: [owner, ''], pictures: [] })
+  assert.deepEqual(again.report.profiles[0].easels, {
+    imported: 1,
+    attached: 1,
+    recovered: 0,
+    missing: 1,
+  })
 })
