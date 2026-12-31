@@ -163,7 +163,6 @@ function ActionKeys({ id }: { id: string }) {
   const keys = useUI((s) => s.data.settings.shortcuts)
   if (id === 'settings' || id === 'reveal') return null
   if (id === 'quit') return isMac() ? <kbd>⌘Q</kbd> : null
-  if (id === 'newFolder' && isMac() && !Object.hasOwn(keys, id)) return null
   const binding = id === 'settings:General' ? 'settings' : actionBinding(id)
   // Arc uses a decorative heart here. It has no keyboard equivalent.
   if (id === 'defaultBrowser' && isMac() && !Object.hasOwn(keys, id))

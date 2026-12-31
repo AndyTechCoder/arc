@@ -8884,3 +8884,15 @@ test('changing the switch selection rechecks Note suggestions and keeps delibera
   )
   assert.notEqual(noteScope(choice), noteScope({ ...choice, categories: ['notes', 'archive'] }))
 })
+
+test('an explicit Mac Option Shift Command N binding for New Folder survives a switch', () => {
+  const { shortcuts, labels, skipped } = readShortcuts({
+    userOverrides: {
+      newFolder: { shortcut: { deviceIndependentModifierFlags: 0x1a0000, keyEquivalent: 'n' } },
+    },
+  })
+  assert.equal(skipped, 0)
+  assert.deepEqual(shortcuts, { newFolder: 'Mod+Alt+Shift+N' })
+  assert.equal(labels.length, 1)
+  assert.match(labels[0], /New Folder/)
+})

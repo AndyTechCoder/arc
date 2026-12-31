@@ -5384,3 +5384,7 @@ The [reader](../src/main/arcSwitch/easels.ts) associates the export with the cur
 The [picture review](../src/ui/setup/ReviewPictures.ts) converts one picture at a time in the sandbox. It keeps converted pixels only for the current selection. Changing the destination Profile can reuse those pixels. Leaving a board out drops unneeded pictures. If the selected PNGs exceed 128 MB, you can adjust the selection in place.
 
 [Unit checks](../tests/unit/easelArchive.test.ts) exercise the combined byte limit, reuse, cancellation and unreadable images. A [desktop check](../tests/e2e/arcSwitch.spec.ts) holds a real canvas conversion open while assigning a different board. The late result is discarded, the third board’s picture stays undecoded and only the selected board’s 83 × 20 picture reaches the new Profile.
+
+### 0.172.0 · New Folder shortcut on Mac
+
+The visible [Arc Tabs menu](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L312) and [Actions recording](https://github.com/crabrowser/cra/issues/3208) show New Folder without a key equivalent. The [shortcut experiment](https://github.com/crabrowser/cra/issues/2516) uses an assigned key. The Mac default now leaves it unassigned in the menu, Actions, Settings and key handler. In particular, the [switch](../tests/unit/arcSwitch.test.ts) keeps an explicit ⌥⇧⌘N assignment. The desktop checks cover a custom shortcut with [one active tab or several selected tabs](../tests/e2e/sidebarSelection.spec.ts).
