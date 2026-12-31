@@ -206,7 +206,10 @@ test('download managers may suggest a stem, keeping the type and the user’s co
   for (const filename of [
     '../Private.txt',
     '/tmp/Private.txt',
-    'Folder/Private.txt',
+    'Folder/../Private.txt',
+    'App.app/Private.txt',
+    'Folder/Private.command',
+    'Folder/.hidden.txt',
     'Folder\\Private.txt',
     '.secrets.txt',
     'Notes.command',
@@ -295,6 +298,9 @@ test('extension download suggestions may name visible subfolders but never a pat
     folders: ['Travel 50_'],
     name: 'Plate_20.jpg',
   })
-  // Page-initiated automatic saves are still leaf-only.
-  assert.equal(filenameSuggestion('Photo.jpg', { filename: 'Summer/Photo.jpg' }), undefined)
+  assert.deepEqual(filenameSuggestion('Photo.jpg', { filename: 'Summer/50%/Photo.jpg' }), {
+    filename: 'Photo.jpg',
+    folders: ['Summer', '50%'],
+    prompt: true,
+  })
 })

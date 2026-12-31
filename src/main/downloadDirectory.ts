@@ -46,8 +46,8 @@ export async function downloadRoot(folder: string) {
   return asDirectory(await realpath(folder), stat)
 }
 
-// Preserve folder structure only for an explicitly requested download.
-// Chromium and the extension never choose an absolute filesystem path.
+// Folder suggestions require a Save dialog. Neither the server nor
+// an extension can choose an absolute filesystem path.
 export function visibleName(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -70,8 +70,7 @@ function folderName(name: string) {
 
 export function suggestedFile(value: unknown) {
   if (typeof value !== 'string' || Buffer.byteLength(value) > 1024) return
-  // Chromium makes percent signs literal underscores before validation.
-  const parts = value.replaceAll('%', '_').split('/')
+  const parts = value.split('/')
   const name = parts.pop()
   if (
     !visibleName(name) ||

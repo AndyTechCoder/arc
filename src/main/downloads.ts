@@ -604,6 +604,8 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         data.insecure = true
       }
       let message: string | undefined
+      let folders: string[] | undefined
+      let accepted = current
       if (determine) {
         if (!transfer.item && data.state !== 'completed') return cancel()
         // The network may finish before the reply. Keep the original
@@ -623,14 +625,18 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
           suggested = true
           ask ||= choice.prompt
           message = 'Filename suggested by ' + choice.manager
+          if (choice.folders) {
+            folders = choice.folders
+            accepted = () => current() && choice.current()
+          }
         }
       }
       const chosen =
         request?.target ??
         (ask
-          ? await chooseHeldFile(chooser, profileId, filename, current, { message })
+          ? await chooseHeldFile(chooser, profileId, filename, accepted, { message, folders })
           : { path: nextDestination() })
-      if (!chosen || !current() || inUse(chosen.path)) return cancel()
+      if (!chosen || !accepted() || inUse(chosen.path)) return cancel()
       delete transfer.review
       delete transfer.discardReview
       target = chosen

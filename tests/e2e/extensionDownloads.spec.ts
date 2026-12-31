@@ -1172,3 +1172,82 @@ test('the user picks the file when an extension suggests replacement in a subfol
     expect(choice.properties).toContain('showOverwriteConfirmation')
   }
 })
+
+test('page downloads honor a manager’s subfolder only after saving, and keep local directories private', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const root = await realpath(d.profile)
+    const folder = join(root, 'Lectures', 'Art 50%')
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showSaveDialog = async (_win, opts?: Electron.SaveDialogOptions) => {
+        Reflect.set(globalThis, 'nestedChoice', opts)
+        return new Promise((resolve) =>
+          Reflect.set(globalThis, 'saveNested', () =>
+            resolve({ canceled: false, filePath: opts!.defaultPath! }),
+          ),
+        )
+      }
+    })
+    await options.evaluate(() => {
+      chrome.downloads.onDeterminingFilename.addListener((_, suggest) => {
+        suggest({ filename: 'Lectures/Art 50%/Sketch.txt', conflictAction: 'uniquify' })
+      })
+    })
+    await d.guestClick('#file')
+    await expect
+      .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'nestedChoice')))
+      .toMatchObject({
+        defaultPath: join(folder, 'Sketch.txt'),
+        message: 'Filename suggested by Transfer manager',
+      })
+    finish()
+    // The server can finish while the native picker still owns the file.
+    expect(await readdir(folder)).toEqual([])
+    await d.app.evaluate(() => Reflect.get(globalThis, 'saveNested')())
+    await expect
+      .poll(() => search(options))
+      .toMatchObject([{ filename: 'Sketch.txt', state: 'complete' }])
+    expect((await readFile(join(folder, 'Sketch.txt'))).length).toBe(160000)
+    expect(requests()).toBe(1)
+    const all = JSON.stringify(await events(options))
+    expect(all).not.toContain('Lectures')
+    expect(all).not.toContain(d.profile)
+  })
+})
+
+test('revoking a download manager while its proposed folders await approval leaves the disk unchanged', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const { options, review, remove } = await optionalManager(d)
+    await options.evaluate(() => {
+      chrome.downloads.onDeterminingFilename.addListener((_, suggest) => {
+        suggest({ filename: 'Reading/Itinerary.txt' })
+      })
+    })
+    await review('Allow')
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () =>
+        new Promise((resolve) =>
+          Reflect.set(globalThis, 'approveFolders', () =>
+            resolve({ response: 1, checkboxChecked: false }),
+          ),
+        )
+      dialog.showSaveDialog = async () => {
+        Reflect.set(globalThis, 'staleSave', true)
+        return { canceled: true, filePath: '' }
+      }
+    })
+    await d.guestClick('#file')
+    await expect.poll(() => d.app.evaluate(() => Reflect.has(globalThis, 'approveFolders'))).toBe(true)
+    await remove()
+    finish()
+    await d.app.evaluate(() => Reflect.get(globalThis, 'approveFolders')())
+    await review('Allow')
+    await expect.poll(() => search(options)).toEqual([])
+    expect(await d.app.evaluate(() => Reflect.has(globalThis, 'staleSave'))).toBe(false)
+    expect((await readdir(d.profile)).includes('Reading')).toBe(false)
+  })
+})
