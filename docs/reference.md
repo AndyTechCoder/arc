@@ -5268,3 +5268,7 @@ The [Mac measurements](https://github.com/AndyTechCoder/arc/actions/runs/5299886
 ### 0.150.0 · Retina New Tab suggestions
 
 The [New Tab recording](https://github.com/crabrowser/cra/issues/3240) gives a 2× reference for the empty field and its first four tabs. In the [Mac comparison](https://github.com/AndyTechCoder/arc/actions/runs/53002654572), the search symbol fills the same 24 by 24 pixels and the placeholder spans the same 355 pixels. The selected label uses the sixth weight and spacing sample. Its right edge and the long GitHub title now land within one physical pixel of the recording. The [layout check](../tests/e2e/commandPaint.spec.ts) measures the icon and the text independently of the trailing action, including at a shorter label. The title adjustments apply to the unscoped New Tab panel on Retina Macs.
+
+### 0.151.0 · Translation in extension privacy settings
+
+Chromium describes [translationServiceEnabled](https://chromium.googlesource.com/chromium/src/+/156.0.8078.159/chrome/common/extensions/api/privacy.json#120) as a switch for translation offers. Here extensions can restrict those offers and automatic translation in one Profile. Manual translation and the Profile’s saved language choices remain available. The [desktop tests](../tests/e2e/extensionPrivacy.spec.ts) cover older approvals, settings changes in a second extension, background worker calls, automatic downloads, manual translation and restoring the original setting after revocation.

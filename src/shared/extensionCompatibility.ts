@@ -37,7 +37,7 @@ const explanations = new Map([
   ['favicon', 'Read saved site icons in this Profile'],
   [
     'privacy',
-    'Request access to link auditing, page preloading, search suggestions, WebRTC and autofill settings',
+    'Request access to link auditing, page preloading, search suggestions, translation offers, WebRTC and autofill settings',
   ],
   ['fontSettings', 'Request access to installed fonts and website font preferences'],
   ['history', 'Request access to read browsing history and ask to change it'],
@@ -75,7 +75,7 @@ export function permissionLabel(permission: string, optional = false) {
   if (optional && permission === 'contentSettings')
     return 'contentSettings · See site settings and block features like JavaScript, sound and notifications in this Profile. Only you can grant site access.'
   if (optional && permission === 'privacy')
-    return 'privacy · See and restrict link auditing, page preloading and online search suggestions in this Profile. Only you can turn them on. See and restrict WebRTC network routes for calls. See and restrict address and payment autofill settings without access to saved entries.'
+    return 'privacy · See and restrict link auditing, page preloading and online search suggestions in this Profile. Only you can turn them on. See and restrict WebRTC network routes for calls. See and restrict address and payment autofill settings without access to saved entries. See and restrict translation offers and automatic translation without receiving page text.'
   if (optional && permission === 'fontSettings')
     return 'fontSettings · List installed fonts and change the default fonts and sizes for new tabs in this Profile'
   if (optional && permission === 'history')

@@ -352,7 +352,8 @@ export async function extensions(
     op === 'grantPrivacy' ||
     op === 'revokePrivacy' ||
     op === 'grantRtcPrivacy' ||
-    op === 'grantFillPrivacy'
+    op === 'grantFillPrivacy' ||
+    op === 'grantTranslationPrivacy'
   ) {
     const privacy = extensionPrivacy(ses)
     if (!id || !privacy) throw Error('Extension privacy settings are unavailable.')
@@ -651,6 +652,7 @@ export async function extensions(
           privacyReview: privacy && !privacy.searchControl ? true : undefined,
           rtcReview: privacy && !privacy.rtcControl ? true : undefined,
           fillReview: privacy && !privacy.fillControl ? true : undefined,
+          translationReview: privacy && !privacy.translationControl ? true : undefined,
           rtcController: rtcOwner === ext.id ? true : undefined,
           fontSettingsAccess:
             declaredFonts || optionalFonts ? fontSettingCount !== undefined : undefined,

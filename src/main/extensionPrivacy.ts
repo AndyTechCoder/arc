@@ -27,6 +27,7 @@ const upgrades = {
   grantPrivacy: 'searchControl',
   grantRtcPrivacy: 'rtcControl',
   grantFillPrivacy: 'fillControl',
+  grantTranslationPrivacy: 'translationControl',
 } as const
 type Approval = keyof typeof upgrades | 'revokePrivacy'
 type Controls = {

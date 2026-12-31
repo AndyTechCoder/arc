@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { languages, languageName, setTranslationRule, targetLanguage } from '../../shared/languages'
 import { useUI, patchWorkspace } from '../store'
+import { useExtensions } from '../browser/Utility'
 import { LanguagePicker } from './PreferredLanguages'
 import { Row, Switch, editProfile, type SectionProps } from './Rows'
 
@@ -131,20 +132,25 @@ function SiteList({ profile }: Props) {
 export function TranslationOptions({ profile }: Props) {
   const fallback = useUI((s) => s.data.settings.translateTarget)
   const rules = profile.translation
+  const { items } = useExtensions(profile.id, true, true)
+  const controller = items.find((item) => item.privacyBlocks?.includes('translationServiceEnabled'))
+  const enabled = !controller && !rules?.disabled
   const imported = Object.entries(rules?.suggestions ?? {})
   return (
     <>
       <Switch
         label="Offer to translate pages"
         detail="Translation runs on this device. Arc downloads language packs from Mozilla on first use, including for automatic translation."
-        value={!rules?.disabled}
+        value={enabled}
+        disabled={!!controller}
+        enforcedBy={controller?.name}
         change={(on) =>
           editProfile(profile.id, (p) => {
             ;(p.translation ??= {}).disabled = !on
           })
         }
       />
-      {!rules?.disabled && (
+      {enabled && (
         <>
           <Row label="Translate into this language">
             <select

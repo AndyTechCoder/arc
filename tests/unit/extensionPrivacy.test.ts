@@ -209,3 +209,29 @@ test('autofill approvals cover address and payment preferences independently of 
   assert.deepEqual(privacyState({ disabledFill: ['addresses'] }, [], card), { value: true })
   assert.deepEqual(privacyState({ disabledFill: ['cards'] }, [], address), { value: true })
 })
+
+test('translation controls preserve the Profile choice and require fresh approval on old grants', () => {
+  const key = 'translationServiceEnabled'
+  const earlier = {
+    id: 'existing',
+    grantedAt: 1,
+    values: { [key]: false },
+    searchControl: true as const,
+    rtcControl: true as const,
+    fillControl: true as const,
+  }
+  assert.equal(privacyApproval(earlier, key), 'translation controls')
+  assert.equal(validPrivacyChoice(earlier), false)
+  assert.deepEqual(privacyState({}, [earlier], key), { value: true })
+  const block = { ...earlier, translationControl: true as const }
+  assert.equal(privacyApproval(block, key), undefined)
+  assert.equal(validPrivacyChoice(block), true)
+  assert.equal(validPrivacyChoice({ ...block, values: { [key]: JSON.parse('1') } }), false)
+  const allow = { ...block, id: 'newer', grantedAt: 2, values: { [key]: true } }
+  assert.deepEqual(privacyState({}, [block, allow], key), { value: false, owner: 'existing' })
+  assert.deepEqual(privacyState({ translation: { disabled: true } }, [allow], key), { value: false })
+  assert.deepEqual(privacyState({}, [], key), { value: true })
+  assert.equal(privacyEdit('set', { value: false, scope: 'regular' }, key), false)
+  assert.throws(() => privacyEdit('set', { value: 'false' }, key))
+  assert.throws(() => privacyEdit('get', { incognito: true }, key))
+})

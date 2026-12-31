@@ -10,7 +10,12 @@ import { requestedZoom } from '../../shared/extensionZoom'
 import { developer } from './site'
 import { mountPage, nativeBoost } from './nativePage'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { considerTranslation, disposeTranslation, translateBatch } from './translate'
+import {
+  considerTranslation,
+  disposeTranslation,
+  translateBatch,
+  watchTranslationOffers,
+} from './translate'
 import { HoverCard } from './HoverCard'
 import { PermissionCard } from './PermissionCard'
 import { BoostZap } from '../tools/BoostZap'
@@ -464,7 +469,11 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         if (previous?.document === value.document && (previous?.pending || previous?.translated)) break
         disposeTranslation(id)
         change(id, (r) => {
-          r.language = value
+          r.language = {
+            document: value.document,
+            code: value.code,
+            offers: previous && previous.document === value.document ? previous.offers : undefined,
+          }
         })
         break
       }
@@ -578,6 +587,13 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const focused = useUI((s) => (s.focused ? s.focusRevision : undefined))
   const languageDocument = runtime?.language?.document
   const languageCode = runtime?.language?.code
+  const offers = runtime?.language?.offers
+  const offerProfile = visible || runtime?.language?.pending ? runtime?.profileId : undefined
+  useEffect(() => {
+    if (languageDocument && offerProfile && languageCode)
+      return watchTranslationOffers(id, languageDocument, offerProfile)
+    return
+  }, [id, languageDocument, languageCode, offerProfile])
   useEffect(() => {
     if (
       active &&
@@ -597,6 +613,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     id,
     languageDocument,
     languageCode,
+    offers,
     runtime?.elsewhere,
     runtime?.hasDocument,
   ])

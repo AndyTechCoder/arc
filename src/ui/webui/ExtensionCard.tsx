@@ -403,6 +403,8 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
             {item.privacyReview
               ? 'See and restrict hyperlink auditing and page preloading in this Profile.'
               : 'See and restrict hyperlink auditing, page preloading and online search suggestions in this Profile.'}{' '}
+            {!item.translationReview &&
+              'See and restrict translation offers and automatic translation without receiving page text. '}
             {!item.rtcReview && 'See and restrict WebRTC network routes for calls. '}
             {!item.fillReview &&
               'See and restrict address and payment autofill settings without access to saved entries. '}
@@ -421,6 +423,22 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
                 onClick={() => run('grantPrivacy', item.id)}
               >
                 Allow search suggestion controls
+              </button>
+            </>
+          )}
+          {item.translationReview && (
+            <>
+              <p>
+                This extension needs separate approval to see and restrict translation offers and
+                automatic translation. It won’t receive page text.
+              </p>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={props.busy || item.disabled}
+                onClick={() => run('grantTranslationPrivacy', item.id)}
+              >
+                Allow translation controls
               </button>
             </>
           )}

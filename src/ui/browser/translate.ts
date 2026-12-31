@@ -29,6 +29,7 @@ type Session = {
   to: string
   profile?: string
   origin?: string
+  automatic: boolean
   finished?: boolean
   engine?: Engine
   idle?: ReturnType<typeof setTimeout>
@@ -196,7 +197,44 @@ function profileForPage(s: BrowserState, page?: Page) {
 export function defaultLanguage(s: BrowserState = get(), page = current(s).page) {
   return targetLanguage(s.data.settings, navigator.language, profileForPage(s, page))
 }
+// The page supplies a language, never its Profile's permission state.
+// A later change or navigation invalidates a request still in flight.
+export function watchTranslationOffers(id: string, document: string, profileId: string) {
+  let sequence = 0
+  function refresh() {
+    const current = ++sequence
+    const language = get().awake[id]?.language
+    if (language?.document !== document) return
+    // Rechecking a known setting should not blink the toolbar icon. Hold
+    // automatic work until we know the current value for this Profile.
+    if (language.offers && !language.checked)
+      set(id, document, { offers: { ...language.offers, checking: true } })
+    void request('translationOffers', profileId)
+      .catch(() => false)
+      .then((allowed) => {
+        const status = get().awake[id]
+        if (
+          sequence !== current ||
+          status?.profileId !== profileId ||
+          status.language?.document !== document
+        )
+          return
+        set(id, document, { offers: { allowed } })
+        if (!allowed && status.language.pending && sessions.get(id)?.automatic) original(id, false)
+      })
+  }
+  const off = window.arc.on('extensionsChanged', (changed) => {
+    if (profileId === changed) refresh()
+  })
+  refresh()
+  return () => {
+    sequence++
+    off()
+  }
+}
+
 function policy(s: BrowserState, page: Page) {
+  if (!s.awake[page.id]?.language?.offers?.allowed) return
   const code = s.awake[page.id]?.language?.code
   const host = webURL(page.url)?.hostname
   if (code && host)
@@ -220,6 +258,8 @@ export function considerTranslation(id: string, document: string) {
     !s.focused ||
     lang?.document !== document ||
     lang.checked ||
+    lang.offers === undefined ||
+    lang.offers.checking ||
     !lang.code ||
     !profileForPage(s, page).translation?.automatic ||
     status?.elsewhere ||
@@ -289,6 +329,7 @@ export async function translate(page: Page, to = defaultLanguage(get(), page), a
   sessions.set(page.id, {
     job,
     document: lang.document,
+    automatic,
     from,
     to,
     profile,

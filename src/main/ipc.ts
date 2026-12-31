@@ -613,6 +613,14 @@ export function serveIPC(
     copyPreview,
     suggestTopics,
     suggestPin,
+    async translationOffers(ctx, profileId) {
+      // A language pack can be large. Wait until previously approved
+      // extensions have restored their restrictions before any automatic job.
+      if (ctx.options.mode === 'incognito') return true
+      const ses = profileSession(ctx, profileId)
+      await installed(ses)
+      return !extensionPrivacy(ses)?.blocked('translationServiceEnabled')
+    },
     translationPack,
     async translationStorage(ctx, args) {
       const result = await translationStorage(ctx, args)

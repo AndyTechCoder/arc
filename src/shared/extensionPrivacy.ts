@@ -5,6 +5,7 @@ export const privacyKeys = [
   'hyperlinkAuditingEnabled',
   'networkPredictionEnabled',
   'searchSuggestEnabled',
+  'translationServiceEnabled',
   'autofillAddressEnabled',
   'autofillCreditCardEnabled',
   'webRTCIPHandlingPolicy',
@@ -18,6 +19,7 @@ export const privacyControls = {
   searchControl: true,
   rtcControl: true,
   fillControl: true,
+  translationControl: true,
 } as const
 export type PrivacyControl = keyof typeof privacyControls
 export type PrivacyChoice = {
@@ -32,6 +34,7 @@ export function fillSetting(section: import('./savedData').ManagerSection) {
 }
 
 export function privacyApproval(grant: PrivacyChoice, key: PrivacyKey) {
+  if (key === 'translationServiceEnabled' && !grant.translationControl) return 'translation controls'
   if (key === 'searchSuggestEnabled' && !grant.searchControl) return 'search suggestion controls'
   if (key === 'webRTCIPHandlingPolicy' && !grant.rtcControl) return 'WebRTC controls'
   if ((key === 'autofillAddressEnabled' || key === 'autofillCreditCardEnabled') && !grant.fillControl)
@@ -43,7 +46,7 @@ type Controller = { id: string } & PrivacyChoice
 type State = { value: boolean | RtcPolicy; owner?: string }
 type Base = Pick<
   Profile,
-  'hyperlinkAuditing' | 'preloadPages' | 'suggest' | 'rtcPolicy' | 'disabledFill'
+  'hyperlinkAuditing' | 'preloadPages' | 'suggest' | 'rtcPolicy' | 'disabledFill' | 'translation'
 >
 
 export function validPrivacyChoice(input: PrivacyChoice | undefined): input is PrivacyChoice {
@@ -70,6 +73,7 @@ export function isPrivacyKey(key: unknown): key is PrivacyKey {
 }
 
 function baseline(profile: Base, key: BooleanKey) {
+  if (key === 'translationServiceEnabled') return !profile.translation?.disabled
   if (key === 'searchSuggestEnabled') return profile.suggest === true
   if (key === 'autofillAddressEnabled') return !profile.disabledFill?.includes('addresses')
   if (key === 'autofillCreditCardEnabled') return !profile.disabledFill?.includes('cards')
