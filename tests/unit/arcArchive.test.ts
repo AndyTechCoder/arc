@@ -683,3 +683,20 @@ test('Damaged paired keys reject their own payload and private IDs never serve a
   assert.ok(!('folder' in restored))
   assert.equal(restored.url, url)
 })
+
+test('the guided switch can restore a blank Archive tab as an empty document', () => {
+  const items = [
+    tab('about:blank', 802000000),
+    tab('about:srcdoc', 802000001),
+    tab('about:blank#hidden', 802000002),
+  ]
+  assert.throws(() => read(...items), /No archived web tabs/)
+  const plan = readArchivedTabs({ items }, later, undefined, true)
+  assert.equal(plan.skipped, 2)
+  const data = createWorkspace()
+  data.archive = mergeArchive(data, plan, [data.lastSpaceId]).archive
+  assert.equal(data.archive.length, 1)
+  const id = restore(data, data.archive[0].id)!
+  assert.equal(tabById(data, id)?.pages[0].url, 'about:blank')
+  validateWorkspace(data)
+})

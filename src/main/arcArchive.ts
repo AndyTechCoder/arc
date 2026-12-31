@@ -14,7 +14,7 @@ import {
 import { arcCollection } from '../shared/arcCollection'
 import { archiveRecords, sourceID } from './arcArchiveRecords'
 import { collectionLink } from '../shared/sharing'
-import { sourceURL, webURL } from '../shared/urls'
+import { addressDocumentURL } from '../shared/urls'
 import {
   switchDocument,
   switchLocalPage,
@@ -303,14 +303,17 @@ export function readArchivedTabs(
     const url =
       address.length <= 32_768 &&
       !/[\p{Cc}\p{Bidi_Control}]/u.test(address) &&
-      (webURL(address) ?? sourceURL(address))
-    const target = url
-      ? { url: url.href, title: label(saved.title) }
-      : !guided
-        ? undefined
-        : data.arcDocument || data.easel
-          ? switchDocument(data, meta.name ?? '')
-          : switchLocalPage(address, 'stage')
+      addressDocumentURL(address)
+    // The standalone Archive picker is for web pages. Only the guided
+    // switch restores browser pages, including intentional blank tabs.
+    const target =
+      url && (guided || url.protocol !== 'about:')
+        ? { url: url.href, title: label(saved.title) }
+        : !guided
+          ? undefined
+          : data.arcDocument || data.easel
+            ? switchDocument(data, meta.name ?? '')
+            : switchLocalPage(address, 'stage')
     if (!target) {
       skipped++
       continue

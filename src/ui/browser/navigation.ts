@@ -681,7 +681,7 @@ export function openURL(
   const replacePinned =
     page?.home &&
     ((nextHost && nextHost !== webURL(page.url)?.hostname) ||
-      ((localFile(url) || sourceURL(url)) && url !== page.url))
+      ((localFile(url) || sourceURL(url) || url === 'about:blank') && url !== page.url))
   if (options.replace && !options.background && page && !replacePinned) {
     replacePage(page.id, url, options.title, options.transition)
     return

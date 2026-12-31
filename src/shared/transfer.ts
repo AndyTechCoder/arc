@@ -35,7 +35,7 @@ import type {
   Theme,
   TodayGroup,
 } from './types'
-import { displayURL, sourceURL, webURL } from './urls'
+import { addressDocumentURL, displayURL, webURL } from './urls'
 import { themeList, emptyTheme } from './themes'
 import {
   addTab,
@@ -179,7 +179,7 @@ class Reader {
     }
     const url =
       value.length <= 32_768 &&
-      (webURL(value) ?? (this.plan.source === 'Arc sidebar' && sourceURL(value)))
+      (this.plan.source === 'Arc sidebar' ? addressDocumentURL(value) : webURL(value))
     if (!url) {
       this.plan.skipped++
       return

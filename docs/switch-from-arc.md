@@ -112,6 +112,8 @@ If Arc’s **Automatically update my Arc** setting differs from your current upd
 
 **Portrait Capture** shows the background, slider position and watermark choices Arc saved. Missing choices keep their current values. With Desktop Wallpaper selected, the capture popover uses the current Mac’s wallpaper when you open it. Switch doesn’t read or copy wallpaper files. Check the preview before copying a capture, especially if you use the website or custom color background.
 
+A saved `about:blank` tab keeps its place in Favorites, the sidebar or the Archive. Opening it creates an empty page. Arc Rebuilt doesn’t copy anything a website wrote into the blank page.
+
 An imported `view-source:` tab keeps its source view in the sidebar and Archive. Only HTTP and HTTPS pages with no sign-in details in the address qualify. This also applies to a source pane in a split.
 
 Under **Keyboard shortcuts**, expand **Review shortcuts** to see each action, its Mac keys and its priority. **Remove shortcut** means Arc left the action unassigned. If any shortcut would be removed, the checkbox starts off. You can apply the full list or leave it off and use **Settings → Shortcuts** to make individual changes later. A removal can clear a default key. It leaves keys you customized here and the global Little Arc shortcut alone. Extension shortcuts have a separate checkbox and always start **In Arc**.

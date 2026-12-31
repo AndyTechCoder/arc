@@ -252,3 +252,38 @@ test('bracketed IPv6 with dotted decimal endings uses the same address row as co
   }
   assert.equal(suggestionText('[CSS] nav'), true)
 })
+
+test('Only the empty browser document can be addressed directly under about', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  for (const input of ['about:blank', 'ABOUT:blank', ' about:BLANK ']) {
+    assert.equal(asAddress(input), 'about:blank')
+    assert.equal(navigateTo(input, profile), 'about:blank')
+    assert.equal(suggestionText(input), false)
+    const [row] = matches({
+      data,
+      space: data.spaces[0],
+      input,
+      mode: 'new',
+      history: [],
+      suggestions: [],
+      recent: [],
+      actionsOnly: false,
+    })
+    assert.equal(row.kind, 'address')
+    if (row.kind === 'address') assert.equal(row.url, 'about:blank')
+  }
+  for (const input of [
+    'about:blank#id',
+    'about:blank?test',
+    'about:blank/',
+    'about:srcdoc',
+    'about:config',
+    'about:bl\tank',
+    'about:blank:443',
+  ]) {
+    assert.equal(asAddress(input), null, input)
+    assert.equal(navigateTo(input, profile), null, input)
+    assert.equal(suggestionText(input), false, input)
+  }
+})
