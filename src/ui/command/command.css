@@ -276,6 +276,12 @@
   background: #fff;
   color: var(--focus);
 }
+.bar-dark
+  .command:has(.scope[data-actions])
+  .result:not(.selected)
+  :is(.result-command, .result-space, .result-destination) {
+  color: rgb(var(--panel-rgb) / 0.64);
+}
 .result-icon.result-space {
   border-radius: 5.5px;
   corner-shape: var(--continuous);
