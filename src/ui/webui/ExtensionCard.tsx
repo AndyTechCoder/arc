@@ -403,6 +403,7 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
             {item.privacyReview
               ? 'See and restrict hyperlink auditing and page preloading in this Profile.'
               : 'See and restrict hyperlink auditing, page preloading and online search suggestions in this Profile.'}{' '}
+            {!item.rtcReview && 'See and restrict WebRTC network routes for calls. '}
             Turning this off restores your settings.
           </p>
           {item.privacyReview && (
@@ -418,6 +419,22 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
                 onClick={() => run('grantPrivacy', item.id)}
               >
                 Allow search suggestion controls
+              </button>
+            </>
+          )}
+          {item.rtcReview && (
+            <>
+              <p>
+                This extension needs separate approval to see and restrict WebRTC network routes.
+                Restricting routes can affect call quality.
+              </p>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={props.busy || item.disabled}
+                onClick={() => run('grantRtcPrivacy', item.id)}
+              >
+                Allow WebRTC controls
               </button>
             </>
           )}

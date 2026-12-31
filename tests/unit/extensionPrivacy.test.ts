@@ -110,3 +110,63 @@ test('online suggestions stay opt-in and an older grant covers only the two sett
   assert.deepEqual(privacyState({ suggest: true }, [allow], suggest), { value: true, owner: 'second' })
   assert.deepEqual(privacyState({ suggest: true }, [], suggest), { value: true })
 })
+
+test('WebRTC grants choose the strictest route and older grants cannot control it', () => {
+  const key = 'webRTCIPHandlingPolicy'
+  const first = {
+    id: 'one',
+    grantedAt: 1,
+    values: { [key]: 'disable_non_proxied_udp' as const },
+    rtcControl: true as const,
+  }
+  const next = {
+    ...first,
+    id: 'two',
+    grantedAt: 2,
+    values: { [key]: 'default_public_interface_only' as const },
+  }
+  assert.equal(isPrivacyKey(key), true)
+  assert.equal(validPrivacyChoice(first), true)
+  assert.equal(validPrivacyChoice({ ...first, rtcControl: undefined, searchControl: true }), false)
+  assert.equal(validPrivacyChoice({ ...first, values: { [key]: JSON.parse('true') } }), false)
+  assert.equal(validPrivacyChoice({ ...first, rtcControl: JSON.parse('1') }), false)
+  assert.deepEqual(privacyState({}, [], key), { value: 'default' })
+  assert.deepEqual(privacyState({}, [{ ...first, rtcControl: undefined }], key), { value: 'default' })
+  assert.deepEqual(privacyState({ rtcPolicy: 'disable_non_proxied_udp' }, [next], key), {
+    value: 'disable_non_proxied_udp',
+  })
+  for (const order of [
+    [first, next],
+    [next, first],
+  ]) {
+    assert.deepEqual(privacyState({}, order, key), {
+      value: 'disable_non_proxied_udp',
+      owner: 'one',
+    })
+  }
+  const latest = { ...next, values: first.values }
+  assert.equal(privacyState({}, [latest, first], key).owner, 'two')
+  assert.deepEqual(privacyState({}, [next], key), {
+    value: 'default_public_interface_only',
+    owner: 'two',
+  })
+})
+
+test('WebRTC privacy controls accept exact Chromium routes without changing boolean settings', () => {
+  const key = 'webRTCIPHandlingPolicy'
+  for (const value of [
+    'default',
+    'default_public_and_private_interfaces',
+    'default_public_interface_only',
+    'disable_non_proxied_udp',
+  ]) {
+    assert.equal(privacyEdit('set', { value, scope: 'regular_only' }, key), value)
+    assert.throws(() => privacyEdit('set', { value }, predict))
+  }
+  for (const value of [false, true, 'unknown', { value: 'default' }, ['default'], 1, null])
+    assert.throws(() => privacyEdit('set', { value }, key), /WebRTC/)
+  assert.throws(() => privacyEdit('get', { incognito: true }, key))
+  assert.throws(() => privacyEdit('set', { value: 'default', scope: 'incognito_session_only' }, key))
+  assert.throws(() => privacyEdit('clear', { value: 'default' }, key))
+  assert.equal(privacyEdit('clear', {}, key), undefined)
+})

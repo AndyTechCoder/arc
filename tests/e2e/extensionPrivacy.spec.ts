@@ -168,9 +168,14 @@ test('optional privacy control prevents DNS lookups, cancels pending preloads an
   await expect(prompt).toContainText(
     'See and restrict link auditing, page preloading and online search suggestions',
   )
+  await expect(prompt).toContainText('See and restrict WebRTC network routes for calls.')
   await prompt.getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await decision).toBe(true)
   expect(await network()).toEqual({ value: false, levelOfControl: free })
+  expect(await panel.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.get({}))).toEqual({
+    value: 'default',
+    levelOfControl: free,
+  })
   await panel.evaluate(() => {
     const changes: unknown[] = []
     Object.assign(window, { changes })
@@ -392,7 +397,7 @@ test('an approved privacy extension can stop suggestions mid-flight without seei
   await network.dispose()
 })
 
-test('earlier privacy approvals keep their limits until search controls are approved separately', async ({
+test('earlier privacy approvals keep their limits until search controls are approved separately from WebRTC', async ({
   desktop: d,
 }) => {
   test.slow()
@@ -447,6 +452,7 @@ test('earlier privacy approvals keep their limits until search controls are appr
   await d.open()
   await d.ready('Hotel de Russie')
   const ids = [required.id, optional]
+  const panels: Page[] = []
   for (const id of ids) {
     const opened = d.app.waitForEvent('window')
     await d.page.evaluate((args) => window.arc.request('extensions', { ...args, op: 'options' }), {
@@ -457,8 +463,11 @@ test('earlier privacy approvals keep their limits until search controls are appr
     await expect(panel.getByText('Privacy options ready')).toBeVisible()
     const audit = () => panel.evaluate(() => chrome.privacy.websites.hyperlinkAuditingEnabled.get({}))
     const search = () => panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.get({}))
+    panels.push(panel)
+    const routing = () => panel.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.get({}))
     const original = await audit()
     expect(original).toMatchObject({ value: false })
+    await expect(routing()).rejects.toThrow(/Allow WebRTC controls/)
     await expect(search()).rejects.toThrow(/Allow search suggestion controls/)
     await expect(
       panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.set({ value: false })),
@@ -469,12 +478,73 @@ test('earlier privacy approvals keep their limits until search controls are appr
     await focusNativeWindow(d, d.page)
     await d.open('arc://extensions/?id=' + id)
     const upgrade = d.page.getByRole('button', { name: 'Allow search suggestion controls' })
+    const allowRtc = d.page.getByRole('button', { name: 'Allow WebRTC controls' })
     await expect(upgrade).toBeVisible()
+    await expect(allowRtc).toBeVisible()
+    if (id === optional) {
+      // The old permission cannot observe a routing change through
+      // onChange while still waiting for its own approval.
+      await panel.evaluate(() => {
+        const events: unknown[] = []
+        Object.assign(window, { routeEvents: events })
+        chrome.privacy.network.webRTCIPHandlingPolicy.onChange.addListener((event) => events.push(event))
+      })
+      await panels[0].evaluate(() =>
+        chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: 'default_public_interface_only' }),
+      )
+      await panels[0].evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.clear({}))
+      await expect(routing()).rejects.toThrow(/Allow WebRTC controls/)
+      await allowRtc.click()
+      await expect(allowRtc).toHaveCount(0)
+      await expect(search()).rejects.toThrow(/Allow search suggestion controls/)
+      expect(await panel.evaluate(() => Reflect.get(window, 'routeEvents'))).toEqual([])
+    }
     await upgrade.click()
     await expect(upgrade).toHaveCount(0)
+    if (id === required.id) {
+      await expect(routing()).rejects.toThrow(/Allow WebRTC controls/)
+      await allowRtc.click()
+      await expect(allowRtc).toHaveCount(0)
+    }
+    expect(await routing()).toEqual({ value: 'default', levelOfControl: free })
     expect(await search()).toEqual({ value: false, levelOfControl: free })
     expect(await audit()).toEqual(original)
   }
+
+  const [first, second] = panels
+  const route = () =>
+    d.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((wc) => wc.getURL() === url)
+          ?.getWebRTCIPHandlingPolicy(),
+      d.url,
+    )
+  const read = () => first.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.get({}))
+  await first.evaluate(() =>
+    chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: 'default_public_interface_only' }),
+  )
+  await expect.poll(route).toBe('default_public_interface_only')
+  await expect
+    .poll(() => second.evaluate(() => Reflect.get(window, 'routeEvents')))
+    .toEqual([
+      { value: 'default_public_interface_only', levelOfControl: 'controlled_by_other_extensions' },
+    ])
+  await second.evaluate(() =>
+    chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: 'disable_non_proxied_udp' }),
+  )
+  await expect.poll(route).toBe('disable_non_proxied_udp')
+  expect(await read()).toEqual({
+    value: 'disable_non_proxied_udp',
+    levelOfControl: 'controlled_by_other_extensions',
+  })
+  await expect(
+    first.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.set({ value: 'default' })),
+  ).rejects.toThrow(/cannot weaken/)
+  await second.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.clear({}))
+  await expect.poll(route).toBe('default_public_interface_only')
+  expect(await read()).toEqual({ value: 'default_public_interface_only', levelOfControl: owned })
   await d.restart()
   await d.open()
   await d.ready('Hotel de Russie')
@@ -485,7 +555,114 @@ test('earlier privacy approvals keep their limits until search controls are appr
   for (const id of ids) {
     const item = list.find((e) => e.id === id)
     expect(item?.privacyAccess).toBe(true)
-    expect(item?.privacySettings).toEqual({ hyperlinkAuditingEnabled: false })
+    expect(item?.privacySettings).toEqual({
+      hyperlinkAuditingEnabled: false,
+      ...(id === required.id && { webRTCIPHandlingPolicy: 'default_public_interface_only' }),
+    })
     expect(item?.privacyReview).toBeUndefined()
+    expect(item?.rtcReview).toBeUndefined()
+    expect(item?.rtcController).toBe(id === required.id ? true : undefined)
   }
+  await expect.poll(route).toBe('default_public_interface_only')
+})
+
+test('WebRTC controls in an extension worker restrict calls, respect the Profile and release on revoke', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(80000)
+  const panel = await notebook(
+    d,
+    true,
+    `
+    const route = chrome.privacy.network.webRTCIPHandlingPolicy
+    const changes = []
+    route.onChange.addListener(value => changes.push(value))
+    chrome.runtime.onMessage.addListener((message, sender, send) => {
+      if (message === 'events') { send(changes); return }
+      if (message === 'read') {
+        route.get({}, result => send(chrome.runtime.lastError?.message || result))
+      } else {
+        route.set({value: message}, function() {
+          send(chrome.runtime.lastError?.message || {args: arguments.length})
+        })
+      }
+      return true
+    })
+  `,
+    ['privacy'],
+  )
+  const id = await panel.evaluate(() => chrome.runtime.id)
+  const read = () => panel.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.get({}))
+  const applied = () =>
+    d.app.evaluate(
+      ({ webContents }, url) =>
+        webContents
+          .getAllWebContents()
+          .find((wc) => wc.getURL() === url)
+          ?.getWebRTCIPHandlingPolicy(),
+      d.url,
+    )
+  const panelWindow = await d.app.browserWindow(panel)
+  await panelWindow.evaluate((w) => w.hide())
+  await panelWindow.dispose()
+  await focusNativeWindow(d, d.page)
+  await expect(read()).rejects.toThrow(/Allow privacy settings/)
+  expect(await ask(panel, 'read')).toContain('Allow privacy settings')
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      { op: 'add', path: ['profiles', 0, 'rtcPolicy'], value: 'default_public_interface_only' },
+    ])
+  })
+  const baseline = { value: 'default_public_interface_only', levelOfControl: free }
+  await expect.poll(applied).toBe(baseline.value)
+  const details = 'arc://extensions/?id=' + id
+  await d.open(details)
+  const grant = d.page.getByRole('switch', { name: 'Allow privacy settings' })
+  await expect(grant).not.toBeChecked()
+  await expect(d.page.getByText(/See and restrict WebRTC network routes/)).toBeVisible()
+  await grant.click()
+  await expect(grant).toBeChecked()
+  expect(await read()).toEqual(baseline)
+  expect(await ask(panel, 'read')).toEqual(baseline)
+  expect(await ask(panel, 'default')).toContain('cannot weaken')
+  expect(await ask(panel, 'unsupported')).toContain('Expected a WebRTC')
+  await expect(
+    panel.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.get({ incognito: true })),
+  ).rejects.toThrow(/Incognito/)
+  const strict = { value: 'disable_non_proxied_udp', levelOfControl: owned }
+  expect(await ask(panel, strict.value)).toEqual({ args: 0 })
+  expect(await read()).toEqual(strict)
+  await expect.poll(applied).toBe(strict.value)
+  await expect.poll(() => ask(panel, 'events')).toEqual([strict])
+  await d.open('arc://settings/cookies')
+  const web = d.page.locator('.web-settings:visible')
+  const setting = web.getByRole('combobox', { name: 'WebRTC IP handling' })
+  await expect(setting).toBeDisabled()
+  await expect(setting).toHaveValue(strict.value)
+  await setting.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  const icon = web.getByRole('img', { name: 'WebRTC IP handling' })
+  await expect(icon).toHaveAccessibleDescription('This setting is enforced by the "Notebook" extension.')
+  await d.snap(info.outputPath('extension-webrtc.png'))
+  // Refresh a different site request setting without losing the override.
+  await web.getByRole('switch', { name: /opt-out request/ }).click()
+  expect(await applied()).toBe(strict.value)
+  await panel.evaluate(() => chrome.privacy.network.webRTCIPHandlingPolicy.clear({}))
+  await expect(setting).toBeEnabled()
+  await expect(setting).toHaveValue(baseline.value)
+  await expect.poll(applied).toBe(baseline.value)
+  await expect.poll(() => ask(panel, 'events')).toEqual([strict, baseline])
+  await panel.evaluate(() =>
+    chrome.privacy.network.webRTCIPHandlingPolicy.set({
+      value: 'disable_non_proxied_udp',
+      scope: 'regular_only',
+    }),
+  )
+  await expect.poll(applied).toBe(strict.value)
+  await d.page.keyboard.press(mod + '+w')
+  await grant.click()
+  await expect(grant).not.toBeChecked()
+  await expect(read()).rejects.toThrow(/Allow privacy settings/)
+  await expect.poll(applied).toBe(baseline.value)
+  expect((await d.snapshot()).profiles[0].rtcPolicy).toBe(baseline.value)
 })
