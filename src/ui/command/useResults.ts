@@ -8,7 +8,7 @@ import { useExtensions } from '../browser/Utility'
 import { usePasteURLHint } from '../browser/pasteURL'
 import { commandsById } from '../../shared/commands'
 import { extensionKeys } from '../../shared/extensionActions'
-import { switchWeights } from '../../shared/tabActivity'
+import { recentlyNavigated, switchWeights } from '../../shared/tabActivity'
 import { matches, TabScores } from '../../shared/ranking'
 import type { CommandMemory, CommandPages, SearchSuggestion } from '../../shared/bridge'
 import type { SiteSearch } from '../../shared/types'
@@ -314,6 +314,8 @@ export function useResults(
       },
       recent: state.mru,
       switchWeights: weights,
+      recentPages:
+        query && !actions ? recentlyNavigated(state.awake, profile.id, Date.now()) : undefined,
       mostVisited,
       layout: state.layout,
       windowMode: state.options.mode,

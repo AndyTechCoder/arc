@@ -422,3 +422,49 @@ test('the Command Bar breaks close history ties using this Profile’s most visi
   await expect(rows.first()).toContainText('Arboretum Index')
   await expect(field).toHaveValue('arboretum')
 })
+
+test('History uses known site order only for close matches and yields to a typed destination', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  // Synthetic visits only. Keep the listed site, an ordinary page and a
+  // lookalike equally relevant, with the listed site the oldest of them.
+  const pages = [
+    { url: 'https://www.github.com/treehouse/field-guide', title: 'Botanica plans' },
+    { url: 'https://github.com.local.test/treehouse/field-guide', title: 'Botanica ideas' },
+    { url: 'https://notes.test/treehouse/field-guide', title: 'Botanica diary' },
+  ]
+  await p.evaluate(
+    async ({ profileId, pages }) => {
+      for (const page of pages)
+        await window.arc.request('visit', { profileId, page, count: true, transition: 'link' })
+    },
+    { profileId, pages },
+  )
+  await p.keyboard.press(mod + '+t')
+  const field = p.getByRole('combobox').first()
+  await field.fill('botanica')
+  const matches = p.getByRole('option').filter({ has: p.locator('.result-history') })
+  await expect(matches).toHaveCount(3)
+  await expect(matches.first()).toContainText(pages[0].title)
+  await field.press('Escape')
+  // Revisit the personal destination via the address field. It now
+  // carries personal signals that outweigh global popularity.
+  await p.evaluate(
+    ({ profileId, page }) =>
+      window.arc.request('visit', { profileId, page, count: true, transition: 'typed' }),
+    { profileId, page: pages[2] },
+  )
+  await p.keyboard.press(mod + '+t')
+  await field.fill('botanica')
+  await expect(matches.first()).toContainText(pages[2].title)
+  await expect(matches.nth(1)).toContainText(pages[0].title)
+  await p.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId,
+    url: pages[0].url,
+  })
+  await expect(matches).toHaveCount(2)
+  await expect(matches.last()).toContainText(pages[1].title)
+})

@@ -167,6 +167,8 @@ export interface GuestState {
   forward: boolean
   loading: boolean
   loadStart?: number
+  // Local to the guest. Focusing a tab never renews its navigation time.
+  lastNavigation?: number
   hasDocument?: boolean
   httpResponseCode?: number
   openingTab?: { id: ID; spaceId: ID; previous: ID | null; routeRedirect?: boolean }

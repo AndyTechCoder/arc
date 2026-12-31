@@ -106,7 +106,9 @@ On macOS the application directory is `~/Library/Application Support/Arc Rebuilt
 
 History records the time, address and title of each visit in the current Profile. An index groups visits by address and local calendar day. The library stores the time zone used for that index and rebuilds it if you change zones. A previous version only stored a count and the last visit for each address. Those counts stay with the last known date. Searching on the History page runs locally and keeps the search out of the tab address.
 
-When you search in the Command Bar, the order of close History matches can reflect the ten most visited addresses in the current Profile. The list comes from typed and bookmark visits over the last 90 days. The browser calculates it locally and skips this lookup in Incognito.
+When you search in the Command Bar, the order of close History matches can reflect the ten most visited addresses in the current Profile. The list comes from typed and bookmark visits over the last 90 days. The browser calculates it locally and skips this lookup in Incognito. The order can also reflect a site’s position in the built-in address index. This comparison makes no network requests.
+
+Among open tabs, Favorites and pages you visited within the last hour can move ahead of similar matches. Each live pane has a local navigation time. Closing or unloading the page discards it. It stays out of the saved sidebar and sync data.
 
 A site you often open directly can also move up in those results. History saves one score for each exact origin in a Profile. It fades every two hours. Deleting any visit to the site clears that score. Selecting **Browsing history** in Switch can bring over Arc’s score for a site with a matching successful visit in the past 28 days. The browser keeps the adjusted total, today’s points and when the total was updated. It does not import an interaction log or watch keystrokes, clicks or media playback to build this score.
 

@@ -1,3 +1,4 @@
+import { sitePosition } from './siteRanks'
 import type { HistoryEntry } from './types'
 
 // Compare the available Arc importance and recency signals across the
@@ -43,6 +44,11 @@ export function historyPriorities(
       0,
       (10 * 2) / 13,
     )
+  // Global popularity has half the weight of personal site engagement.
+  // Leave the user's typed count and most visited rank independent.
+  const unlisted = 505
+  const positions = entries.map((r) => sitePosition(r.url) ?? unlisted)
+  if (positions.some((n) => n !== unlisted)) include(positions, unlisted, -10 / 13)
   include(
     entries.map((r) => (r.lastVisit - now) / 1000),
     -60 * 86400,

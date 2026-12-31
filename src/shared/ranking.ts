@@ -262,6 +262,7 @@ interface Query {
   searches?: CommandPages['searches']
   recent: ID[]
   switchWeights?: ReadonlyMap<ID, number>
+  recentPages?: ReadonlySet<ID>
   mostVisited?: ReadonlyMap<string, number>
   suggestions: SearchSuggestion[]
   extensions?: ExtensionInfo[]
@@ -623,6 +624,7 @@ interface TabLeaders {
   split: boolean
   recent: ID[]
   weights: Map<ID, number>
+  recentPages: Set<ID>
   choice?: string
   matches: TabMatches[]
   best: Candidate[]
@@ -666,6 +668,7 @@ function tabRanks(
   splitCapacity: number | undefined,
   phrase: boolean,
   recency: ReadonlyMap<ID, number>,
+  recentPages?: ReadonlySet<ID>,
   weights?: ReadonlyMap<ID, number>,
   choice?: string,
 ) {
@@ -674,6 +677,10 @@ function tabRanks(
   if (comparisons) {
     for (let i = 0; i < ranks.length; i++) {
       if (!ranks[i]) continue
+      // Arc gives equal boosts to Favorites and recent navigations.
+      // Apply both inside the phrase cap, before learned choices.
+      if (i < favorites) ranks[i] += 3
+      if (recentPages?.has(rows[i].page.id)) ranks[i] += 3
       if (
         phrase &&
         i >= favorites &&
@@ -744,6 +751,7 @@ function bestTabs(
   const word = titleWord(q)
   const letters = letterMask(q)
   const weights = args.switchWeights?.size ? args.switchWeights : undefined
+  const recentPages = args.recentPages?.size ? args.recentPages : undefined
   const choice = memory?.choice
   const recency = new Map(recent.map((id, i) => [id, 70 - i]))
   const limit = q ? 15 : 5
@@ -776,6 +784,8 @@ function bestTabs(
     previous.split === split &&
     (q
       ? previous.choice === memory?.choice &&
+        previous.recentPages.size === (recentPages?.size ?? 0) &&
+        [...previous.recentPages].every((id) => recentPages?.has(id)) &&
         previous.weights.size === (args.switchWeights?.size ?? 0) &&
         [...previous.weights].every(([id, w]) => args.switchWeights?.get(id) === w)
       : recent.length === previous.recent.length && recent.every((id, i) => previous.recent[i] === id))
@@ -805,6 +815,7 @@ function bestTabs(
       splitCapacity,
       phrase,
       recency,
+      recentPages,
       weights,
       choice,
     )
@@ -873,6 +884,7 @@ function bestTabs(
       split,
       recent: q ? [] : recent.slice(),
       weights: new Map(args.switchWeights),
+      recentPages: new Set(recentPages),
       choice: memory?.choice,
       matches: collected,
       best: best.map((row) => ({ ...row, item: { ...row.item } })),
