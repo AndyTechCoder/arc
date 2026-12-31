@@ -173,8 +173,23 @@ export function usePreviewHover() {
         next.classList.contains('folder') ? 430 : 250,
       )
     }
+    // Sliding the Library away can put a different row under a stationary
+    // pointer. Chromium sends pointerover again after the last frame. Arm
+    // previews on the next move, even if it stays within that same row.
+    let afterSwipe = false
+    function onSwipe() {
+      clear()
+      afterSwipe = true
+      document.addEventListener('pointermove', resume, true)
+    }
+    function resume(e: PointerEvent) {
+      if (e.pointerType === 'touch' || e.buttons || trackingSidebarSwipe()) return
+      document.removeEventListener('pointermove', resume, true)
+      afterSwipe = false
+      over(e.target)
+    }
     function onOver(e: PointerEvent) {
-      if (e.pointerType !== 'touch' && !e.buttons) over(e.target)
+      if (!afterSwipe && e.pointerType !== 'touch' && !e.buttons) over(e.target)
     }
     function onOut(e: PointerEvent) {
       if (!e.relatedTarget) over(null)
@@ -200,7 +215,7 @@ export function usePreviewHover() {
     document.addEventListener('pointerout', onOut, true)
     document.addEventListener('pointerdown', down, true)
     document.addEventListener('scroll', scroll, true)
-    document.addEventListener('arc:sidebar-swipe', clear)
+    document.addEventListener('arc:sidebar-swipe', onSwipe)
     window.addEventListener('resize', clear)
     return () => {
       cancelEnter()
@@ -209,7 +224,8 @@ export function usePreviewHover() {
       document.removeEventListener('pointerout', onOut, true)
       document.removeEventListener('pointerdown', down, true)
       document.removeEventListener('scroll', scroll, true)
-      document.removeEventListener('arc:sidebar-swipe', clear)
+      document.removeEventListener('arc:sidebar-swipe', onSwipe)
+      document.removeEventListener('pointermove', resume, true)
       window.removeEventListener('resize', clear)
     }
   }, [])

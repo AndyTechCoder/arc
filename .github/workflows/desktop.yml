@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac redirect chains and typed visit counts
+      - name: Check Mac preview return and measure link gesture ordering
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test historySearch.spec.ts routing.spec.ts httpAuth.spec.ts -g 'first redirect can|HTTP error documents|a routed typed address|a saved HTTP login' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test historySearch.spec.ts preloading.spec.ts favorites.spec.ts previews.spec.ts -g 'HTTP error documents|first redirect can|preloading warms|dragging a Favorite opens|a horizontal swipe clears|folder preview times|closed folder opens' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

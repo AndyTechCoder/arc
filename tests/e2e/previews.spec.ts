@@ -300,7 +300,17 @@ test('a horizontal swipe clears a tab title or folder preview and hands focus to
   await folder.hover()
   await expect(card.getByRole('combobox')).toBeFocused()
   await swipe()
+  // Chromium can re-hit-test the row under a stationary pointer when the
+  // Library finishes sliding away. Let the full folder delay expire.
+  await expect.poll(() => folder.evaluate((el) => el.matches(':hover'))).toBe(true)
+  await folder.dispatchEvent('pointerover', { pointerType: 'mouse' })
+  await p.waitForTimeout(550)
+  await expect(card).toHaveCount(0)
+  const bounds = (await folder.boundingBox())!
+  await p.mouse.move(bounds.x + bounds.width / 2 + 3, bounds.y + bounds.height / 2)
+  await expect(card.getByRole('combobox')).toBeFocused()
   await p.mouse.move(45, 547)
+  await expect(card).toHaveCount(0)
   await folder.hover()
   await expect(card.getByRole('combobox')).toBeFocused()
   // The discrete macOS gesture may have no corresponding DOM wheel.

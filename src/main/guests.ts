@@ -170,10 +170,15 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   const id = guest.id
   const embedded = guest.getType() === 'webview'
+  const trace = (mark: string) => {
+    const owner=globalThis as typeof globalThis & { linkSample?:string[] }
+    ;(owner.linkSample ??=[]).push(Math.round(performance.now())+' '+id+' '+mark)
+  }
   const preload = linkPreloading(guest.session, () => {
     const ctx = owner()
     const info = guestPreferences.get(id)
     const source = launches.get(guest)
+    trace('can/active/visible/peek/source/browser/shield/bar/focus/owns '+[info?.canPreload,info?.active,info?.visible,info?.peekPage,!!source,ctx.options.mode==='browser',ctx.shieldPages,ctx.commandBarShield!==undefined,ctx.window.isFocused(),source&&ownsPage(ctx,source)].map(x=>Number(!!x)).join(''))
     if (
       !info?.canPreload ||
       !info.active ||
@@ -217,10 +222,12 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   guest.on('before-input-event', preload.cancel)
   guest.on('update-target-url', (_, url) => {
     hovering = !!webURL(url)
+    trace('target '+(url?'link':'empty'))
     preload.target(url)
     notify()
   })
   return (input: Electron.MouseInputEvent) => {
+    trace('input '+input.type+' '+input.x+'/'+input.y)
     if (input.type === 'mouseLeave') return forget()
     if (input.type !== 'mouseMove') return preload.cancel()
     preload.move()

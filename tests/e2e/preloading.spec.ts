@@ -113,6 +113,7 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     expect((await trace()).lookups).toEqual([])
     await hover(4)
     await expect.poll(async () => (await trace()).lookups).toEqual(['local.example.org'])
+    console.log("TRACECONNECT",await d.app.evaluate(()=>(globalThis as {linkSample?:string[]}).linkSample?.join('|')))
     await hover(3)
     await expect.poll(() => sockets.length).toBe(1)
     await hover(5)
@@ -155,6 +156,7 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     await switchBack.click()
     await expect(restored.getByRole('radio', { name: 'Standard preloading' })).toBeChecked()
   } finally {
+    console.log("TRACEFINAL",await d.app.evaluate(()=>(globalThis as {linkSample?:string[]}).linkSample?.join('|')).catch(()=>null))
     server.close()
     server.closeAllConnections()
   }
