@@ -2249,7 +2249,7 @@ The menu grows to accommodate a longer shortcut. A test assigns ⌃⌥⇧⌘F12 
 
 ### 0.46.0 · Paste and Go
 
-Arc’s [2023 macOS release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe Paste and Go in the Command Bar and when holding Command over New Tab. In a regular Mac window the action appears near the top of an empty bar. The field stays empty. Both orders of pressing Command and moving the pointer work in the sidebar.
+Arc’s [2023 macOS release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe Paste and Go in the Command Bar and when holding Command over New Tab. When enabled in a regular Mac window the action appears near the top of an empty bar. [The later notes changed the default](#01080--paste-and-go-as-an-option). The field stays empty. Both orders of pressing Command and moving the pointer work in the sidebar.
 
 On macOS 15.4 and later [AppKit can detect a probable link](https://developer.apple.com/documentation/appkit/nspasteboard/detectpatternsforpatterns:completionhandler:) without giving the browser the text. A declared URL also works on older Macs. The [Mac clipboard checks](../tests/e2e/pasteAndGo.spec.ts) change the clipboard between the offer and the click. Only a deliberate choice on the same pasteboard revision can navigate.
 
@@ -4890,3 +4890,9 @@ When a loaded calendar presents a visible time range, Arc Rebuilt can use the la
 In [Arc’s Actions list](https://github.com/crabrowser/cra/issues/3208), **Reveal Current Tab** shows ⌃␣ and **New Folder…** has no keycap. The [Mac test](../tests/e2e/commandActions.spec.ts) also checks the accessible name of the Space key and verifies that a shortcut assigned to New Folder appears on its row. The existing default shortcut still works.
 
 **Reset all tabs in this Space** follows the tabs that the [operation](../src/main/tabBatch.ts) can reset. A Favorite or a pin in a closed folder counts. Today tabs and empty folders leave the menu item disabled and the action out of the list. That last case is a usability inference.
+
+### 0.108.0 · Paste and Go as an option
+
+Arc removed the automatic clipboard suggestion in [1.36.0 on March 28, 2024](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes). In a regular Mac window both the empty bar and New Tab now leave the clipboard alone by default. The older behavior is available through **More Settings → System → Offer Paste and Go**, an option specific to this build.
+
+The [tests](../tests/e2e/pasteAndGo.spec.ts) cover the default, enabling it, changing the clipboard, withdrawing permission while a choice is pending and reopening the browser. The explicit **Paste URL as New Tab** shortcut works independently.

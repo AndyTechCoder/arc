@@ -194,7 +194,12 @@ function activeCommandProfile(ctx: WindowContext, profileId: string) {
 const pasteOffers = new WeakMap<WindowContext, number>()
 const opaqueWindows = new WeakSet<WindowContext>()
 function pasteWindow(ctx: WindowContext) {
-  return ctx.options.mode === 'browser' && !ctx.window.isDestroyed() && ctx.window.isFocused()
+  return (
+    ctx.options.mode === 'browser' &&
+    ctx.store.data.settings.offerPasteAndGo === true &&
+    !ctx.window.isDestroyed() &&
+    ctx.window.isFocused()
+  )
 }
 
 function backups(ctx: WindowContext) {

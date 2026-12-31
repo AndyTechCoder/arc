@@ -92,7 +92,7 @@ Command-click a folder to select it alongside the current tab. Shift-click to ex
 
 Press ⇧⌘C to copy the current address without common tracking tags. The page you’re viewing keeps its original address. On Mac, apps that accept links receive the same cleaned address as plain text editors. Use ⇧⌥⌘C to copy a Markdown link with the page title.
 
-On Mac, copy a web address and hold ⌘ over **New Tab**. Choose **Paste and Go** there or in the empty Command Bar. Plain text detection needs macOS 15.4 or newer. You can also use ⌥⌘V to paste a URL as a new tab or edit ordinary text before searching. [How clipboard detection works](docs/privacy.md#paste-and-go)
+On Mac, press ⌥⌘V to open a copied URL in a new tab or edit ordinary text before searching. To use the older **Paste and Go** suggestion, turn on **Offer Paste and Go** in **More Settings → System**. Copy a web address, then hold ⌘ over **New Tab** or open the empty Command Bar. Detecting a link in plain text requires macOS 15.4 or later. [How clipboard detection works](docs/privacy.md#paste-and-go)
 
 Right-click a folder and choose **Copy All Links**. In the destination folder, **Paste as New Tab** accepts up to 32 web addresses, one per line. It opens the first link and keeps the others asleep. ⌘Z removes the whole batch.
 

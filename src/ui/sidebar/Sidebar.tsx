@@ -1129,6 +1129,7 @@ function NewTabRow({ spaceId, adding }: { spaceId: ID; adding: boolean }) {
   const [hovering, hover] = useState(false)
   const [command, hold] = useState(false)
   const enabled =
+    s.data.settings.offerPasteAndGo === true &&
     s.platform === 'darwin' &&
     s.options.mode === 'browser' &&
     s.spaceId === spaceId &&

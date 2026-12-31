@@ -40,7 +40,7 @@ Site Search looks up previous keyword visits in this Profile’s History, includ
 
 ### Paste and Go
 
-In a regular Mac window, the empty Command Bar and ⌘-hover over **New Tab** can offer **Paste and Go**. On macOS 15.4 and later Arc Rebuilt asks [AppKit to detect a probable web URL](https://developer.apple.com/documentation/appkit/nspasteboard/detectpatternsforpatterns:completionhandler:). Older systems need the source app to label the item as a URL and supply plain text. File references and clipboard items marked concealed or temporary are excluded.
+Link detection is off by default. **More Settings → System → Offer Paste and Go** turns it on for regular windows across Profiles on this Mac. The empty Command Bar and ⌘-hover over **New Tab** can then offer **Paste and Go**. On macOS 15.4 and later Arc Rebuilt asks [AppKit to detect a probable web URL](https://developer.apple.com/documentation/appkit/nspasteboard/detectpatternsforpatterns:completionhandler:). Older systems need the source app to label the item as a URL and supply plain text. File references and clipboard items marked concealed or temporary are excluded.
 
 The offer contains a change number. It does not read or preview the copied text. Choosing the offer checks that number before and after the read, then opens a valid HTTP or HTTPS address. If the contents changed, the browser leaves the new address unopened. The separate **Paste URL as New Tab** command (⌥⌘V) is an explicit paste. It can put ordinary text into the Command Bar for editing.
 

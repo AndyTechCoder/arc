@@ -115,6 +115,7 @@ export function defaults(): Preferences {
     captureGesture: true,
     saveCaptureToLibrary: false,
     offerGitHubFolder: true,
+    offerPasteAndGo: false,
     shortcuts: {},
     askDownload: false,
     restoreTabs: true,

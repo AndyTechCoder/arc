@@ -122,8 +122,11 @@ function Section(props: SectionProps & { pageId: string }) {
 }
 function Results({ query, go }: { query: string; go: SectionProps['go'] }) {
   const tokens = query.toLowerCase().trim().split(/\s+/)
+  const mac = useUI((s) => s.platform === 'darwin')
   const results = (Object.keys(settingsPages) as SettingsRoute[]).filter((route) => {
-    const text = (settingsPages[route] + ' ' + (keywords[route] ?? '')).toLowerCase()
+    const extra =
+      mac && route === 'system' ? ' offer paste and go clipboard copied link new tab command bar' : ''
+    const text = (settingsPages[route] + ' ' + (keywords[route] ?? '') + extra).toLowerCase()
     return tokens.every((token) => text.includes(token))
   })
   if (!results.length)
