@@ -2906,6 +2906,53 @@ test('Arc item icon files stay with their own pin, split pane and archive group,
   assert.deepEqual(hash(), before)
 })
 
+test('dated, external and fallback sidebars keep their own icons when Arc reuses a current item ID', (t) => {
+  const { root, temp, read, hash } = fixture(t)
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const name = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  const live = join(root, 'StorableSidebar.json')
+  const outside = join(temp, 'My Sidebar.json')
+  const cached = join(root, 'SidebarItemsFaviconCache')
+  mkdirSync(cached)
+  for (const id of ['favorite', 'left', 'right']) {
+    const filename = createHash('md5').update(id).digest('hex')
+    writeFileSync(join(cached, filename), Buffer.from(historyIcon.split(',')[1], 'base64'))
+  }
+  const old = JSON.parse(readFileSync(live, 'utf8'))
+  const items = old.sidebar.containers[1].items
+  items.favorite.data.tab.savedURL = 'https://older.example/favorite'
+  items.left.data.tab.savedFaviconPNGData = saved.split(',')[1]
+  items.right.data.tab.savedURL = url + 'f'
+  for (const path of [join(root, name), outside]) writeFileSync(path, JSON.stringify(old))
+
+  const restored = (plan: ReturnType<typeof read>, icons = true) => {
+    const { data } = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((profile) => profile.id),
+      categories: icons ? ['icons'] : [],
+      reopen: false,
+    })
+    const favorite = tabById(data, data.profiles[0].favorites[0])!.pages[0]
+    const split = Object.values(data.items).find((tab) => tab.kind === 'tab' && tab.pages.length === 2)
+    assert.ok(split?.kind === 'tab')
+    return [favorite, ...split.pages].map((page) => page.favicon)
+  }
+  const before = hash()
+  assert.deepEqual(restored(read()), [historyIcon, historyIcon, historyIcon])
+  const source = { root, standard: '', preferences: '', ticket: uid(), setup: true }
+  for (const plan of [
+    readSource({ ...source, preferredSidebar: name }),
+    readSource({ ...source, backupSidebar: outside }),
+  ]) {
+    // No match, embedded PNG, exact URL in the original Profile, respectively.
+    assert.deepEqual(restored(plan), [undefined, saved, saved])
+    assert.deepEqual(restored(plan, false), [undefined, undefined, undefined])
+  }
+  assert.deepEqual(hash(), before)
+  writeFileSync(live, '{')
+  assert.deepEqual(restored(read()), [undefined, saved, saved])
+})
+
 test('the current sidebar takes precedence, a dated alternative is explicit and other JSON is ignored', (t) => {
   const f = fixture(t)
   const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'

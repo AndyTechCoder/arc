@@ -5326,3 +5326,9 @@ The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches two Profiles with th
 I sampled the title and address of the last history result in the [2× New Tab recording](https://github.com/crabrowser/cra/issues/3240) independently. At 36% of the address’s own contrast, its ink spans pixels 392–866 from the left edge of the card. Using the brighter title as a reference drops parts of the dash and the final character.
 
 Across 360 Mac samples of the same line, the closest fit used half a point of space before the address, 0.004 em tracking and the system font’s native smoothing. The [desktop check](../tests/e2e/commandPaint.spec.ts) seeds a local history record, checks the title alignment and measures the full address alongside four open tabs. The adjustments apply to unselected history rows in the centered New Tab field at high resolution.
+
+### 0.163.0 · Icons in older sidebars
+
+Arc’s `SidebarItemsFaviconCache` uses an item identifier. An old sidebar can have the same identifier attached to another website. The [switch tests](../tests/unit/arcSwitch.test.ts) reproduce that collision with a Favorite and a split. The current sidebar keeps its item cache. A chosen JSON file, a dated alternative and automatic recovery from damage all read embedded PNGs first, then consult the original Profile by address. Turning off **Website icons** excludes both sources.
+
+The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches from a dated sidebar with a conflicting icon in the current folder. It checks the recovered Favorite, Space colors and History after restart and verifies that the current icon file is unchanged.

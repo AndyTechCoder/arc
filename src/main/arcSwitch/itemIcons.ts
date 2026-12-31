@@ -11,8 +11,8 @@ type Cache = 'SidebarItemsFaviconCache' | 'ArchiveItemsFaviconCache'
 // path and no icon is fetched, even when a Profile has no Chromium cache.
 export function itemIcons(files: SourceFolder, folder?: Cache): TabIconReader {
   const names = new Map<string, string>()
-  // Dated Archives can carry their own PNG but must never resolve an
-  // old identifier against the current cache.
+  // Sidebar and Archive backups can carry their own PNGs. Resolve IDs
+  // against the cache only when reading the corresponding current file.
   const entries = folder ? (files.optional('Tab icons', () => files.filenames([folder])) ?? []) : []
   for (const name of entries) {
     if (/^[a-f\d]{32}(?:\.png)?$/i.test(name)) names.set(name.slice(0, 32).toLowerCase(), name)

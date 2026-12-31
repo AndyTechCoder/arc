@@ -2877,6 +2877,15 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
   const recent = 'StorableSidebar.2026-12-20-10-44-13-013.json'
   const broken = 'StorableSidebar.2026-12-18-11-40-17-221.json'
   const older = 'StorableSidebar.2026-12-02-13-12-42-812.json'
+  // A changed page with today's ID must not take precedence over a
+  // Profile's local favicon for the URL saved in the selected version.
+  const { historyIcon, saved } = addWebsiteIcons(root)
+  const folder = join(root, 'SidebarItemsFaviconCache')
+  await mkdir(folder)
+  const key = createHash('md5').update('favorite').digest('hex')
+  const iconPath = join(folder, key + '.png')
+  const cached = Buffer.from(historyIcon.split(',')[1], 'base64')
+  await writeFile(iconPath, cached)
   const target = original.replace('Fieldwork', 'Winter journal')
   await writeFile(join(root, recent), original)
   await writeFile(join(root, broken), '{')
@@ -2930,6 +2939,12 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
   const data = await d.snapshot()
   const space = data.spaces.find((s) => s.name === 'Winter journal')!
   expect(space.theme.colors).toEqual(['#f7a342', '#69b3de'])
+  const owner = data.profiles.find((profile) => profile.id === space.profileId)!
+  expect(data.items[owner.favorites[0]]).toMatchObject({
+    kind: 'tab',
+    pages: [{ favicon: saved }],
+  })
+  expect(await readFile(iconPath)).toEqual(cached)
   expect(data.spaces.some((s) => s.name === 'Fieldwork')).toBe(false)
   const history = await d.page.evaluate(
     (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),

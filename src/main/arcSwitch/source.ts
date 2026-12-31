@@ -104,7 +104,6 @@ function sidebarInput(
   versions: ReturnType<typeof savedVersions>['sidebars'],
 ) {
   const { backupSidebar: backup, preferredSidebar: requested } = where
-  const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   if (requested && !versions.some((v) => v.name === requested))
     throw new SwitchError(
       'This saved sidebar is no longer available. The previous preview is still selected.',
@@ -126,13 +125,15 @@ function sidebarInput(
       }
     }
   }
-  function parse(raw: ReturnType<typeof dict>, current = false) {
+  function parse(raw: ReturnType<typeof dict>, currentIcons?: ReturnType<typeof itemIcons>) {
     const container = fullSidebar(dict(raw.sidebar ?? raw))
     if (!container.spaces) return
-    locations(container, current)
+    locations(container, currentIcons !== undefined)
     const plan = readSidebar(raw, {
       spaceForFavorites: (directory) => profileNames.get(directory),
-      readIcon: sidebarIcon,
+      // An old sidebar can reuse a current item ID for another page.
+      // Keep embedded PNGs, then let the Profile resolve website icons.
+      readIcon: currentIcons ?? itemIcons(files),
       excludeWindow: excludedWindows(windows),
     })
     for (const row of sidebarRecords(container.items)) {
@@ -162,7 +163,8 @@ function sidebarInput(
     if (!requested || requested === currentSidebar) {
       const raw = files.json([currentSidebar], 96 * MB)
       checkedCurrent = true
-      result = files.optional('Arc sidebar', () => parse(raw, true))
+      const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
+      result = files.optional('Arc sidebar', () => parse(raw, sidebarIcon))
       if (result) {
         sidebarFile = currentSidebar
         // Pair only current records. Backups and exports can reuse an
