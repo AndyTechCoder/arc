@@ -992,7 +992,9 @@ body.grabbing * {
   letter-spacing: -0.02em;
   font-weight: 600;
   min-height: 42px;
-  animation: toast-in 400ms both;
+  animation:
+    toast-in 400ms var(--toast-spring) both,
+    appear 60ms both;
   max-width: min(85%, 460px);
   overflow-wrap: anywhere;
 }
@@ -1048,7 +1050,7 @@ body.grabbing * {
   display: grid;
   place-items: center;
 }
-.toast.deep button {
+.toast.deep button:where(:not(.toast-link)) {
   background: #ffffff26;
   box-shadow: inset 0 0 0 0.5px #fff2;
 }
@@ -1107,7 +1109,7 @@ body.grabbing * {
   font-weight: 600;
   letter-spacing: -0.016em;
   line-height: 18px;
-  animation-duration: 480ms;
+  animation-duration: 480ms, 72ms;
 }
 .toast.shortcut-hint.deep {
   background: linear-gradient(#222, #1b1b1b);
@@ -1225,24 +1227,10 @@ body.grabbing * {
   }
 }
 @keyframes toast-in {
-  0% {
-    opacity: 0;
+  from {
     transform: scale(0.41);
   }
-  15% {
-    opacity: 1;
-    transform: scale(0.72);
-  }
-  30% {
-    transform: scale(0.965);
-  }
-  47% {
-    transform: scale(1.043);
-  }
-  70% {
-    transform: scale(1.01);
-  }
-  100% {
+  to {
     transform: scale(1);
   }
 }

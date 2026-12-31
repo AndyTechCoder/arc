@@ -208,3 +208,63 @@ test('a new copy notification survives the previous dismissal and inertial scrol
   await expect(note).toHaveCount(0)
   await d.scrollPhase('end')
 })
+
+test('a repeated copy pulses on the current spring without jumping to full size', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await d.guestKey('C', [primary, 'shift'])
+  const note = p.locator('.toast.copied')
+  await expect(note).toBeVisible()
+  const samples = await note.evaluate((el) => {
+    const entrance = el
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === 'toast-in')!
+    entrance.pause()
+    const sample = (ms: number) => {
+      entrance.currentTime = ms
+      return new DOMMatrix(getComputedStyle(el).transform).a
+    }
+    // Hold the pulse at its first frame, even on a busy compositor.
+    const animate = el.animate
+    el.animate = function (keyframes, options) {
+      const a = animate.call(this, keyframes, options)
+      a.pause()
+      a.currentTime = 0
+      return a
+    }
+    const sizes = [0, 50, 60, 70, 120, 200, 400].map(sample)
+    sample(60)
+    return sizes
+  })
+  const [start, before, rising, after, approach, peak, rest] = samples
+  expect(start).toBeCloseTo(0.41, 2)
+  expect(rising).toBeCloseTo(0.72, 1)
+  expect(approach).toBeCloseTo(0.965, 1)
+  expect(peak).toBeCloseTo(1.04, 2)
+  expect(rest).toBe(1)
+  expect(rising - before).toBeGreaterThan(0.04)
+  expect(after - rising).toBeGreaterThan(0.04)
+  await p.evaluate(() => window.arc.request('command', { id: 'copy' }))
+  await expect
+    .poll(() => note.evaluate((el) => el.getAnimations().some((a) => !(a instanceof CSSAnimation))))
+    .toBe(true)
+  const [first, crest, settle] = await note.evaluate((el) => {
+    const animations = el.getAnimations()
+    const pulse = animations.find((a) => !(a instanceof CSSAnimation))!
+    const scale = () => new DOMMatrix(getComputedStyle(el).transform).a
+    const first = scale()
+    for (const animation of animations) if (animation instanceof CSSAnimation) animation.finish()
+    pulse.currentTime = 40
+    const crest = scale()
+    pulse.finish()
+    return [first, crest, scale()]
+  })
+  expect(first).toBeCloseTo(rising, 3)
+  expect(crest).toBeCloseTo(1.044, 3)
+  expect(settle).toBe(1)
+})

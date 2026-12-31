@@ -307,12 +307,12 @@ class NativePage {
     // macOS. While the floating sidebar overlaps a Peek, put both the
     // Peek and its owner behind the shell as soon as the shell has the
     // live layer. No window activation, document freeze or viewport resize.
-    // Find takes focus before its live overlay has a first frame. Show
-    // the field above the actual document during that interval. As soon
-    // as the top strip is painted, restore native document hit testing.
+    // A notice can finish its spring before the live overlay produces
+    // its first frame. Show it or the Find field over the actual page
+    // until the top strip paints, then restore native hit testing.
     const behind =
       bounds.underneath ||
-      (bounds.findOverlay && !this.underlay) ||
+      (bounds.topOverlay && !this.underlay) ||
       (bounds.sidebarOverPeek && bounds.covered && this.underlay)
     if (visible && index !== -1 && shell !== -1 && !!behind !== behindControls) {
       if (behind) root.addChildView(this.clip, 0)

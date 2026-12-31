@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac privacy signals and profile import
+      - name: Check Mac notification motion and page layers
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test siteRequests.spec.ts doNotTrack.spec.ts activeSites.spec.ts thirdPartyCookies.spec.ts arcSwitch.spec.ts -g 'site requests keep|Do Not Track asks|opt-out signals reach|cookie explanations|Memory Saver follows|Switch from Arc during setup' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test copy.spec.ts desktop.spec.ts nativePages.spec.ts routing.spec.ts -g 'the background tab notice|corner notice leaves|copied links and background|repeated copy pulses|Command-click routed|Find takes input|right or upward swipe' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
