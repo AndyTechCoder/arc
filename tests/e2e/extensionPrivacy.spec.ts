@@ -169,6 +169,9 @@ test('optional privacy control prevents DNS lookups, cancels pending preloads an
     'See and restrict link auditing, page preloading and online search suggestions',
   )
   await expect(prompt).toContainText('See and restrict WebRTC network routes for calls.')
+  await expect(prompt).toContainText(
+    'restrict address and payment autofill settings without access to saved entries',
+  )
   await prompt.getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await decision).toBe(true)
   expect(await network()).toEqual({ value: false, levelOfControl: free })
@@ -479,6 +482,10 @@ test('earlier privacy approvals keep their limits until search controls are appr
     await d.open('arc://extensions/?id=' + id)
     const upgrade = d.page.getByRole('button', { name: 'Allow search suggestion controls' })
     const allowRtc = d.page.getByRole('button', { name: 'Allow WebRTC controls' })
+    const allowFill = d.page.getByRole('button', { name: 'Allow autofill controls' })
+    const fill = () => panel.evaluate(() => chrome.privacy.services.autofillAddressEnabled.get({}))
+    await expect(allowFill).toBeVisible()
+    await expect(fill()).rejects.toThrow(/Allow autofill controls/)
     await expect(upgrade).toBeVisible()
     await expect(allowRtc).toBeVisible()
     if (id === optional) {
@@ -506,6 +513,30 @@ test('earlier privacy approvals keep their limits until search controls are appr
       await allowRtc.click()
       await expect(allowRtc).toHaveCount(0)
     }
+    await expect(fill()).rejects.toThrow(/Allow autofill controls/)
+    if (id === optional) {
+      // Changing a setting from a different extension must not send
+      // any details to one that has not opted into the new controls.
+      await panel.evaluate(() => {
+        const events: unknown[] = []
+        Object.assign(window, { fillEvents: events })
+        chrome.privacy.services.autofillAddressEnabled.onChange.addListener((value) =>
+          events.push(value),
+        )
+      })
+      await panels[0].evaluate(async () => {
+        await chrome.privacy.services.autofillAddressEnabled.set({ value: false })
+        await chrome.privacy.services.autofillAddressEnabled.clear({})
+      })
+      await expect(
+        panel.evaluate(() => chrome.privacy.services.autofillCreditCardEnabled.set({ value: false })),
+      ).rejects.toThrow(/Allow autofill controls/)
+    }
+    await allowFill.click()
+    await expect(allowFill).toHaveCount(0)
+    expect(await fill()).toEqual({ value: true, levelOfControl: free })
+    if (id === optional)
+      expect(await panel.evaluate(() => Reflect.get(window, 'fillEvents'))).toEqual([])
     expect(await routing()).toEqual({ value: 'default', levelOfControl: free })
     expect(await search()).toEqual({ value: false, levelOfControl: free })
     expect(await audit()).toEqual(original)
@@ -561,6 +592,7 @@ test('earlier privacy approvals keep their limits until search controls are appr
     })
     expect(item?.privacyReview).toBeUndefined()
     expect(item?.rtcReview).toBeUndefined()
+    expect(item?.fillReview).toBeUndefined()
     expect(item?.rtcController).toBe(id === required.id ? true : undefined)
   }
   await expect.poll(route).toBe('default_public_interface_only')

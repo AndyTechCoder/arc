@@ -14,7 +14,13 @@ import {
   selectedExtensionProfile,
 } from './extensionHost'
 import type { FontOverrides } from './extensionFontValues'
-import { validPrivacyChoice, type PrivacyChoice, type PrivacyValues } from '../shared/extensionPrivacy'
+import {
+  privacyControls,
+  validPrivacyChoice,
+  type PrivacyControl,
+  type PrivacyChoice,
+  type PrivacyValues,
+} from '../shared/extensionPrivacy'
 import { storeRootFor } from './extensionPaths'
 import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
@@ -36,7 +42,7 @@ type Controls = {
   collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
   edit(id: string, permission: Collection, allowed: boolean): void
   privacy(ext: Identity, disabled?: boolean): PrivacyChoice | undefined
-  setPrivacy(ext: Identity, values: PrivacyValues, extend?: 'searchControl' | 'rtcControl'): void
+  setPrivacy(ext: Identity, values: PrivacyValues, extend?: PrivacyControl): void
   fonts(ext: Identity, disabled?: boolean): FontChoice | undefined
   setFonts(ext: Identity, values: FontOverrides): void
   siteRules(ext: Identity, disabled?: boolean): ContentRules | undefined
@@ -203,7 +209,7 @@ export function bindExtensionPermissions(
     if (!read(ext, disabled).includes('privacy')) return
     return (disabled ? stored[ext.id] : grants.get(ext.id))?.privacy
   }
-  function setPrivacy(ext: Identity, values: PrivacyValues, extend?: 'searchControl' | 'rtcControl') {
+  function setPrivacy(ext: Identity, values: PrivacyValues, extend?: PrivacyControl) {
     const row = grants.get(ext.id)
     if (!row?.privacy || !privacy(ext)) throw Error('This extension requires the privacy permission.')
     publish(ext.id, {
@@ -235,8 +241,7 @@ export function bindExtensionPermissions(
     const edits = row.edits?.filter((p) => permissions.includes(p))
     const privacy = permissions.includes('privacy')
       ? ((row.permissions.includes('privacy') ? row.privacy : undefined) ?? {
-          searchControl: true as const,
-          rtcControl: true as const,
+          ...privacyControls,
           grantedAt: Date.now(),
           values: {},
         })

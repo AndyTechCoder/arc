@@ -5,6 +5,8 @@ import { avatarLabels, builtInAvatar, defaultAvatar } from '../../shared/profile
 import { ProfileAvatar } from '../common/ProfileAvatar'
 import { ProfileColorPicker } from './ProfileColorPicker'
 import { savedSections } from '../../shared/settingsManager'
+import { fillSetting } from '../../shared/extensionPrivacy'
+import { useExtensions } from '../browser/Utility'
 import { execute } from '../browser/actions'
 import { focusSpace } from '../browser/navigation'
 import { notifyError, request, toast, useUI } from '../store'
@@ -188,6 +190,7 @@ const options: Record<keyof typeof savedSections, { icon: LucideIcon; label: str
 
 export function ProfileSettings(props: SectionProps & { pageId: string }) {
   const { profile: p, route, go, pageId } = props
+  const { items } = useExtensions(p.id, route === 'addresses' || route === 'payments', true)
   if (route === 'manageProfile') return <CustomizeProfile {...props} />
   if (route === 'autofill')
     return (
@@ -199,6 +202,8 @@ export function ProfileSettings(props: SectionProps & { pageId: string }) {
     )
   if (route !== 'passwords' && route !== 'payments' && route !== 'addresses') return null
   const section = savedSections[route]
+  const field = fillSetting(section)
+  const controller = field && items.find((item) => item.privacyBlocks?.includes(field))
   const { icon, button, label } = options[route]
   async function open() {
     if (!(await request('openSettingsManager', pageId))) toast('Select this tab to manage saved data.')
@@ -208,7 +213,9 @@ export function ProfileSettings(props: SectionProps & { pageId: string }) {
       <Switch
         label={label}
         detail="Right-click a field on an HTTPS page to choose what to fill."
-        value={!p.disabledFill?.includes(section)}
+        value={!controller && !p.disabledFill?.includes(section)}
+        disabled={!!controller}
+        enforcedBy={controller?.name}
         change={(enabled) =>
           editProfile(p.id, (q) => {
             const disabled = new Set(q.disabledFill)

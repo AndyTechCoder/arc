@@ -454,6 +454,8 @@ function install(api: {
       ['network', 'networkPredictionEnabled'],
       ['network', 'webRTCIPHandlingPolicy'],
       ['services', 'searchSuggestEnabled'],
+      ['services', 'autofillAddressEnabled'],
+      ['services', 'autofillCreditCardEnabled'],
       ['websites', 'hyperlinkAuditingEnabled'],
     ] as const) {
       const target = chrome.privacy[section]
@@ -1443,6 +1445,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
         networkPredictionEnabled: signal('privacy.networkPredictionEnabled.onChange'),
         webRTCIPHandlingPolicy: signal('privacy.webRTCIPHandlingPolicy.onChange'),
         searchSuggestEnabled: signal('privacy.searchSuggestEnabled.onChange'),
+        autofillAddressEnabled: signal('privacy.autofillAddressEnabled.onChange'),
+        autofillCreditCardEnabled: signal('privacy.autofillCreditCardEnabled.onChange'),
       },
     },
     fonts: {

@@ -404,6 +404,8 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
               ? 'See and restrict hyperlink auditing and page preloading in this Profile.'
               : 'See and restrict hyperlink auditing, page preloading and online search suggestions in this Profile.'}{' '}
             {!item.rtcReview && 'See and restrict WebRTC network routes for calls. '}
+            {!item.fillReview &&
+              'See and restrict address and payment autofill settings without access to saved entries. '}
             Turning this off restores your settings.
           </p>
           {item.privacyReview && (
@@ -435,6 +437,22 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
                 onClick={() => run('grantRtcPrivacy', item.id)}
               >
                 Allow WebRTC controls
+              </button>
+            </>
+          )}
+          {item.fillReview && (
+            <>
+              <p>
+                This extension needs separate approval to see and restrict address and payment autofill
+                settings. This does not share saved entries.
+              </p>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={props.busy || item.disabled}
+                onClick={() => run('grantFillPrivacy', item.id)}
+              >
+                Allow autofill controls
               </button>
             </>
           )}

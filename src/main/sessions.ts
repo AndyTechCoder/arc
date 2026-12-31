@@ -348,7 +348,12 @@ export async function extensions(
     controls.change(id, op === 'grantNotifications')
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
-  if (op === 'grantPrivacy' || op === 'revokePrivacy' || op === 'grantRtcPrivacy') {
+  if (
+    op === 'grantPrivacy' ||
+    op === 'revokePrivacy' ||
+    op === 'grantRtcPrivacy' ||
+    op === 'grantFillPrivacy'
+  ) {
     const privacy = extensionPrivacy(ses)
     if (!id || !privacy) throw Error('Extension privacy settings are unavailable.')
     if (op === 'revokePrivacy') optionalPermissions(ses)?.revoke(id, 'privacy')
@@ -641,8 +646,11 @@ export async function extensions(
           sessionsAccess,
           privacyAccess: declaredPrivacy || privacySettings ? privacySettings !== undefined : undefined,
           privacySettings,
+          privacyBlocks:
+            privacySettings && !ext.disabled ? extensionPrivacy(ses)?.blockedBy(ext.id) : undefined,
           privacyReview: privacy && !privacy.searchControl ? true : undefined,
           rtcReview: privacy && !privacy.rtcControl ? true : undefined,
+          fillReview: privacy && !privacy.fillControl ? true : undefined,
           rtcController: rtcOwner === ext.id ? true : undefined,
           fontSettingsAccess:
             declaredFonts || optionalFonts ? fontSettingCount !== undefined : undefined,
