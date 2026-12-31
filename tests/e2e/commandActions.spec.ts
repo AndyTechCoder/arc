@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
+import { searchAction } from './searchActions'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
 async function studio(d: Desktop) {
@@ -73,9 +74,10 @@ test('Manage Search Settings and Manage Passwords use Arc pages for the current 
   const web = d.page.locator('.web-settings:visible')
   await choose(d, 'Manage Search Settings')
   await expect(web).toHaveAttribute('data-route', 'searchEngines')
-  await web.getByRole('button', { name: 'Change', exact: true }).click()
-  await web.getByRole('radio', { name: 'DuckDuckGo' }).check()
-  await web.getByRole('button', { name: 'Set as default' }).click()
+  await searchAction(
+    web.getByRole('button', { name: 'More actions for DuckDuckGo (duckduckgo.com)' }),
+    'Make default',
+  )
   await expect
     .poll(async () => (await d.snapshot()).profiles.map((p) => p.engine))
     .toEqual(['Google', 'DuckDuckGo'])

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { expect, mod, test, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
+import { searchAction } from './searchActions'
 import { pick, focusNativeWindow } from './nativeMenu'
 
 async function choose(d: Desktop, target: string, ...path: string[]) {
@@ -901,4 +902,53 @@ test('Go to opens the complete selected address and omits a duplicate action on 
   const link = await labels(d, '#link')
   expect(link).toContain('Open Link in New Tab')
   expect(link.some((item) => /^(Go to |Search Google for)/.test(item))).toBe(false)
+})
+
+test('image search follows the built-in provider even after two engines trade names', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0]
+  await d.app.evaluate(({ session }, id) => {
+    session
+      .fromPartition('persist:arc-' + id)
+      .protocol.handle('https', (req) =>
+        req.url.endsWith('/image.svg')
+          ? new Response(
+              '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="green"/></svg>',
+              { headers: { 'content-type': 'image/svg+xml' } },
+            )
+          : new Response(
+              '<!doctype html><title>Garden picture</title><img id="image" src="/image.svg">',
+              { headers: { 'content-type': 'text/html' } },
+            ),
+      )
+  }, profile.id)
+  const web = d.page.locator('.web-settings:visible')
+  const rename = async (key: string, next: string) => {
+    await web.getByRole('button', { name: 'Edit ' + key, exact: true }).click()
+    const dialog = web.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill(next)
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  async function imageMenu() {
+    await d.open('https://pictures.example/gardens')
+    await d.ready('Garden picture')
+    await d.guest("document.querySelector('#image').decode().then(()=>true)")
+    const menu = await labels(d, '#image')
+    expect(menu).toContain('Copy Image Address')
+    return menu.filter((s) => s.includes('for Image'))
+  }
+  await d.open('arc://settings/searchEngines')
+  await rename('Google (google.com)', 'Mountain')
+  await rename('Bing (bing.com)', 'Google')
+  expect(await imageMenu()).toEqual(['Search Google for Image'])
+  await d.open('arc://settings/searchEngines')
+  await searchAction(
+    web.getByRole('button', { name: 'More actions for Google (bing.com)' }),
+    'Make default',
+  )
+  await expect.poll(async () => (await d.snapshot()).profiles[0].engine).toBe('Bing')
+  expect(await imageMenu()).toEqual([])
 })
