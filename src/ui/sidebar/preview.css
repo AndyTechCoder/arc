@@ -304,11 +304,13 @@
   color: #ffb0ac;
 }
 .tab-preview.app-preview {
-  border-radius: 14.5px;
-  corner-shape: var(--continuous);
   /* Five samples of the Favorite card at 60 Hz. Both opacity and scale
      follow this curve in reverse when leaving the card. */
   animation: app-reveal 83.3333ms linear(0, 0.21, 0.47, 0.76, 0.95, 1) both;
+}
+.tab-preview:is(.app-preview, .recent-pages) {
+  border-radius: 14.5px;
+  corner-shape: var(--continuous);
   background: rgb(22 22 22 / 95%);
   /* The two half-point strokes sit outside the 238 pt content area. */
   box-shadow:
@@ -317,7 +319,7 @@
     0 9px 29px #0004,
     0 1px 4px #0002;
 }
-.tab-preview.app-preview[data-favorite] {
+.tab-preview[data-favorite] {
   transform-origin: left top;
 }
 @keyframes app-reveal {
@@ -577,7 +579,9 @@
 .calendar-unavailable:hover span {
   text-decoration: underline;
 }
-.app:not(.dark) .app-preview {
+/* Mail, Calendar and Recent Pages follow the browser appearance even
+   over a Space with a fixed sidebar appearance. */
+[data-appearance='light'] :is(.app-preview, .recent-pages) {
   color-scheme: light;
   color: #000c;
   background: rgb(251 251 251 / 86%);
@@ -586,61 +590,73 @@
     0 6px 26px #0004,
     0 1px 5px #0001;
 }
-.app:not(.dark) .app-preview .preview-action {
+[data-appearance='light'] .recent-pages .preview-heading {
+  border-color: rgb(0 0 0 / 13%);
+}
+[data-appearance='light'] .recent-pages :is(.preview-results, .preview-heading) > button:hover {
+  background: rgb(0 0 0 / 7.5%);
+}
+[data-appearance='light'] .recent-pages .preview-results small {
+  color: rgb(0 0 0 / 50%);
+}
+[data-appearance='light'] .recent-pages .preview-empty {
+  color: rgb(0 0 0 / 65%);
+}
+[data-appearance='light'] .app-preview .preview-action {
   color: #282828;
   background: #fafafae6;
   box-shadow:
     0 0 0 0.5px #0004,
     0 2px 6px #0002;
 }
-.app:not(.dark) .calendar-preview .preview-action:not(.calendar-gear) {
+[data-appearance='light'] .calendar-preview .preview-action:not(.calendar-gear) {
   color: #323232;
   box-shadow:
     inset 0 0 0 0.5px rgb(0 0 0 / 13%),
     0 0 0 0.5px rgb(0 0 0 / 34%),
     0 2px 6px #0002;
 }
-.app:not(.dark) .app-preview .calendar-gear {
+[data-appearance='light'] .app-preview .calendar-gear {
   color: #232323;
   background: #e4e4e4;
   box-shadow: none;
 }
-.app:not(.dark) .app-preview .preview-action:hover {
+[data-appearance='light'] .app-preview .preview-action:hover {
   filter: brightness(0.94);
 }
-.app:not(.dark) .app-preview .calendar-hour {
+[data-appearance='light'] .app-preview .calendar-hour {
   background: #00000011;
 }
-.app:not(.dark) .app-preview .calendar-now {
+[data-appearance='light'] .app-preview .calendar-now {
   background: #745300;
 }
-.app:not(.dark) .app-preview .calendar-block {
+[data-appearance='light'] .app-preview .calendar-block {
   color: color-mix(in srgb, var(--event-color) 45%, #101014);
   background: color-mix(in srgb, var(--event-color) 19%, white);
   border-left-color: var(--event-color);
 }
-.app:not(.dark) .app-preview .calendar-block:is(.invited, .tentative) {
+[data-appearance='light'] .app-preview .calendar-block:is(.invited, .tentative) {
   background: color-mix(in srgb, var(--event-color) 10%, white);
 }
-.app:not(.dark) .app-preview .calendar-block:hover {
+[data-appearance='light'] .app-preview .calendar-block:hover {
   filter: brightness(0.97);
 }
-.app:not(.dark) .app-preview .calendar-call:hover,
-.app:not(.dark) .app-preview .mail-letter:is(:hover, :focus-visible)::after {
+[data-appearance='light'] .app-preview .calendar-call:hover,
+[data-appearance='light'] .app-preview .mail-letter:is(:hover, :focus-visible)::after {
   background: #0001;
 }
-.app:not(.dark) .app-preview .mail-letter + .mail-letter::before {
+[data-appearance='light'] .app-preview .mail-letter + .mail-letter::before {
   background: #00000015;
 }
-.app:not(.dark) .app-preview .mail-letter strong {
+[data-appearance='light'] .app-preview .mail-letter strong {
   color: #141414;
 }
-.app:not(.dark)
+[data-appearance='light']
   .app-preview
   :is(.calendar-hour time, .calendar-unavailable strong, .mail-letter time, .mail-letter small) {
   color: rgb(0 0 0 / 50%);
 }
-.app:not(.dark) .app-preview .mail-empty {
+[data-appearance='light'] .app-preview .mail-empty {
   color: rgb(0 0 0 / 65%);
 }
 .favorite:has(.calendar-countdown) {

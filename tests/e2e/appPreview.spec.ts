@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace } from '../../src/shared/workspace'
 import { test, expect, mod, type Desktop } from './browser'
 import { sampleEntrance } from './entrance'
 import { applicationAction, pick } from './nativeMenu'
@@ -515,6 +518,13 @@ test('Site Control Center toggles the matching Preview and the change takes effe
 test('the Calendar grid, clock and gears use the active appearance and track the favorite corner', async ({
   desktop: d,
 }, info) => {
+  // A fixed Space appearance must not override the browser's
+  // appearance for the Calendar panel, including after a live switch.
+  await d.shutdown()
+  const data = createWorkspace()
+  data.spaces[0].theme = { ...data.spaces[0].theme, appearance: 'dark' }
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
   await fixture(d, '<div role="main"><div data-calendar-view></div></div>')
   // Match the reference capture's clock, including the 25 on the tile.
   // Leave native events and the preview reveal animation on real time.
@@ -526,6 +536,7 @@ test('the Calendar grid, clock and gears use the active appearance and track the
   for (const mode of ['light', 'dark'] as const) {
     await applicationAction(d, mode)
     await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe(mode)
+    await expect(p.locator('.app')).toHaveClass(/\bdark\b/)
     await tile.hover()
     await expect(panel).toBeVisible()
     await expect(panel).toHaveCSS('color-scheme', mode)

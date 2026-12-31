@@ -93,7 +93,10 @@ test('Recent Pages looks up a Favorite by Profile and service without starting t
     ])
       await window.arc.request('visit', { profileId, count: true, page: { url, title } })
   }, profileId)
-  await p.locator('.favorite').first().hover()
+  await p.evaluate(() => window.arc.request('command', { id: 'light' }))
+  await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('light')
+  const favorite = p.locator('.favorite').first()
+  await favorite.hover()
   const card = p.getByRole('dialog', { name: 'Recent Figma Pages' })
   await expect(card.getByRole('option')).toHaveCount(2)
   const reveal = await sampleEntrance(card, [0, 0.5])
@@ -106,6 +109,12 @@ test('Recent Pages looks up a Favorite by Profile and service without starting t
   await expect(card).not.toContainText('Unrelated item')
   await expect(card).not.toContainText('Recent files')
   await expect(p.locator('webview')).toHaveCount(0)
+  await expect(card).toHaveCSS('color-scheme', 'light')
+  const tile = (await favorite.boundingBox())!
+  const origin = { x: tile.x + tile.width - 3, y: tile.y + tile.height - 3 }
+  await expect.poll(() => card.boundingBox()).toEqual({ ...origin, width: 238, height: 134 })
+  await card.getByRole('option').first().hover()
+  await expect(card.getByRole('option').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.075)')
   await d.snap(info.outputPath('recent-files.png'))
   await p.evaluate(
     (profileId) => window.arc.request('clear', { profileId, kinds: ['history'] }),
@@ -115,6 +124,7 @@ test('Recent Pages looks up a Favorite by Profile and service without starting t
   await p.mouse.move(640, 430)
   await p.locator('.favorite').first().hover()
   await expect(card).toContainText('Recent Figma files appear here.')
+  await expect.poll(() => card.boundingBox()).toEqual({ ...origin, width: 238, height: 64 })
   await expect(p.locator('webview')).toHaveCount(0)
 })
 
@@ -295,9 +305,7 @@ test('a horizontal swipe clears a tab title or folder preview and hands focus to
   await expect(card.getByRole('combobox')).toBeFocused()
   // The discrete macOS gesture may have no corresponding DOM wheel.
   const win = await d.app.browserWindow(p)
-  await win.evaluate((w) =>
-    w.webContents.send('arc:notice:swipe', { x: 40, y: 165, direction: 'left' }),
-  )
+  await win.evaluate((w) => w.webContents.send('arc:notice:swipe', { x: 40, y: 165, direction: 'left' }))
   await win.dispose()
   await expect(p.locator('.space-name')).toHaveText('Work')
   await expect(card).toHaveCount(0)

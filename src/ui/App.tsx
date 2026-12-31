@@ -366,6 +366,7 @@ export function App() {
     <div
       ref={root}
       className={classes}
+      data-appearance={appearanceDark ? 'dark' : 'light'}
       style={
         {
           ...colors.style,
