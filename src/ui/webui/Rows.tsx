@@ -25,13 +25,20 @@ export function editProfile(id: string, edit: (p: Profile) => void) {
 type RowProps = {
   label: string
   detail?: ReactNode
-  learnMore?: { label: string; topic: 'opt_out_request' | 'performance_personalization' }
+  learnMore?: {
+    label: string
+    topic: 'opt_out_request' | 'performance_personalization' | 'performance_preload_pages'
+  }
   icon?: LucideIcon | SiteIconName
   avatar?: ReactNode
   children?: ReactNode
 }
 function Title({ label, detail, icon: Icon, avatar, learnMore }: RowProps) {
-  const help = learnMore && 'https://support.google.com/chrome?p=' + learnMore.topic
+  const help =
+    learnMore &&
+    (learnMore.topic === 'performance_preload_pages'
+      ? 'https://support.google.com/chrome/?p=performance_preload_pages'
+      : 'https://support.google.com/chrome?p=' + learnMore.topic)
   return (
     <>
       {avatar ? (

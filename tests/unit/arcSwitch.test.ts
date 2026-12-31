@@ -8270,3 +8270,53 @@ test('reviewed content exceptions require this scan and Profile and never change
   assert.deepEqual(stage({}).data.profiles.find((p) => p.id === studio.id)!.sites[origin], old)
   assert.deepEqual(hash(), before)
 })
+
+test('Switch preloading uses only a reviewed source preference and never enables another Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const original = JSON.parse(readFileSync(path, 'utf8'))
+  for (const [value, expected] of [
+    [0, 'standard'],
+    [1, 'standard'],
+    [2, undefined],
+    [3, 'extended'],
+    ['3', undefined],
+    [4, undefined],
+    [true, undefined],
+  ] as const) {
+    writeFileSync(path, JSON.stringify({ ...original, net: { network_prediction_options: value } }))
+    const before = hash()
+    const plan = read()
+    const studio = plan.preview.profiles.find((p) => p.directory === 'Profile 2')!
+    const home = plan.preview.profiles.find((p) => p.directory === 'Default')!
+    assert.equal(studio.preloadPages, expected)
+    const choice: SwitchChoice = {
+      ticket: plan.preview.ticket,
+      profiles: [home.id, studio.id],
+      categories: ['profile'],
+      reopen: false,
+    }
+    const originalChoice = prepareSwitch(plan, choice)
+    assert.equal(
+      originalChoice.data.profiles.find((p) => p.id === studio.id)?.preloadPages,
+      expected || value === 2 ? 'off' : undefined,
+    )
+    const selected = (ids: string[]) => prepareSwitch(plan, { ...choice, preloadProfiles: ids })
+    assert.throws(() => selected([home.id]), /preloading/)
+    assert.throws(() => selected([studio.id, studio.id]), /preloading/)
+    assert.throws(
+      () => prepareSwitch(plan, { ...choice, profiles: [home.id], preloadProfiles: [studio.id] }),
+      /preloading/,
+    )
+    assert.throws(
+      () => prepareSwitch(plan, { ...choice, categories: ['history'], preloadProfiles: [studio.id] }),
+      /preloading/,
+    )
+    if (expected) {
+      const result = selected([studio.id])
+      assert.equal(result.data.profiles.find((p) => p.id === studio.id)?.preloadPages, expected)
+      assert.equal(result.data.profiles.find((p) => p.id === home.id)?.preloadPages, undefined)
+    } else assert.throws(() => selected([studio.id]), /preloading/)
+    assert.deepEqual(hash(), before)
+  }
+})

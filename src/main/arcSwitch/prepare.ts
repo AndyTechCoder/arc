@@ -213,6 +213,16 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     )
   )
     throw new SwitchError('Review the selected site exceptions again.')
+  if (
+    choice.preloadProfiles !== undefined &&
+    !only(
+      choice.preloadProfiles,
+      choice.categories.includes('profile')
+        ? selected.filter((p) => p.profile.preloadPages).map((p) => p.id)
+        : [],
+    )
+  )
+    throw new SwitchError('Review the selected preloading choices again.')
   if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
     throw new SwitchError('Review the selected search engines again.')
   if (
@@ -419,6 +429,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     if (use('profile')) {
       if (p.profile.changes.icon) delete profile.avatarIndex
       Object.assign(profile, p.profile.changes)
+      if (choice.preloadProfiles?.includes(p.id)) profile.preloadPages = p.profile.preloadPages
       // Arc seeds these shortcuts once. Absence from a saved list is a
       // user decision, including the case where every site was removed.
       if (p.tables.hasSearchList) profile.searches = []

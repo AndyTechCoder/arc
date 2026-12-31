@@ -64,6 +64,14 @@ Opening a web link in Peek, a new tab or Split View can send a referrer to the d
 
 When an open page names an icon, Arc Rebuilt can request it through that page’s Profile. The request omits cookies, authorization and the referring address. The icon address itself can contain a unique identifier. A site may see up to three requests for one set of icons if earlier candidates fail. Inline image data does not require a separate request. Chromium renders the image in a sandbox. The local sidebar and History can keep a small PNG. Sidebar Sync omits the image. Opening History does not contact the site for an icon.
 
+## Preloading connections
+
+**More Settings → Performance → Speed** starts off in each Profile. Turning it on lets the current page prepare a connection after the pointer rests on an eligible link for 200 ms. Standard covers other hosts within the same site, such as a store’s help center. Extended also allows other sites. Both connect directly. Arc Rebuilt does not use a Google proxy.
+
+The destination can see the connection and your IP address. Your DNS service can see the hostname. The hint uses only the HTTPS origin. It sends no page request, cookies, path, query or referrer and creates no visit. Opening the link makes a normal request. A website’s own loading behavior and [5-Second Previews](#link-previews) are separate.
+
+Only the focused regular browser window can make hints. They pause while Energy Saver is active. The browser skips proxy routes, raw IP addresses, nonstandard ports, names without a public suffix and names that resolve to private addresses. It checks the destination again if the pointer moves to another link. Each Profile can try up to six origins in 30 seconds. Turning off preloading stops future hints. It cannot retract a connection already made.
+
 ## Link previews
 
 5-Second Previews starts off. When enabled in a regular browser window, resting the pointer on an eligible link contacts the destination even if you never click. The site can see your IP address and the requested path, including query parameters. No Profile cookies, referrer or form contents are included. The request follows up to three HTTPS redirects and may also retrieve a same-origin page image and icon. It skips local, private, nonstandard-port and proxy-only destinations. Incognito, Little Arc and Blank Window omit the feature.

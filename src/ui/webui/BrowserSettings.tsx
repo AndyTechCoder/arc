@@ -68,7 +68,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   defaultBrowser: 'set default',
   onStartup: 'restore windows previous session warn before quitting',
   performance:
-    'always keep these sites active exceptions sleep inactive tabs appearance memory saver moderate balanced maximum pause cpu background performance issue alerts task manager energy battery saver mode power charging unplugged',
+    'always keep these sites active exceptions sleep inactive tabs appearance memory saver moderate balanced maximum pause cpu background performance issue alerts task manager energy battery saver mode power charging unplugged speed preload pages standard extended preloading connections',
   editDictionary: 'spelling dictionary custom words learn learned import remove',
   languages:
     'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs fallback text encoding charset utf-8',

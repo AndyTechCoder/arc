@@ -746,6 +746,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         contentRules: profile.contentRules.map((rule) => ({ ...rule, id: uid() })),
       }),
       cookieReview: profile.cookieReview,
+      preloadPages: profile.preloadPages,
       archiveHours: profile.changes.archiveHours,
       downloadFolder: profile.downloadFolder,
       saveFolder: profile.saveFolder,
