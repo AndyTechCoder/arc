@@ -319,6 +319,32 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
       await expect(rows.nth(index).locator('[data-system-symbol="' + name + '"]')).toBeVisible()
     }
     await expect(box.getByText('Hide Other Windows', { exact: true })).toHaveCount(1)
+    // The long tail of Actions uses the same native tile treatment
+    // as the five results visible before scrolling. Include commands
+    // from every part of the list, including direct creation actions.
+    const drawings = await rows.evaluateAll((items) =>
+      Object.fromEntries(
+        items.map((item) => [
+          item.querySelector('.result-main strong')?.textContent,
+          item.querySelector('.result-icon [data-system-symbol]')?.getAttribute('data-system-symbol'),
+        ]),
+      ),
+    )
+    expect(drawings).toMatchObject({
+      'New Folder…': 'commandPlus',
+      'Add Right Split': 'commandSplit',
+      'Add Bottom Split': 'commandVertical',
+      'Close Window': 'commandClose',
+      'Manage Extensions…': 'commandExtensions',
+      'New Incognito Window': 'commandWindows',
+      'Rename Current Tab…': 'commandRename',
+      'New Google Meet': 'commandVideo',
+      'New Google Doc': 'commandFile',
+      'Edit Keyboard Shortcuts': 'commandGear',
+      'New Space…': 'commandNewSpace',
+      'Copy URL': 'commandCopy',
+      'Manage Passwords': 'commandKey',
+    })
   }
   await d.snap(info.outputPath('actions-pinned.png'))
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
