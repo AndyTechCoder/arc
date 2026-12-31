@@ -1,27 +1,65 @@
 import type { RGB, Theme } from './types'
-import { channels, fromLinearP3, hexColor, linear, matchingRGB, toDisplayP3 } from './gamut'
+import { channels, fromLinearP3, gamma, hexColor, linear, matchingRGB, toDisplayP3 } from './gamut'
 
-export const paints = [
-  ['#f2eae4', '#f29bbb', '#a6729d', '#f25e6b', '#ff8558', '#f8d558', '#34e895', '#6cbad9', '#666789'],
-  ['#f2eae4', '#f29bbb', '#a6729d', '#f25e6b', '#ff8558', '#f8d558', '#34e895', '#6cbad9', '#666789'],
-  ['#fefbfa', '#ffe9f3', '#f1d1ec', '#ffcbd1', '#ffe0d3', '#fff9e5', '#defdeb', '#dcf3fc', '#c5c6e5'],
-  ['#4e3a5a', '#693558', '#8f4042', '#b16d40', '#d7b35d', '#cdcca4', '#7aa982', '#226149', '#26456b'],
-  ['#ffffff', '#e6e6e6', '#cccccc', '#b2b2b2', '#808080', '#666666', '#333333', '#1a1a1a', '#000000'],
+// Arc 1.178.2's picker has three source color spaces. Keep the
+// unrounded channels through rotations and tone generation. The second
+// page starts with the same nine swatches as the first.
+function p3Swatch(...rgb: RGB) {
+  return fromLinearP3(rgb.map((v) => linear(Math.fround(v))))
+}
+function srgbSwatch(...rgb: RGB) {
+  return rgb.map(Math.fround) as RGB
+}
+const brand = [
+  srgbSwatch(0.95, 0.918, 0.894),
+  srgbSwatch(0.95, 0.608, 0.733),
+  srgbSwatch(0.651, 0.447, 0.616),
+  srgbSwatch(0.949, 0.369, 0.42),
+  // Only the orange swatch is encoded in linear sRGB.
+  srgbSwatch(1, 0.235, 0.097).map(gamma) as RGB,
+  p3Swatch(0.95, 0.84, 0.428),
+  p3Swatch(0.451, 0.897, 0.612),
+  p3Swatch(0.496, 0.721, 0.838),
+  p3Swatch(0.401, 0.404, 0.527),
 ]
+const swatches = [
+  brand,
+  brand,
+  [
+    p3Swatch(0.994, 0.984, 0.981),
+    p3Swatch(0.985, 0.917, 0.951),
+    p3Swatch(0.924, 0.825, 0.918),
+    p3Swatch(0.968, 0.804, 0.822),
+    p3Swatch(0.98, 0.882, 0.834),
+    p3Swatch(0.996, 0.977, 0.906),
+    p3Swatch(0.894, 0.988, 0.926),
+    p3Swatch(0.88, 0.95, 0.984),
+    p3Swatch(0.774, 0.776, 0.888),
+  ],
+  [
+    p3Swatch(0.294, 0.231, 0.345),
+    p3Swatch(0.384, 0.22, 0.337),
+    p3Swatch(0.522, 0.267, 0.267),
+    p3Swatch(0.655, 0.439, 0.282),
+    p3Swatch(0.82, 0.706, 0.416),
+    p3Swatch(0.804, 0.8, 0.659),
+    p3Swatch(0.518, 0.659, 0.522),
+    p3Swatch(0.204, 0.376, 0.294),
+    p3Swatch(0.176, 0.267, 0.408),
+  ],
+  [1, 0.9, 0.8, 0.7, 0.5, 0.4, 0.2, 0.1, 0].map((v) => srgbSwatch(v, v, v)),
+]
+export const paints = swatches.map((row) => row.map(hexColor))
+const swatchValues = new Map(swatches.flat().map((rgb) => [hexColor(rgb), rgb]))
 
-// Arc stores extended RGB channels. The catalog values below retain the
-// original rounding after converting the first swatch's HSB turn back to sRGB.
-const secondSwatches = [
-  '#eff1e3',
-  '#efb19b',
-  '#a6727f',
-  '#eaaf5a',
-  '#f0e941',
-  '#a4f454',
-  '#38e5e7',
-  '#7f7edc',
-  '#7f6589',
-]
+// An exact color from an import or a drag always wins over a nearby
+// preset. Earlier versions stored some presets as their hex value alone.
+function preciseColor(hex: string, value?: RGB) {
+  if (value) return matchingRGB(hex, value)
+  const swatch = swatchValues.get(hex.toLowerCase())
+  return swatch && ([...swatch] as RGB)
+}
+
 export const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value))
 export type HSB = { h: number; s: number; b: number }
 
@@ -63,18 +101,11 @@ export function arrangeFill(
   precise?: RGB,
 ): Pick<Theme, 'colors' | 'extended'> {
   if (!count) return { colors: [] }
-  const first = matchingRGB(base, precise)
+  const first = preciseColor(base, precise)
   const c = fromHex(base, first)
-  const swatch = channels(base)
-  const exact = !first || first.every((v, i) => v === swatch[i])
-  const catalog = exact && wheel === 'analogous' ? paints[1].indexOf(base) : -1
-  const extended = angles(count, wheel).map((rotation, i) => {
-    if (!i) return first ?? swatch
-    const raw = fromLinearP3(p3({ ...c, h: c.h + rotation }))
-    if (i === 1 && catalog >= 0 && hexColor(raw) !== secondSwatches[catalog])
-      return channels(secondSwatches[catalog])
-    return raw
-  })
+  const extended = angles(count, wheel).map((rotation, i) =>
+    i ? fromLinearP3(p3({ ...c, h: c.h + rotation })) : (first ?? channels(base)),
+  )
   const colors = extended.map(hexColor)
   return first || count > 1 ? { colors, extended } : { colors }
 }
@@ -156,7 +187,7 @@ const systemPalette: PrimaryPalette = {
 const palettes = new Map<string, PrimaryPalette>()
 export function primaryPalette(color?: string, precise?: RGB): PrimaryPalette {
   if (!color || /^#(?:01021f|010220|c8caff)$/i.test(color)) return systemPalette
-  const source = matchingRGB(color, precise) ?? channels(color)
+  const source = preciseColor(color, precise) ?? channels(color)
   const key = source.join(',')
   const saved = palettes.get(key)
   if (saved) return saved
@@ -167,31 +198,32 @@ export function primaryPalette(color?: string, precise?: RGB): PrimaryPalette {
     const value = level + sat * Math.min(level, 1 - level)
     return { h, s: value ? 2 * (1 - level / value) : 0, b: value }
   }
-  // Preserve Display P3 hue and HSL saturation. Search the linear-light
-  // luminance, not the average of the three gamma-encoded channels.
-  function luminance(level: number) {
-    const v = at(level)
-    const [r, g, b] = p3(v)
-    return 0.22897456 * r + 0.69173852 * g + 0.07928691 * b
+  // Arc advances HSL lightness by one percentage point from the
+  // original value, preserving its fractional part. Its thresholds use
+  // the sRGB luminance coefficients on linear Display P3 channels.
+  function luminance(rgb: number[]) {
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
   }
-  const original = luminance(l)
-  function bound(low: number, high: number) {
-    const target = clamp(original, low, high)
-    if (target === original) return source
-    let left = 0,
-      right = 1
-    for (let i = 0; i < 18; i++) {
-      const mid = (left + right) / 2
-      if (luminance(mid) < target) left = mid
-      else right = mid
+  const original = luminance(p3(at(l)))
+  function step(target: number, direction: -1 | 1) {
+    if ((original - target) * direction >= 0) return source
+    const sample = (n: number) => p3(at(clamp(l + (direction * n) / 100)))
+    // Find the first whole step that crosses the threshold.
+    let low = 1,
+      high = 100
+    while (low < high) {
+      const n = Math.floor((low + high) / 2)
+      if ((luminance(sample(n)) - target) * direction < 0) low = n + 1
+      else high = n
     }
-    return fromLinearP3(p3(at((left + right) / 2)))
+    return fromLinearP3(sample(low))
   }
+  const shaded = step(0.5, -1)
   const extended = {
-    shadedDark: bound(0, 0.096),
-    shaded: bound(0, 0.495),
-    midTone: bound(0.306, 0.495),
-    tintedLight: bound(0.86, 1),
+    shadedDark: step(0.1, -1),
+    shaded,
+    midTone: original < 0.3 ? step(0.3, 1) : shaded,
+    tintedLight: step(0.85, 1),
   }
   const result = {
     shadedDark: hexColor(extended.shadedDark),

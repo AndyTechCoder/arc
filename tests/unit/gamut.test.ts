@@ -284,3 +284,67 @@ test('two-dot Space gradients apply their material before clipping an extended s
     }
   }
 })
+
+test('Arc’s 18 measured swatches move by whole percentage points of P3 lightness', () => {
+  // Deltas relative to the original swatch in the four saved palette slots.
+  const steps: Record<string, number[]> = {
+    '#f29bbb': [-37, 0, 0, 19],
+    '#a6729d': [-17, 0, 8, 40],
+    '#f25e6b': [-25, 0, 3, 31],
+    '#ff8558': [-33, 0, 0, 28],
+    '#f8d558': [-46, -21, -21, 18],
+    '#6cbad9': [-35, 0, 0, 27],
+    '#666789': [-8, 0, 17, 48],
+    '#ffe9f3': [-57, -16, -16, 0],
+    '#ffcbd1': [-49, -9, -9, 7],
+    '#defdeb': [-72, -47, -47, 0],
+    '#c5c6e5': [-37, -4, -4, 12],
+    '#4e3a5a': [0, 0, 34, 66],
+    '#8f4042': [0, 0, 25, 55],
+    '#d7b35d': [-35, 0, 0, 30],
+    '#cdcca4': [-45, -8, -8, 18],
+    '#7aa982': [-27, 0, 0, 34],
+    '#226149': [0, 0, 21, 63],
+    '#26456b': [0, 0, 34, 65],
+  }
+  const lightness = (color: RGB) => {
+    const p3 = toDisplayP3(color)
+    return 50 * (Math.max(...p3) + Math.min(...p3))
+  }
+  for (const [hex, increments] of Object.entries(steps)) {
+    const fill = arrangeFill(hex, 1)
+    assert.ok(fill.extended, hex)
+    const source = fill.extended[0]
+    assert.equal(hexColor(source), hex)
+    const palette = primaryPalette(hex, source).extended!
+    const levels = [palette.shadedDark, palette.shaded, palette.midTone, palette.tintedLight]
+    match(
+      levels.map((rgb) => lightness(rgb!) - lightness(source)),
+      increments,
+      0.00001,
+    )
+  }
+})
+
+test('the picker preserves catalog precision, including a negative red tone and the gold pair', () => {
+  const mint = arrangeFill('#defdeb', 1)
+  const tones = primaryPalette(mint.colors[0], mint.extended?.[0])
+  match(
+    tones.extended!.shadedDark!.map((v) => 255 * v),
+    [-44, 103.2, 32.9],
+    0.065,
+  )
+  match(
+    tones.extended!.shaded!.map((v) => 255 * v),
+    [-105.5, 219.7, 67.6],
+    0.065,
+  )
+  const gold = arrangeFill('#f8d558', 3)
+  assert.deepEqual(gold.colors, ['#f8d558', '#a4f454', '#ff7567'])
+  match(toDisplayP3(gold.extended![0]), [0.95, 0.84, 0.428])
+  const user: RGB = [248 / 255, 213 / 255, 88 / 255]
+  assert.deepEqual(arrangeFill('#f8d558', 1, 'analogous', user).extended, [user])
+  assert.notDeepEqual(primaryPalette('#f8d558', user), primaryPalette('#f8d558', gold.extended![0]))
+  const orange = arrangeFill('#ff8558', 3)
+  match(orange.extended![0].map(linear), [1, 0.235, 0.097])
+})
