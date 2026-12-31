@@ -402,3 +402,55 @@ test('paged ranked searches keep tied addresses in the same order as the first p
     assert.deepEqual(paged, all)
   }
 })
+
+test('synced visits retain their locality through a merge and restart without carrying source device identifiers', (t) => {
+  const { dir, path } = fixture(t)
+  const marker = 'synthetic-device-tag'
+  const source = new DatabaseSync(path)
+  try {
+    source.exec('ALTER TABLE visits ADD COLUMN originator_cache_guid TEXT')
+    const update = source.prepare('UPDATE visits SET originator_cache_guid = ? WHERE visit_time = ?')
+    update.run(marker, chromiumTime(last))
+    update.run('', chromiumTime(base))
+  } finally {
+    source.close()
+  }
+  const before = readFileSync(path)
+  const data = readHistorySource(path)
+  const rows = [...data.rows()]
+  assert.ok(!JSON.stringify(rows).includes(marker))
+  const first = new LibraryDB(dir)
+  try {
+    assert.equal(first.visits.merge('main', rows), 4)
+    assert.equal(first.visits.merge('main', rows), 0)
+    first.visit('work', { url: garden, title: 'Local' }, true, last)
+    first.visit('main', { url: garden, title: 'Retitled' }, false, last + 1)
+  } finally {
+    first.close()
+  }
+  const db = new LibraryDB(dir)
+  t.after(() => db.close())
+  const persisted = new DatabaseSync(join(dir, 'Library.sqlite'), { readOnly: true })
+  t.after(() => persisted.close())
+  assert.equal(readFileSync(join(dir, 'Library.sqlite')).includes(marker), false)
+  const local = (profile: string) => {
+    const visits = historyAnswer(persisted, {
+      op: 'visits',
+      profile,
+      url: garden,
+    }) as chrome.history.VisitItem[]
+    return visits.map((v) => [v.visitTime, v.isLocal])
+  }
+  assert.deepEqual(local('main'), [
+    [base, true],
+    [last, false],
+  ])
+  assert.deepEqual(local('work'), [[last, true]])
+  db.visits.forget('main', [{ url: garden, firstVisit: last, lastVisit: last }])
+  db.visit('main', { url: garden, title: 'Fresh visit' }, true, last)
+  assert.deepEqual(local('main'), [
+    [base, true],
+    [last, true],
+  ])
+  assert.deepEqual(before, readFileSync(path))
+})

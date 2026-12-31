@@ -60,6 +60,8 @@ export interface SiteScore {
 }
 
 export interface ImportedVisit extends VisitAttribution {
+  /** The source browser received this visit from another device. */
+  remote?: true
   siteScore?: SiteScore
   url: string
   title: string

@@ -56,6 +56,11 @@ export class VisitLog {
         PRIMARY KEY (profile,url,visited),
         FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS remoteVisits(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS visitAdjustments(
         profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
         delta INTEGER NOT NULL CHECK(delta IN (-1,0,1)),
@@ -200,6 +205,7 @@ export class VisitLog {
     )
     const type = this.db.prepare('INSERT INTO visitTypes VALUES(?,?,?,?)')
     const failure = this.db.prepare('INSERT INTO visitFailures VALUES(?,?,?,1)')
+    const remote = this.db.prepare('INSERT INTO remoteVisits VALUES(?,?,?)')
     let added = 0
     this.transaction(() => {
       // The exact visit key decides whether this row is new. Defer the
@@ -227,6 +233,7 @@ export class VisitLog {
         const { url, title, time, favicon, transition, failed } = row
         if (!log.run(profile, url, time, title).changes) continue
         if (failed) failure.run(profile, url, time)
+        if (row.remote) remote.run(profile, url, time)
         else if (row.siteScore) this.scores.restore(profile, url, time, row.siteScore)
         const kind = visitCode(transition)
         if (kind) type.run(profile, url, time, kind)
