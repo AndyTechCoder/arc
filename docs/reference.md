@@ -5320,3 +5320,9 @@ A checked switch controlled by an extension was missing its thumb in light mode.
 In a fresh Chrome for Testing 159 Profile, a local page, two section links and an address changed through `pushState` had separate [icon mappings](https://github.com/chromium/chromium/blob/156.0.8078.159/components/favicon/core/favicon_database.cc). The switch now checks the exact address for each pane in a current Archive when a unique Space establishes its Profile. Saved artwork comes first. The sidebar’s broader fallback stays separate. A dated Archive can carry a static PNG of its own.
 
 The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches two Profiles with the same archived address and checks both after restart. The Archive shows the icon for the exact section even when the document has a different icon. The other Profile has no saved icon and keeps the placeholder.
+
+### 0.162.0 · Retina addresses in New Tab
+
+I sampled the title and address of the last history result in the [2× New Tab recording](https://github.com/crabrowser/cra/issues/3240) independently. At 36% of the address’s own contrast, its ink spans pixels 392–866 from the left edge of the card. Using the brighter title as a reference drops parts of the dash and the final character.
+
+Across 360 Mac samples of the same line, the closest fit used half a point of space before the address, 0.004 em tracking and the system font’s native smoothing. The [desktop check](../tests/e2e/commandPaint.spec.ts) seeds a local history record, checks the title alignment and measures the full address alongside four open tabs. The adjustments apply to unselected history rows in the centered New Tab field at high resolution.
