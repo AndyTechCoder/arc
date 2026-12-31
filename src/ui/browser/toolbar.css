@@ -154,7 +154,7 @@
   background-color: var(--dev-surface, color-mix(in srgb, var(--developer-focus) 80.75%, black));
   height: 40px;
   --rgb: 255 255 255;
-  color: var(--dev-ink, var(--tone-light));
+  color: var(--dark-primary, var(--tone-light));
   /* Inside a 45 pt square one gradient length spans 90 horizontal
      points. The first bright stripe runs from 14.5 to 35.5 at y = 0. */
   background-image: repeating-linear-gradient(
@@ -226,7 +226,7 @@
 }
 .dev-field input::selection {
   background: color-mix(in srgb, var(--dev-secondary, var(--tone-mid)) 60%, transparent);
-  color: var(--dev-ink, var(--tone-light));
+  color: var(--dark-primary, var(--tone-light));
 }
 .developer-lock,
 .developer-warning {
@@ -320,7 +320,9 @@
   --site-title: rgb(255 255 255 / 0.84);
   --site-sub: rgb(255 255 255 / 0.5);
   --site-tile: rgb(255 255 255 / 0.058);
-  --site-active: #f0f0f0;
+  /* The pin cutout, picker ring and active discs use one Space color.
+     The disabled discs keep their white tint over the page material. */
+  --site-active: var(--dark-primary, var(--tone-light, #ecedff));
   --site-inactive: rgb(255 255 255 / 28%);
   box-shadow:
     0 0 2px #0003,

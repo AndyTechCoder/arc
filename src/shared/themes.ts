@@ -422,7 +422,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--tip-ink':
         semanticColor(theme, false, 'maxContrastColor') ?? (defaultTip ? '#212afb' : undefined),
       '--dev-surface': developerFill,
-      '--dev-ink': semanticColor(theme, true, 'foregroundPrimary'),
+      '--dark-primary': semanticColor(theme, true, 'foregroundPrimary'),
       '--dev-secondary': semanticColor(theme, true, 'foregroundSecondary'),
       '--accent': accent,
       '--tint': theme.accent,
