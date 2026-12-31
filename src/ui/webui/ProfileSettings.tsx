@@ -203,7 +203,7 @@ export function ProfileSettings(props: SectionProps & { pageId: string }) {
   if (route !== 'passwords' && route !== 'payments' && route !== 'addresses') return null
   const section = savedSections[route]
   const field = fillSetting(section)
-  const controller = field && items.find((item) => item.privacyBlocks?.includes(field))
+  const controller = field && items.find((item) => item.privacyRestrictions?.includes(field))
   const { icon, button, label } = options[route]
   async function open() {
     if (!(await request('openSettingsManager', pageId))) toast('Select this tab to manage saved data.')

@@ -87,7 +87,7 @@ export function trackField(
     // and immediately before delivery, including an already open chooser.
     const setting = fillSetting(section)
     const restriction = () => {
-      if (!setting || guest.isDestroyed() || !extensionPrivacy(guest.session)?.blocked(setting))
+      if (!setting || guest.isDestroyed() || !extensionPrivacy(guest.session)?.restricted(setting))
         return undefined
       const kind = section === 'addresses' ? 'address' : 'payment'
       return (

@@ -264,3 +264,39 @@ test('referrer access requires its own approval and cannot override an imported 
   assert.throws(() => privacyEdit('set', { value: 'false' }, key))
   assert.throws(() => privacyEdit('get', { incognito: true }, key))
 })
+
+test('Do Not Track requires separate approval and an opt-out wins regardless of extension order', () => {
+  const key = 'doNotTrackEnabled'
+  const earlier = {
+    id: 'existing',
+    grantedAt: 5,
+    values: { [key]: true },
+    referrerControl: true as const,
+    searchControl: true as const,
+    rtcControl: true as const,
+    fillControl: true as const,
+    translationControl: true as const,
+  }
+  assert.equal(privacyApproval(earlier, key), 'Do Not Track controls')
+  assert.equal(validPrivacyChoice(earlier), false)
+  assert.deepEqual(privacyState({}, [earlier], key), { value: false })
+  const limited = { ...earlier, doNotTrackControl: true as const }
+  assert.equal(validPrivacyChoice(limited), true)
+  const other = { ...limited, id: 'other', grantedAt: 10, values: { [key]: false } }
+  for (const order of [
+    [limited, other],
+    [other, limited],
+  ]) {
+    assert.deepEqual(privacyState({}, order, key), { value: true, owner: 'existing' })
+  }
+  assert.deepEqual(privacyState({ doNotTrack: true }, [other], key), { value: true })
+  assert.deepEqual(privacyState({ doNotTrack: true }, [], key), { value: true })
+  assert.deepEqual(privacyState({}, [other], key), { value: false, owner: 'other' })
+  assert.deepEqual(privacyState({}, [limited, { ...other, values: limited.values }], key), {
+    value: true,
+    owner: 'other',
+  })
+  assert.deepEqual(privacyState({}, [limited], 'referrersEnabled'), { value: true })
+  assert.throws(() => privacyEdit('set', { value: 1 }, key))
+  assert.throws(() => privacyEdit('clear', { scope: 'incognito_persistent' }, key))
+})

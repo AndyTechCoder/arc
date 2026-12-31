@@ -238,7 +238,7 @@ export function refreshSiteRequests(ctx: WindowContext, index: number) {
   const ses = session.fromPartition(partition(profile.id, ctx.options.mode === 'incognito'))
   if (initialized.has(ses)) {
     const privacy = extensionPrivacy(ses)
-    siteRequests(ses, profile, privacy?.blocked)
+    siteRequests(ses, profile, privacy?.restricted)
     setRtcPolicy(ses, privacy?.rtc().value ?? profile.rtcPolicy)
   }
 }
@@ -354,6 +354,7 @@ export async function extensions(
     op === 'grantRtcPrivacy' ||
     op === 'grantFillPrivacy' ||
     op === 'grantReferrerPrivacy' ||
+    op === 'grantDoNotTrackPrivacy' ||
     op === 'grantTranslationPrivacy'
   ) {
     const privacy = extensionPrivacy(ses)
@@ -648,11 +649,12 @@ export async function extensions(
           sessionsAccess,
           privacyAccess: declaredPrivacy || privacySettings ? privacySettings !== undefined : undefined,
           privacySettings,
-          privacyBlocks:
-            privacySettings && !ext.disabled ? extensionPrivacy(ses)?.blockedBy(ext.id) : undefined,
+          privacyRestrictions:
+            privacySettings && !ext.disabled ? extensionPrivacy(ses)?.restrictedBy(ext.id) : undefined,
           privacyReview: privacy && !privacy.searchControl ? true : undefined,
           rtcReview: privacy && !privacy.rtcControl ? true : undefined,
           fillReview: privacy && !privacy.fillControl ? true : undefined,
+          doNotTrackReview: privacy && !privacy.doNotTrackControl ? true : undefined,
           referrerReview: privacy && !privacy.referrerControl ? true : undefined,
           translationReview: privacy && !privacy.translationControl ? true : undefined,
           rtcController: rtcOwner === ext.id ? true : undefined,
@@ -672,7 +674,7 @@ export async function extensions(
       .sort((a, b) => a.name.localeCompare(b.name))
   // Site Control, pinned icons and the Command Bar all use the live list.
   // Read grants at dispatch time without changing the cached manifest.
-  const suppressSuggestions = extensionPrivacy(ses)?.blocked('searchSuggestEnabled')
+  const suppressSuggestions = extensionPrivacy(ses)?.restricted('searchSuggestEnabled')
   return all.map((ext) => {
     const granted = optional?.read(ext)
     if (suppressSuggestions && blocksSuggestions(ext))

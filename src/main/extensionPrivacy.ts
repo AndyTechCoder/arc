@@ -1,6 +1,7 @@
 import type { Extension, Session } from 'electron'
 import {
   isPrivacyKey,
+  isRestriction,
   privacyApproval,
   privacyControls,
   privacyDetails,
@@ -29,6 +30,7 @@ const upgrades = {
   grantFillPrivacy: 'fillControl',
   grantTranslationPrivacy: 'translationControl',
   grantReferrerPrivacy: 'referrerControl',
+  grantDoNotTrackPrivacy: 'doNotTrackControl',
 } as const
 type Approval = keyof typeof upgrades | 'revokePrivacy'
 type Controls = {
@@ -37,8 +39,8 @@ type Controls = {
   searchSignal: () => AbortSignal
   change: (id: string, op: Approval) => void
   rtc: () => ReturnType<typeof rtcState>
-  blocked: (key: PrivacyKey) => boolean
-  blockedBy: (id: string) => PrivacyKey[]
+  restricted: (key: PrivacyKey) => boolean
+  restrictedBy: (id: string) => PrivacyKey[]
 }
 const controls = new WeakMap<Session, Controls>()
 export const extensionPrivacy = (ses: Session) => controls.get(ses)
@@ -80,8 +82,8 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
   const find = (ext: Identity) => grants.find((row) => same(row, ext))
   let active: Grant[] = []
   const before = new Map<PrivacyKey, ReturnType<typeof privacyState>>()
-  const blocked = (field: PrivacyKey) =>
-    active.some((row) => row.values[field] === false && !privacyApproval(row, field))
+  const restricted = (field: PrivacyKey) =>
+    active.some((row) => isRestriction(field, row.values[field]) && !privacyApproval(row, field))
   function refresh(notify = true) {
     const base = profile()
     if (!base) return
@@ -99,9 +101,9 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
     }
     // Cancel in-flight queries in every window sharing this session. A
     // quick clear must not revive the reply from an earlier request.
-    if (blocked('searchSuggestEnabled')) suggestions.abort()
+    if (restricted('searchSuggestEnabled')) suggestions.abort()
     else if (suggestions.signal.aborted) suggestions = new AbortController()
-    siteRequests(ses, base, blocked)
+    siteRequests(ses, base, restricted)
     setRtcPolicy(ses, rtcState(base, active).value)
     for (const field of privacyKeys) {
       const past = before.get(field)
@@ -178,13 +180,13 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
     searchSignal: () => suggestions.signal,
     rtc: () => rtcState(profile() ?? {}, active),
     change,
-    blocked,
+    restricted,
     // Settings must name the extension that has control, even when
     // several set the same restriction and are listed alphabetically.
-    blockedBy: (id) =>
+    restrictedBy: (id) =>
       privacyKeys.filter((key) => {
         const current = before.get(key)
-        return current?.value === false && current.owner === id
+        return current?.owner === id && isRestriction(key, current.value)
       }),
   })
   whenExtensionLoads(ses, (ext) => {
@@ -220,8 +222,15 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       if (action === 'get') return privacyDetails(privacyState(base, active, field), ext.id)
       if (value !== undefined) {
         const others = active.filter((row) => row.id !== ext.id)
-        if (value === true && !privacyState(base, others, field).value)
+        if (
+          typeof value === 'boolean' &&
+          !isRestriction(field, value) &&
+          isRestriction(field, privacyState(base, others, field).value)
+        ) {
+          if (field === 'doNotTrackEnabled')
+            throw Error('An extension cannot turn off Do Not Track for this Profile.')
           throw Error('This setting is off in this Profile. An extension cannot turn it on.')
+        }
         if (
           typeof value === 'string' &&
           rtcPolicies.indexOf(value) < rtcPolicies.indexOf(rtcState(base, others).value)

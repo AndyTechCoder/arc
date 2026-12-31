@@ -459,6 +459,7 @@ function install(api: {
       ['services', 'autofillCreditCardEnabled'],
       ['websites', 'hyperlinkAuditingEnabled'],
       ['websites', 'referrersEnabled'],
+      ['websites', 'doNotTrackEnabled'],
     ] as const) {
       const target = chrome.privacy[section]
       if (!target) continue
@@ -1445,6 +1446,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       changes: {
         hyperlinkAuditingEnabled: signal('privacy.hyperlinkAuditingEnabled.onChange'),
         referrersEnabled: signal('privacy.referrersEnabled.onChange'),
+        doNotTrackEnabled: signal('privacy.doNotTrackEnabled.onChange'),
         networkPredictionEnabled: signal('privacy.networkPredictionEnabled.onChange'),
         webRTCIPHandlingPolicy: signal('privacy.webRTCIPHandlingPolicy.onChange'),
         searchSuggestEnabled: signal('privacy.searchSuggestEnabled.onChange'),
