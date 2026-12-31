@@ -1,4 +1,6 @@
 import type { Page } from 'playwright'
+import { DatabaseSync } from 'node:sqlite'
+import { base, createHistoryFile, garden } from '../chromiumHistory'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, mod, type Desktop } from './browser'
@@ -401,4 +403,54 @@ test('an extension declaring only topSites has no full history and loses access 
   const reinstalled = await reviewer(d, profileId, false, false, true)
   expect(reinstalled.id).toBe(id)
   await expect(reinstalled.options.evaluate(() => chrome.topSites.get())).rejects.toThrow()
+})
+
+test('approved extension history preserves referring visits and locality after importing several batches', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const path = join(d.profile, 'Synthetic History')
+  createHistoryFile(path, 512)
+  const file = new DatabaseSync(path)
+  try {
+    file.exec(`
+      ALTER TABLE visits ADD COLUMN from_visit INTEGER;
+      ALTER TABLE visits ADD COLUMN originator_cache_guid TEXT;
+      UPDATE visits SET from_visit=1 WHERE id=5;
+      UPDATE visits SET from_visit=5, originator_cache_guid='synthetic-device-tag' WHERE id=6;
+      UPDATE visits SET from_visit=6 WHERE id>13;
+    `)
+  } finally {
+    file.close()
+  }
+  await d.app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, path)
+  const count = await d.page.evaluate(async (profileId) => {
+    const ticket = crypto.randomUUID()
+    await window.arc.request('chooseHistory', ticket)
+    return window.arc.request('importHistory', { ticket, profileId })
+  }, profileId)
+  expect(count).toMatchObject({ stopped: false, processed: 516, added: 516 })
+  await d.restart()
+  const { id, options } = await reviewer(d, profileId)
+  expect(await denied(options)).toBe(true)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  const rome = 'https://journals.example/rome'
+  const gardens = await checkVisits(options, garden)
+  const [first, second] = await checkVisits(options, rome)
+  const start = gardens.find((v) => v.visitTime === base)!
+  expect(first).toMatchObject({ referringVisitId: start.visitId, isLocal: true })
+  expect(second).toMatchObject({ referringVisitId: first.visitId, isLocal: false })
+  expect(gardens.filter((v) => v.referringVisitId === second.visitId)).toHaveLength(512)
+  await d.page.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId,
+    url: rome,
+  })
+  expect(await checkVisits(options, rome)).toEqual([])
+  expect((await checkVisits(options, garden)).every((v) => v.referringVisitId === '0')).toBe(true)
 })

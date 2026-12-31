@@ -148,7 +148,13 @@ export function HistoryImport({ back }: { back: () => void }) {
             <>
               <progress aria-label="Visits checked" max={preview.visits} value={progress.processed} />
               <p className="import-tip" role="status">
-                Checked {progress.processed.toLocaleString()} of {count(preview.visits, 'visit')}.
+                {progress.processed === preview.visits
+                  ? 'Connecting visits in History.'
+                  : 'Checked ' +
+                    progress.processed.toLocaleString() +
+                    ' of ' +
+                    count(preview.visits, 'visit') +
+                    '.'}{' '}
                 Stopping keeps the visits already imported.
               </p>
               <div className="actions">

@@ -70,3 +70,10 @@ export interface ImportedVisit extends VisitAttribution {
   failed?: boolean
   favicon?: string
 }
+
+export interface VisitReferral {
+  url: string
+  time: number
+  fromURL: string
+  fromTime: number
+}

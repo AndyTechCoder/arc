@@ -454,3 +454,77 @@ test('synced visits retain their locality through a merge and restart without ca
   ])
   assert.deepEqual(before, readFileSync(path))
 })
+
+test('History connects only accepted earlier visits, across URL batches, within one Profile, and forgets either end', async (t) => {
+  const { path } = fixture(t)
+  const file = new DatabaseSync(path)
+  try {
+    file.exec(`
+      ALTER TABLE visits ADD COLUMN from_visit INTEGER;
+      UPDATE visits SET from_visit=1 WHERE id=5;
+      UPDATE visits SET from_visit=5 WHERE id=6;
+      UPDATE visits SET from_visit=2 WHERE id=1;
+    `)
+    const enter = file.prepare(
+      'INSERT INTO visits(url,visit_time,transition,from_visit) VALUES (?,?,0,?)',
+    )
+    let time = base + 100
+    // Redirect, hidden, local file, credentials, subframe, later timestamp,
+    // a missing parent and integers outside JavaScript’s exact range.
+    for (const parent of [4, 7, 8, 9, 10, 3, 0, 'not a number', 2n ** 57n])
+      enter.run(1, chromiumTime(time++), parent)
+    const previous = enter.run(1, chromiumTime(time), 6).lastInsertRowid
+    enter.run(2, chromiumTime(time), previous)
+    enter.run(2, chromiumTime(time + 1), Number(previous) + 2)
+    enter.run(1, chromiumTime(time + 2), 0)
+  } finally {
+    file.close()
+  }
+  const before = readFileSync(path)
+  const data = readHistorySource(path)
+  const rows = [...data.rows()]
+  const pairs = [...data.referrals()].flat()
+  const rome = 'https://journals.example/rome'
+  assert.deepEqual(pairs, [
+    { url: rome, time: base + 20, fromURL: garden, fromTime: base },
+    { url: rome, time: base + 40, fromURL: rome, fromTime: base + 20 },
+    { url: garden, time: base + 109, fromURL: rome, fromTime: base + 40 },
+  ])
+  assert.deepEqual([...data.referrals()].flat(), pairs)
+  assert.deepEqual(readFileSync(path), before)
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  for (const scope of ['a', 'b']) {
+    db.visits.merge(
+      scope,
+      rows.filter((v) => v.url === garden),
+    )
+    // Both visits must exist in the exact receiving Profile.
+    assert.equal(db.visits.mergeReferrals(scope, pairs), 0)
+    db.visits.merge(
+      scope,
+      rows.filter((v) => v.url === rome),
+    )
+    assert.equal(db.visits.mergeReferrals(scope, pairs), 3)
+    assert.equal(db.visits.mergeReferrals(scope, pairs), 0)
+  }
+  const list = (profile: string, url: string) =>
+    db.queryHistory({ op: 'visits', profile, url }) as Promise<VisitItem[]>
+  const start = (await list('a', garden))[0]
+  const end = (await list('a', garden)).find((v) => v.visitTime === base + 109)!
+  const [first, second, tie, forward] = await list('a', rome)
+  assert.equal(first.referringVisitId, start.visitId)
+  assert.equal(second.referringVisitId, first.visitId)
+  assert.equal(end.referringVisitId, second.visitId)
+  assert.equal(tie.referringVisitId, '0')
+  assert.equal(forward.referringVisitId, '0')
+  const bStart = (await list('b', garden))[0]
+  assert.notEqual(start.visitId, bStart.visitId)
+  assert.equal((await list('b', rome))[0].referringVisitId, bStart.visitId)
+  db.visits.forget('a', [{ url: rome, firstVisit: base + 20, lastVisit: base + 20 }])
+  assert.equal((await list('a', rome))[0].referringVisitId, '0')
+  db.visit('a', { url: rome, title: 'Fresh' }, true, base + 20)
+  assert.equal((await list('a', rome))[0].referringVisitId, '0')
+  assert.equal((await list('a', rome))[1].referringVisitId, '0')
+  assert.equal((await list('b', rome))[0].referringVisitId, bStart.visitId)
+})

@@ -3,7 +3,7 @@ import { existsSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import type { WorkspaceStore, LibraryDB } from '../storage'
 import { pageFormats } from '../../shared/pageFormats'
 import type { SwitchReport } from '../../shared/arcSwitch'
-import type { ImportedVisit } from '../../shared/historyImport'
+import type { ImportedVisit, VisitReferral } from '../../shared/historyImport'
 import { availableSettings } from '../maxPolicy'
 import { combine, isStarter, type StagedSwitch } from './prepare'
 import { SwitchError } from './files'
@@ -93,6 +93,12 @@ export class SwitchTransaction {
       throw new Error('Invalid destination.')
     const n = this.library.visits.merge(profileId, rows)
     this.visits.set(profileId, (this.visits.get(profileId) ?? 0) + n)
+  }
+  stageReferrals(profileId: string, pairs: VisitReferral[]) {
+    if (!this.active || !this.marker.profiles.includes(profileId) || !this.visits.has(profileId))
+      throw new Error('Invalid destination.')
+    if (this.library.visits.mergeReferrals(profileId, pairs) !== pairs.length)
+      throw new SwitchError('Some visits could not be connected. The import has been rolled back.')
   }
   picture(id: string, bytes: Uint8Array) {
     if (!this.active || !this.marker.assets.includes(id) || this.assets.has(id) || !localPNG(bytes))

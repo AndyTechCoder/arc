@@ -138,8 +138,10 @@ function fixture(t: TestContext, extra = 0) {
       bundle,
       copy() {
         for (const p of plan.profiles)
-          if (p.history && bundle.report.profiles.find((v) => v.id === p.id)?.counts.history)
+          if (p.history && bundle.report.profiles.find((v) => v.id === p.id)?.counts.history) {
             tx.stage(p.id, [...p.history.rows()])
+            for (const batch of p.history.referrals()) tx.stageReferrals(p.id, batch)
+          }
         for (const c of plan.captures)
           if (bundle.data.media.some((v) => v.id === c.data.id)) tx.picture(c.data.id, c.bytes)
       },

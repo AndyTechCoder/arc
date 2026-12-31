@@ -9,7 +9,7 @@ import type {
   SwitchReviewRequest,
   SwitchReviewResult,
 } from '../../shared/arcSwitch'
-import type { ImportedVisit } from '../../shared/historyImport'
+import type { ImportedVisit, VisitReferral } from '../../shared/historyImport'
 import { SwitchError } from './files'
 import { readSource, type Location, type SourcePlan } from './source'
 import { prepareSwitch, selectedSource, type StagedSwitch } from './prepare'
@@ -29,6 +29,7 @@ export type SwitchMessage =
   | { error: string }
   | { bundle: StagedSwitch }
   | { rows: ImportedVisit[]; profile: string }
+  | { referrals: VisitReferral[]; profile: string }
   | { picture: string; bytes: Uint8Array }
   | { complete: true; webData: Map<string, string> }
 
@@ -68,6 +69,7 @@ function* sequence(plan: SourcePlan, choice: SwitchChoice): Generator<SwitchMess
         }
       }
       if (rows.length) yield { rows, profile: p.id }
+      for (const referrals of p.history.referrals()) yield { referrals, profile: p.id }
     }
   }
   if (choice.categories.includes('media')) {

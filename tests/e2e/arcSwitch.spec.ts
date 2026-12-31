@@ -3568,6 +3568,21 @@ test('Back and Forward from an Arc switch work on the page and across restart', 
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   await expect(dialog).toHaveCount(0)
+  // Two visits to this address started from the same first page (one
+  // was Back). Destination visit IDs are independent of Arc's row IDs.
+  const storedHistory = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  try {
+    const result = storedHistory
+      .prepare('SELECT url,fromURL FROM visitReferrals WHERE url=? OR url=? ORDER BY visited')
+      .all(d.url, d.url + 'feed')
+    expect(result).toEqual([
+      { url: d.url, fromURL: d.url + 'fr' },
+      { url: d.url + 'feed', fromURL: d.url },
+      { url: d.url, fromURL: d.url + 'fr' },
+    ])
+  } finally {
+    storedHistory.close()
+  }
   await d.page.locator('.today .side-row.tab').filter({ hasText: 'Journal parent' }).click()
   await d.ready('Hotel de Russie')
   const go = (name: string) => d.page.getByRole('button', { name, exact: true }).first()

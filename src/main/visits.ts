@@ -2,6 +2,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import {
   visitCode,
   type ImportedVisit,
+  type VisitReferral,
   type VisitKind,
   type VisitAttribution,
 } from '../shared/historyImport'
@@ -56,6 +57,14 @@ export class VisitLog {
         PRIMARY KEY (profile,url,visited),
         FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS visitReferrals(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        fromURL TEXT NOT NULL, fromTime INTEGER NOT NULL CHECK(fromTime<visited),
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE,
+        FOREIGN KEY (profile,fromURL,fromTime) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS visit_referral_source ON visitReferrals(profile,fromURL,fromTime);
       CREATE TABLE IF NOT EXISTS remoteVisits(
         profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
         PRIMARY KEY (profile,url,visited),
@@ -258,6 +267,24 @@ export class VisitLog {
         added++
       }
       flush()
+    })
+    return added
+  }
+
+  // Both ends must still exist in this Profile. This also handles a
+  // deletion made between batches of a standalone History import.
+  mergeReferrals(profile: ID, pairs: VisitReferral[]) {
+    const insert = this.db.prepare(`
+      INSERT INTO visitReferrals(profile,url,visited,fromURL,fromTime)
+      SELECT v.profile,v.url,v.visited,f.url,f.visited
+      FROM visitLog v JOIN visitLog f ON f.profile=v.profile
+      WHERE v.profile=? AND v.url=? AND v.visited=? AND f.url=? AND f.visited=? AND f.visited<v.visited
+      ON CONFLICT(profile,url,visited) DO NOTHING
+    `)
+    let added = 0
+    this.transaction(() => {
+      for (const { url, time, fromURL, fromTime } of pairs)
+        added += Number(insert.run(profile, url, time, fromURL, fromTime).changes)
     })
     return added
   }
