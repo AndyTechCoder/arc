@@ -3,11 +3,12 @@ import type { VisitKind } from '../shared/historyImport'
 import { webURL } from '../shared/webURL'
 
 type Position = { index: number; count: number; url?: string }
-type Entry = { url: string; kind: VisitKind }
+type Entry = { url: string; kind: VisitKind; clientRedirect?: boolean }
+export type NavigationIntent = VisitKind | 'client_redirect'
 type Navigation = {
   committed: boolean
   redirected?: boolean
-  intent?: VisitKind
+  intent?: NavigationIntent
   urlAt?: (index: number) => string | undefined
 }
 
@@ -43,15 +44,18 @@ export const liveKinds = new WeakMap<WebContents, NavigationKinds>()
 // Mirror the active tab's observed entries in memory, never the Sidebar.
 export class NavigationKinds {
   private entries: (Entry | undefined)[] = []
+  private lastClientRedirect = false
   constructor(private previous: Position) {}
 
   forget(index?: number) {
     if (index === undefined) {
       this.entries = []
+      this.lastClientRedirect = false
       this.previous = { index: -1, count: 0 }
     } else if (index === this.previous.index) {
       // Deleting a visit leaves the current document open.
       this.entries[index] = undefined
+      this.lastClientRedirect = false
     } else if (index >= 0 && index < this.previous.count) {
       this.entries.splice(index, 1)
       this.previous = {
@@ -90,17 +94,31 @@ export class NavigationKinds {
       previous.index !== index &&
       (!existing || existing.url === url)
     const reload = valid && committed && !!url && previous.url === url && previous.index === index
-    const kind = intent ?? (traversal ? (existing?.kind ?? 'link') : reload ? 'reload' : 'link')
+    const action = intent === 'client_redirect' ? 'link' : intent
+    const kind = action ?? (traversal ? (existing?.kind ?? 'link') : reload ? 'reload' : 'link')
+
+    const clientRedirect = traversal
+      ? !!existing?.clientRedirect
+      : intent === 'client_redirect' || (!committed && !intent && this.lastClientRedirect)
 
     // A new page after Back discards the forward branch, even if the
     // resulting list has exactly as many entries as the preceding one.
     if (valid) {
       this.entries.length = !traversal && index > previous.index ? index + 1 : count
-      this.entries[index] = url ? { url, kind } : undefined
+      // replaceState and fragment replacements emit a new event but keep
+      // the original visit type if we return to that slot later.
+      const replace = !committed && index === previous.index && existing
+      this.entries[index] = url
+        ? replace
+          ? { ...existing, url }
+          : { url, kind, clientRedirect }
+        : undefined
       this.previous = current
+      this.lastClientRedirect = clientRedirect
     } else this.forget()
 
     const qualifiers: string[] = []
+    if (clientRedirect) qualifiers.push('client_redirect')
     if (redirected) qualifiers.push('server_redirect')
     if (traversal) qualifiers.push('forward_back')
     if (kind === 'typed' || kind === 'generated' || kind === 'keyword')

@@ -600,3 +600,107 @@ test('webNavigation follows same-document history and a new address replacing Fo
   await enter('another')
   await next('commit', 'another', 'typed', 'from_address_bar')
 })
+
+test('webNavigation recognizes empty GET and POST forms, redirects and replacement navigations', async ({
+  desktop: d,
+}) => {
+  const { next, back, forward } = await navigationTrip(d, 'empty-form')
+  // Only submit buttons. The browser does not need any field contents to
+  // tell a form navigation from a link to the same URL.
+  await d.guest(`document.body.innerHTML='<form action="/result"><button>Go</button></form>';true`)
+  await d.guestClick('button')
+  await next('commit', 'result?', 'form_submit')
+  await back()
+  await next('commit', 'empty-form', 'typed', 'forward_back', 'from_address_bar')
+  await forward()
+  await next('commit', 'result?', 'form_submit', 'forward_back')
+  await d.ready('A postcard from Rome')
+  await d.guest(
+    `document.body.innerHTML='<form method="post" action="/sent"></form>';document.forms[0].requestSubmit();true`,
+  )
+  await next('commit', 'sent', 'form_submit')
+  await d.ready('A postcard from Rome')
+  await d.guest(
+    `document.body.innerHTML='<form method="post" action="/redirect"></form>';document.forms[0].submit();true`,
+  )
+  await next('commit', 'next', 'form_submit', 'server_redirect')
+  await d.ready('Italian Gardens')
+  await d.guest("location.replace('/new-place');true")
+  await next('commit', 'new-place', 'link', 'client_redirect')
+  await d.ready('A postcard from Rome')
+  await d.guest("location.assign('/assigned');true")
+  await next('commit', 'assigned', 'link')
+  await d.ready('A postcard from Rome')
+  await d.guest("location.replace('/redirect');true")
+  await next('commit', 'next', 'link', 'client_redirect', 'server_redirect')
+  await back()
+  await next('commit', 'new-place', 'link', 'client_redirect', 'forward_back')
+  await forward()
+  await next('commit', 'next', 'link', 'client_redirect', 'forward_back')
+})
+
+test('webNavigation drops a cancelled form before the next link to the same endpoint', async ({
+  desktop: d,
+}) => {
+  const { next } = await navigationTrip(d, 'cancel-form')
+  expect(
+    await d.guest(`new Promise(resolve=>{
+    const form=document.createElement('form')
+    form.action='/elsewhere'
+    document.body.append(form)
+    navigation.addEventListener('navigate', e=>{e.preventDefault();resolve(e.defaultPrevented)},{once:true})
+    form.requestSubmit()
+  })`),
+  ).toBe(true)
+  await d.guest("location.assign('/elsewhere?');true")
+  await next('commit', 'elsewhere?', 'link')
+})
+
+test('webNavigation preserves a typed fragment entry through location.replace and replaceState', async ({
+  desktop: d,
+}) => {
+  const { next, back, forward, enter } = await navigationTrip(d, 'typed')
+  await enter('typed#new')
+  await next('fragment', 'typed#new', 'typed', 'from_address_bar')
+  await back()
+  await next('fragment', 'typed', 'typed', 'forward_back', 'from_address_bar')
+  await forward()
+  await next('fragment', 'typed#new', 'typed', 'forward_back', 'from_address_bar')
+  await d.guest("location.replace('#replace');true")
+  await next('fragment', 'typed#replace', 'link', 'client_redirect')
+  await back()
+  await next('fragment', 'typed', 'typed', 'forward_back', 'from_address_bar')
+  await forward()
+  await next('fragment', 'typed#replace', 'typed', 'forward_back', 'from_address_bar')
+  await d.guest("history.replaceState({},'','#state');history.pushState({},'','#more');true")
+  await next('fragment', 'typed#state', 'link')
+  await next('fragment', 'typed#more', 'link')
+  await back()
+  await next('fragment', 'typed#state', 'typed', 'forward_back', 'from_address_bar')
+  await forward()
+  await next('fragment', 'typed#more', 'link', 'forward_back')
+})
+
+test('webNavigation carries a client redirect through page state changes until a separate link', async ({
+  desktop: d,
+}) => {
+  const { next, back, forward } = await navigationTrip(d, 'before')
+  await d.guest("location.replace('/replaced');true")
+  await next('commit', 'replaced', 'link', 'client_redirect')
+  await d.ready('A postcard from Rome')
+  await d.guest("history.pushState({},'','/another');history.replaceState({},'','/more');true")
+  await next('history', 'another', 'link', 'client_redirect')
+  await next('history', 'more', 'link', 'client_redirect')
+  await back()
+  await next('history', 'replaced', 'link', 'client_redirect', 'forward_back')
+  await forward()
+  await next('history', 'more', 'link', 'client_redirect', 'forward_back')
+  await d.guest("location.hash='hash';true")
+  await next('fragment', 'more#hash', 'link')
+  await d.guest("history.pushState({},'', '/third');true")
+  await next('history', 'third', 'link')
+  await back()
+  await next('history', 'more#hash', 'link', 'forward_back')
+  await back()
+  await next('fragment', 'more', 'link', 'client_redirect', 'forward_back')
+})

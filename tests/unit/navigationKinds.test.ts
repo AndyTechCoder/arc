@@ -73,7 +73,7 @@ test('replacing the last forward entry cannot inherit a typed visit or a travers
   )
   assert.deepEqual(
     trail.update(position(1, 'different#one'), { committed: false }),
-    result('link', 'forward_back'),
+    result('typed', 'forward_back', 'from_address_bar'),
   )
 })
 
@@ -118,4 +118,50 @@ test('forgetting an address shifts the other positions, clearing all history dis
   assert.deepEqual(trail.update(position(1, 'three'), page), result('link'))
   assert.deepEqual(trail.update({ index: -1, count: 0 }, page), result('link'))
   assert.deepEqual(trail.update(position(0, 'two'), page), result('link'))
+})
+
+test('a replaced fragment changes the next event, while traversal restores its original typed entry', () => {
+  const trail = blank()
+  const inPage = { committed: false }
+  trail.update(position(0, 'first'), { committed: true, intent: 'typed' })
+  assert.deepEqual(
+    trail.update(position(0, 'first#new'), { ...inPage, intent: 'client_redirect' }),
+    result('link', 'client_redirect'),
+  )
+  assert.deepEqual(trail.update(position(0, 'first#newer'), inPage), result('link', 'client_redirect'))
+  assert.deepEqual(trail.update(position(1, 'first#last'), inPage), result('link', 'client_redirect'))
+  assert.deepEqual(
+    trail.update(position(0, 'first#newer', 2), inPage),
+    result('typed', 'forward_back', 'from_address_bar'),
+  )
+  assert.deepEqual(
+    trail.update(position(1, 'first#last'), inPage),
+    result('link', 'client_redirect', 'forward_back'),
+  )
+  assert.deepEqual(
+    trail.update(position(2, 'first#link'), { ...inPage, intent: 'link' }),
+    result('link'),
+  )
+  assert.deepEqual(trail.update(position(3, 'first#now'), inPage), result('link'))
+})
+
+test('form submissions and client redirects survive traversal, their server redirects stay on arrival', () => {
+  const trail = blank()
+  const page = { committed: true }
+  assert.deepEqual(
+    trail.update(position(0, 'result'), { ...page, intent: 'form_submit', redirected: true }),
+    result('form_submit', 'server_redirect'),
+  )
+  assert.deepEqual(
+    trail.update(position(1, 'again'), { ...page, intent: 'client_redirect', redirected: true }),
+    result('link', 'client_redirect', 'server_redirect'),
+  )
+  assert.deepEqual(trail.update(position(0, 'result', 2), page), result('form_submit', 'forward_back'))
+  assert.deepEqual(
+    trail.update(position(1, 'again'), page),
+    result('link', 'client_redirect', 'forward_back'),
+  )
+  assert.deepEqual(trail.update(position(1, 'again'), page), result('reload'))
+  assert.deepEqual(trail.update(position(0, 'result', 2), page), result('form_submit', 'forward_back'))
+  assert.deepEqual(trail.update(position(1, 'again'), { ...page, intent: 'link' }), result('link'))
 })

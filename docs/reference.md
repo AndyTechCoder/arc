@@ -5466,3 +5466,11 @@ A local test extension in Chrome for Testing 159.0.8154.107 saw `typed` and `fro
 [Navigation kinds](../src/main/navigationKinds.ts) pair a Command Bar action with a single main frame start. A veto or an unrelated load cancels the hint. [The adapter](../src/main/extensionNavigation.ts) keeps observed entries with the live tab and forgets them on history deletion. A restored stack has no saved transition labels. Electron exposes positions and URLs, so a new link to the identical address at the identical forward position can still resemble traversal.
 
 [The desktop tests](../tests/e2e/extensionNavigation.spec.ts) check the event type and ordered qualifiers through redirects, reloading, in-page changes and a new address after Back. [Unit tests](../tests/unit/navigationKinds.test.ts) exercise cancellation, repeated addresses and changes to the size of the history list.
+
+### 0.185.0 · Form navigation and page redirects
+
+With empty local forms, Chrome for Testing 159.0.8154.107 reported `form_submit` for a clicked GET, requestSubmit and a script calling submit. Replacing the document with location.replace produced `client_redirect`. When the server replied with a 302, Chrome reported that qualifier first and `server_redirect` second. On returning to the document, `forward_back` took the place of the server qualifier.
+
+[The isolated preload](../src/preload/navigationCause.ts) observes the source control and navigation type on trusted Navigation API events in the top frame. It sends a label alone, clears canceled actions and leaves the page’s navigation untouched. The [live entry list](../src/main/navigationKinds.ts) separates the type of the current event from the type used if you return to a replaced fragment. A page that submits a form into another frame or a new window can still appear as a link.
+
+[Extension tests](../tests/e2e/extensionNavigation.spec.ts) follow empty forms, cancellation, redirects, anchor changes, pushState and replaceState. [Unit tests](../tests/unit/navigationKinds.test.ts) cover ordered qualifiers and repeated visits to replaced addresses.

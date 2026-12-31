@@ -3,8 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { webFrameMain, type Session, type WebContents, type WebFrameMain } from 'electron'
 import { sourceURL, webURL } from '../shared/urls'
 import { possibleSource } from './sourceDocument'
-import { liveKinds, NavigationKinds, takeAddressIntent } from './navigationKinds'
-import type { VisitKind } from '../shared/historyImport'
+import { liveKinds, NavigationKinds, takeAddressIntent, type NavigationIntent } from './navigationKinds'
 import { whenMainNavigation } from './windows'
 import { extensionCaller, extensionHost, handleBrowserRequest } from './extensionHost'
 
@@ -122,7 +121,7 @@ export function bindExtensionNavigation(ses: Session) {
     count: tab.navigationHistory.length(),
     url: webURL(tab.getURL())?.href,
   })
-  const started = new WeakMap<WebContents, VisitKind>()
+  const started = new WeakMap<WebContents, NavigationIntent>()
   function transition(tab: WebContents, frame: WebFrameMain, committed: boolean) {
     const redirected = !!(committed && redirects.get(tab)?.delete(numberOf(frame)))
     if (frame.parent)
@@ -216,8 +215,15 @@ export function bindExtensionNavigation(ses: Session) {
     if (!tracked(tab)) return
     if (live(tab.mainFrame)) pageFor(tab.mainFrame)
     liveKinds.set(tab, new NavigationKinds(position(tab)))
+    let cause: NavigationIntent | undefined
+    tab.ipc.on('arc:navigation-cause', (event, value: unknown) => {
+      if (!tracked(tab) || event.senderFrame !== tab.mainFrame || !inspectable(tab.mainFrame)) return
+      cause =
+        value === 'form_submit' || value === 'client_redirect' || value === 'link' ? value : undefined
+    })
     whenMainNavigation(tab, ({ url }) => {
-      const intent = takeAddressIntent(tab, url)
+      const intent = takeAddressIntent(tab, url) ?? cause
+      cause = undefined
       if (intent) started.set(tab, intent)
       else started.delete(tab)
     })
@@ -228,6 +234,7 @@ export function bindExtensionNavigation(ses: Session) {
     })
     tab.on('did-stop-loading', () => {
       deferred.delete(tab)
+      cause = undefined
       started.delete(tab)
       pending.clear()
     })
