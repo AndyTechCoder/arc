@@ -1,4 +1,5 @@
 import { test, expect, primary, mod, type Desktop } from './browser'
+import { titleBarHits } from './macFixture'
 import { applicationAction, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
 
@@ -482,4 +483,38 @@ test('View Source in Little Arc opens a regular tab in its own Space and leaves 
   d.page = little
   await d.ready('A postcard from Rome')
   expect(await d.guest('document.querySelector("input").value')).toBe('little')
+})
+
+test('Little Arc keeps the top strip and spaces between its controls in the title bar', async ({
+  desktop: d,
+}) => {
+  await launch(d)
+  const p = d.page
+  const bar = p.locator('.little-toolbar')
+  await expect(bar).toHaveCSS('app-region', 'drag')
+  await expect(bar.locator('.lights')).not.toHaveCSS('app-region', 'no-drag')
+  const controls = bar.locator('.lights button')
+  await expect(controls).toHaveCount(3)
+  for (const control of await controls.all()) await expect(control).toHaveCSS('app-region', 'no-drag')
+  const pill = (await bar.locator('.little-address').boundingBox())!
+  const open = (await bar.locator('.open-in').boundingBox())!
+  expect(pill.y).toBe(8)
+  expect(open.y).toBe(8)
+  if (process.platform !== 'darwin') return
+  const hits = titleBarHits(d, [
+    [pill.x + 82, 5],
+    [open.x + 14, 5],
+    [pill.x + 82, 41],
+    [open.x - 4, 23],
+    [28, 23],
+    [50, 23],
+    [17, 23],
+    [39, 23],
+    [61, 23],
+    [pill.x + 82, 23],
+    [open.x + 14, 23],
+  ])
+  await expect
+    .poll(hits)
+    .toEqual([true, true, true, true, true, true, false, false, false, false, false])
 })

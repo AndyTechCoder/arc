@@ -1,5 +1,5 @@
 import { test, expect } from './browser'
-import { buildFixture } from './macFixture'
+import { titleBarHits } from './macFixture'
 
 test('Library tile background compresses independently, selections play once and short slots drop their labels', async ({
   desktop: d,
@@ -195,8 +195,9 @@ test('blank Library header space delegates title-bar actions while search, filte
   const left = (await field.boundingBox())!
   const rail = (await p.locator('.library-button').first().boundingBox())!
   if (process.platform === 'darwin') {
-    const path = buildFixture(d)
     const points = [
+      [34, 28],
+      [56, 28],
       [102, 24],
       [left.x + 30, 6],
       [right.x - 2, 24],
@@ -204,15 +205,9 @@ test('blank Library header space delegates title-bar actions while search, filte
       [right.x + 20, 24],
       [rail.x + 20, rail.y + 30],
     ]
-    const hits = () =>
-      d.app.evaluate(
-        (_electron, { path, points }) => {
-          const req = process.getBuiltinModule('node:module')!.createRequire(path)
-          return points.map(([x, y]) => req(path).titleHit(x, y))
-        },
-        { path, points },
-      )
-    await expect.poll(hits).toEqual([true, true, true, false, false, false])
+    await expect
+      .poll(titleBarHits(d, points))
+      .toEqual([true, true, true, true, true, false, false, false])
   }
   await field.fill('one two')
   await field.dblclick({ position: { x: 8, y: 14 } })
