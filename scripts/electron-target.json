@@ -1,0 +1,7 @@
+{
+  "platform": "node",
+  "target": "node22",
+  "format": "cjs",
+  "loader": { ".css": "text", ".png": "base64" },
+  "external": ["electron", "electron-chrome-extensions", "electron-chrome-web-store"]
+}
