@@ -176,10 +176,13 @@ export async function exportEasel(doc: Easel, html = false) {
 export async function importImage(file: File) {
   return imageInfo(await storePicture(file, 3200))
 }
-export async function storePicture(file: File, max: number) {
+export async function pictureCanvas<T extends HTMLCanvasElement | OffscreenCanvas>(
+  file: File,
+  max: number,
+  canvas: T,
+) {
   if (file.size > 20_000_000) throw Error('Choose an image under 20 MB.')
   const image = await createImageBitmap(file)
-  const canvas = document.createElement('canvas')
   try {
     const ratio = Math.min(1, max / image.width, max / image.height)
     canvas.width = Math.max(1, Math.round(image.width * ratio))
@@ -188,6 +191,10 @@ export async function storePicture(file: File, max: number) {
   } finally {
     image.close()
   }
+  return canvas
+}
+export async function storePicture(file: File, max: number) {
+  const canvas = await pictureCanvas(file, max, document.createElement('canvas'))
   const id = await request('capture', {
     image: canvas.toDataURL(),
     copy: false,

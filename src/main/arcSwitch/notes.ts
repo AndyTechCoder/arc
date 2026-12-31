@@ -38,6 +38,18 @@ export async function linkedHTMLNote(
   }
 }
 
+export async function chooseNoteExport(window: WindowContext['window']) {
+  const { filePaths: paths, canceled } = await dialog.showOpenDialog(window, {
+    title: 'Import Notes',
+    buttonLabel: 'Review Notes',
+    message:
+      'Choose an Arc Notes ZIP or select HTML, Markdown and plain text files. You can review each Note before importing.',
+    properties: ['openFile', 'multiSelections', 'noResolveAliases'],
+    filters: [{ name: 'Notes', extensions: ['zip', 'md', 'markdown', 'txt', 'html', 'htm'] }],
+  })
+  return canceled || !paths.length || window.isDestroyed() ? undefined : paths
+}
+
 export async function switchNotes(ctx: WindowContext, action: NoteRequest): Promise<SwitchResult> {
   const { window, store } = ctx
   function owners(receipt: string) {
@@ -54,15 +66,8 @@ export async function switchNotes(ctx: WindowContext, action: NoteRequest): Prom
     if (action.op === 'reviewNotes') {
       const { ticket: receipt, profileId } = action
       if (!owners(receipt).includes(profileId)) throw new SwitchError('Choose an imported Profile.')
-      const { filePaths: paths, canceled } = await dialog.showOpenDialog(window, {
-        title: 'Import Notes',
-        buttonLabel: 'Review Notes',
-        message:
-          'Choose an Arc Notes ZIP or select HTML, Markdown and plain text files. You can review each Note before importing.',
-        properties: ['openFile', 'multiSelections', 'noResolveAliases'],
-        filters: [{ name: 'Notes', extensions: ['zip', 'md', 'markdown', 'txt', 'html', 'htm'] }],
-      })
-      if (canceled || !paths.length || window.isDestroyed()) return cancelled
+      const paths = await chooseNoteExport(window)
+      if (!paths) return cancelled
       const { ticket, plan } = await previews.read(ctx, { receipt, profileId, paths })
       try {
         if ('error' in plan) throw new SwitchError(plan.error)

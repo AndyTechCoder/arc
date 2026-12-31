@@ -21,6 +21,13 @@ async function discardUnused(home: string, store: WorkspaceStore, library: Libra
   const owners = new Set(store.data.profiles.map((p) => p.id))
   const unseen = marker.profiles.filter((id) => uuid.test(id) && !owners.has(id))
   const assets = new Set(store.data.media.map((v) => v.id))
+  for (const doc of Object.values(store.data.docs)) {
+    if (doc.type !== 'easel') continue
+    for (const o of doc.objects) {
+      for (const ref of [o.href, o.image, o.favicon])
+        if (ref?.startsWith('arc-media://')) assets.add(ref.slice('arc-media://'.length))
+    }
+  }
   for (const id of unseen) library.discardStagedData(id)
   for (const id of marker.assets) {
     if (!uuid.test(id) || assets.has(id)) continue
@@ -74,9 +81,10 @@ export class SwitchTransaction {
   ) {
     const { data } = bundle
     const profiles = data.profiles.map((p) => p.id)
-    const assets = data.media.map((v) => v.id)
+    const assets = [...data.media.map((v) => v.id), ...(bundle.boardAssets ?? [])]
     if (
       !profiles.length ||
+      new Set(assets).size !== assets.length ||
       !store.backups ||
       profiles.some((id) => !uuid.test(id) || store.data.profiles.some((p) => p.id === id)) ||
       assets.some((id) => !uuid.test(id) || existsSync(join(home, 'Captures', id + '.png'))) ||

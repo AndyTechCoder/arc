@@ -236,3 +236,16 @@ test('letter shortcuts use the active Latin layout before the physical US positi
     'Mod+Z',
   )
 })
+
+test('New Folder is unassigned on Mac until set, and can be replaced, cleared or claimed by another command', () => {
+  const stroke = 'Mod+Alt+Shift+N'
+  assert.equal(keyFor('newFolder', {}, true), '')
+  assert.equal(bindingFor(stroke, {}, true), undefined)
+  assert.equal(menuShortcut('newFolder', {}, true), undefined)
+  assert.equal(bindingFor(stroke, {}, false), 'newFolder')
+  assert.equal(bindingFor(stroke, { newFolder: stroke }, true), 'newFolder')
+  assert.equal(menuShortcut('newFolder', { newFolder: stroke }, true), 'CommandOrControl+Alt+Shift+N')
+  assert.equal(bindingFor(stroke, { newFolder: '' }, true), undefined)
+  assert.equal(bindingFor(stroke, { newSpace: stroke }, true), 'newSpace')
+  assert.equal(bindingFor('Mod+Shift+N', {}, true), 'incognito')
+})

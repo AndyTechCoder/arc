@@ -51,6 +51,7 @@ import { stageBookmarkPage, type StagedBookmarks } from './bookmarkPages'
 import { extensionPageURL, type ExtensionPages } from '../../shared/arcLocalPage'
 
 export type StagedSwitch = {
+  boardAssets?: ID[]
   data: Workspace
   report: SwitchReport
   hiddenPaths?: string[]

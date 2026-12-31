@@ -1,5 +1,6 @@
 import { app, dialog, nativeImage, screen } from 'electron'
 import { join } from 'node:path'
+import { openEasels } from '../easelFiles'
 import type { WindowOptions } from '../../shared/bridge'
 import { restoreFrame, type Reopening } from '../windowSession'
 import { canFocusChild } from '../desktopFrame'
@@ -32,7 +33,7 @@ import { isStarter, type StagedSwitch } from './prepare'
 import { availableSettings } from '../maxPolicy'
 import { reviewExtension } from './storeExtension'
 import { switchDocuments } from './reconnectFiles'
-import { switchNotes, linkedHTMLNote } from './notes'
+import { chooseNoteExport, switchNotes, linkedHTMLNote } from './notes'
 
 type Open = (options: WindowOptions, state: Reopening) => WindowContext
 
@@ -200,9 +201,45 @@ class Job {
     })
   }
   private pageRequest?: { id: string; resolve: (result: SwitchResult) => void }
-  private closePageRequest() {
+  private exportRequest?: { id: string; resolve: (result: SwitchResult) => void }
+  private closePageRequest(keepExport = false) {
     this.pageRequest?.resolve(cancelled)
     this.pageRequest = undefined
+    if (!keepExport) {
+      this.exportRequest?.resolve(cancelled)
+      this.exportRequest = undefined
+    }
+  }
+  async reviewExport(action: Extract<SwitchRequest, { op: 'reviewEasels' | 'reviewNoteExport' }>) {
+    const { ticket } = action
+    const current = () => this.live() && this.state === 'preview' && this.location.ticket === ticket
+    if (!current() || this.exportRequest) return error(unavailable)
+    this.expire(15 * 60_000)
+    try {
+      // The window only sends the choice and previous preview token.
+      // File paths must come from this window's native chooser.
+      let request: Extract<SwitchInput, { review: string }>['request']
+      if (action.op === 'reviewEasels') {
+        const input = await openEasels(this.ctx)
+        if (!input) return cancelled
+        request = { op: action.op, ticket, input }
+      } else {
+        const { choice, refresh } = action
+        if (choice?.ticket !== ticket) return error(unavailable)
+        const paths = refresh ? undefined : await chooseNoteExport(this.ctx.window)
+        if (!refresh && !paths) return cancelled
+        request = { op: action.op, ticket, choice, refresh, paths }
+      }
+      if (!current() || !this.worker || this.exportRequest) return error(unavailable)
+      const id = uid()
+      this.expire(15 * 60_000)
+      this.worker.postMessage({ review: id, request } satisfies SwitchInput)
+      return new Promise<SwitchResult>((resolve) => {
+        this.exportRequest = { id, resolve }
+      })
+    } catch {
+      return error('Couldn’t open this export. Check the selection and try again.')
+    }
   }
   reviewPage(action: SwitchReviewRequest) {
     const { op, offset } = action
@@ -217,7 +254,7 @@ class Job {
       offset < 0
     )
       return error(unavailable)
-    this.closePageRequest()
+    this.closePageRequest(true)
     const id = uid()
     this.expire(15 * 60_000)
     const ticket = this.location.ticket
@@ -279,6 +316,11 @@ class Job {
     try {
       if ('error' in message) return this.finish(error(message.error))
       if ('review' in message) {
+        if (this.exportRequest?.id === message.review && this.state === 'preview') {
+          this.exportRequest.resolve(message.result)
+          this.exportRequest = undefined
+          return
+        }
         const request = this.pageRequest
         if (request && request.id === message.review && this.state === 'preview') {
           this.pageRequest = undefined
@@ -337,7 +379,10 @@ class Job {
           this.expire()
         }
         this.tx = new SwitchTransaction(app.getPath('userData'), store, library, message.bundle)
-        this.total = (message.bundle.report.counts.history ?? 0) + message.bundle.data.media.length
+        this.total =
+          (message.bundle.report.counts.history ?? 0) +
+          message.bundle.data.media.length +
+          (message.bundle.boardAssets?.length ?? 0)
         this.next()
         return
       }
@@ -419,11 +464,16 @@ class Job {
           this.tx.bundle.report.profiles.find((p) => p.id === message.profile)?.name
       } else if ('picture' in message) {
         const image = nativeImage.createFromBuffer(Buffer.from(message.bytes))
+        const board = this.tx.bundle.boardAssets?.includes(message.picture)
         if (image.isEmpty())
-          throw new SwitchError('A capture is unreadable. Try again with Captures unchecked.')
+          throw new SwitchError(
+            board
+              ? 'An Easel picture is unreadable. Try again without the export.'
+              : 'A capture is unreadable. Try again with Captures unchecked.',
+          )
         this.tx.picture(message.picture, image.toPNG())
         this.copied++
-        label = 'Saving Captures to your Library'
+        label = board ? 'Saving Easel pictures' : 'Saving Captures to your Library'
       } else throw new Error()
       if (performance.now() - this.lastUpdate > 80) {
         this.progress({ stage: 'copying', label, step: this.copied, total: this.total })
@@ -647,6 +697,8 @@ export async function switchArc(
       action.op === 'boostCSS'
     )
       return await job.reviewPage(action)
+    if (action.op === 'reviewEasels' || action.op === 'reviewNoteExport')
+      return await job.reviewExport(action)
     if (action.op === 'inspect') return await job.inspect()
     if (action.op === 'sidebar' || action.op === 'archiveVersion' || action.op === 'windowVersion')
       return await job.compare(action.name, action.op)

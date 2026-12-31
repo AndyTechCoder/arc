@@ -34,6 +34,7 @@ export interface ImportedEasels {
   missing: number
   flattened: number
   recovered?: ID[]
+  missingByBoard?: Record<ID, number>
 }
 type ImportItem = EaselObject['kind']
 type Asset = (value: unknown) => string | undefined
@@ -280,12 +281,21 @@ function parseDocument(
 // document. Read only the non-executable JSON element. Never instantiate
 // a DOM, interpret JS or CSS, or fetch anything named in the markup.
 function viewerData(html: string, id: 'easel-data' | 'easel-pictures') {
-  const tag = '<script id="' + id + '" type="application/json">'
-  const start = html.indexOf(tag)
-  if (start < 0 || html.indexOf(tag, start + tag.length) !== -1) return
-  const end = html.indexOf('</script>', start + tag.length)
+  // Match exactly the two inert attributes, in either serialization
+  // order. Extra attributes, duplicate blocks and executable types are
+  // ineligible. Only the text between the tags ever reaches JSON.parse.
+  const key = 'id\\s*=\\s*(?:"' + id + '"|\'' + id + "')"
+  const type = 'type\\s*=\\s*(?:"application/json"|\'application/json\')'
+  const pattern = new RegExp(
+    '<script\\s+(?:' + key + '\\s+' + type + '|' + type + '\\s+' + key + ')\\s*>',
+    'g',
+  )
+  if (!pattern.exec(html)) return
+  const start = pattern.lastIndex
+  if (pattern.exec(html)) return
+  const end = html.indexOf('</script>', start)
   if (end < 0) return
-  const text = html.slice(start + tag.length, end).trim()
+  const text = html.slice(start, end).trim()
   if (!text.startsWith('{') || !text.endsWith('}')) return
   return text
 }
@@ -549,6 +559,7 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
       : name.slice(dir.length).replace(/\.html?$/i, '')
     const meta = labels.get(name)
     if (meta) raw = { ...meta, ...dict(raw) }
+    const prior = stats.missing
     const doc = parseDocument(raw, fallback, profileId, asset, stats)
     if (!doc) {
       stats.skipped++
@@ -556,6 +567,7 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
     }
     total += doc.objects.length
     if (total > 20_000) throw Error('Choose a smaller collection of Easels.')
+    if (stats.missing > prior) (stats.missingByBoard ??= {})[doc.id] = stats.missing - prior
     if (recovered.has(name)) (stats.recovered ??= []).push(doc.id)
     stats.documents.push(doc)
   }

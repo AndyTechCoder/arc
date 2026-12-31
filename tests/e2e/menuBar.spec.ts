@@ -239,6 +239,11 @@ test('File and Tabs match the visible Mac sections and follow pin, Peek and empt
     'Reset all tabs in this Space',
   ])
   expect(await item(d, 'share')).toMatchObject({ enabled: true })
+  const folder = await item(d, 'newFolder')
+  expect(folder.enabled).toBe(true)
+  expect(folder.accelerator || '').toBe(
+    process.platform === 'darwin' ? '' : 'CommandOrControl+Alt+Shift+N',
+  )
   await menu(d, 'pin')
   await expect.poll(() => item(d, 'pin')).toMatchObject({ label: 'Unpin Tab' })
   await d.guestClick('#link', ['shift'])

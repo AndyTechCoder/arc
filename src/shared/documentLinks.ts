@@ -15,14 +15,22 @@ const normalized = (value: string) => value.normalize('NFC').trim()
 export function availableLinks(profile: Profile, kind: ArcDocumentLink['type']) {
   return Object.entries(profile.pendingDocuments ?? {}).filter(([, v]) => v.type === kind)
 }
-export function attachEasels(data: Workspace, profileId: ID, docs: Easel[], titles = false) {
+export function attachEasels(
+  data: Workspace,
+  profileId: ID,
+  docs: Easel[],
+  titles: boolean | Set<Easel> = false,
+) {
   const profile = data.profiles.find((p) => p.id === profileId)
   if (!profile || docs.some((d) => d.profileId !== profileId)) throw Error('Choose a matching Profile.')
   const pending = availableLinks(profile, 'easel')
   let attached = 0
   for (const doc of docs) {
-    const match = doc.arcSource ? pending.filter(([, v]) => v.source === doc.arcSource) : []
-    if (!match.length && titles && doc.title && doc.title !== 'Untitled Easel') {
+    const unique =
+      !doc.arcSource || !docs.some((other) => other !== doc && other.arcSource === doc.arcSource)
+    const match = doc.arcSource && unique ? pending.filter(([, v]) => v.source === doc.arcSource) : []
+    const byNameAllowed = titles === true || (titles && titles.has(doc))
+    if (unique && !match.length && byNameAllowed && doc.title && doc.title !== 'Untitled Easel') {
       const title = normalized(doc.title)
       if (docs.filter((d) => normalized(d.title) === title).length === 1) {
         const byName = pending.filter(([, v]) => normalized(v.title) === title)

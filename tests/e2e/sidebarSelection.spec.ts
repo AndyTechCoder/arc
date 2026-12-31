@@ -4,13 +4,14 @@ import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
 import { test, expect, mod, type Desktop } from './browser'
 import { applicationAction as menu, pick } from './nativeMenu'
 
-async function itinerary(d: Desktop) {
+async function itinerary(d: Desktop, shortcuts: Record<string, string> = {}) {
   const data = createWorkspace()
   const space = data.spaces[0],
     spaceId = space.id
   space.pinned = []
   data.items = {}
   data.onboarded = true
+  data.settings.shortcuts = shortcuts
   data.settings.devLocalhost = false
   data.settings.animations = false
   const hotel = openTab(data, d.url, { spaceId, zone: 'pinned' }, 'Hotel de Russie')
@@ -317,7 +318,7 @@ test('switching Spaces resets the selected items and action names under the same
 test('the New Folder shortcut and Command Bar wait for a name and leave the lone active tab in place', async ({
   desktop: d,
 }, info) => {
-  const { p, hotel } = await itinerary(d)
+  const { p, hotel } = await itinerary(d, { newFolder: 'Mod+Alt+Shift+N' })
   const before = (await d.snapshot()).spaces[0]
   const dialog = p.getByRole('dialog', { name: 'New Folder…' })
   const field = dialog.getByLabel('Folder name')
@@ -350,7 +351,7 @@ test('the New Folder shortcut and Command Bar wait for a name and leave the lone
 test('New Folder collects Today tabs in sidebar order and keeps the open document live through Undo', async ({
   desktop: d,
 }) => {
-  const { p, row, selected, today } = await itinerary(d)
+  const { p, row, selected, today } = await itinerary(d, { newFolder: 'Mod+Alt+Shift+N' })
   await d.open(d.url + 'elsewhere')
   await d.ready('Around Rome')
   const before = (await d.snapshot()).spaces[0]

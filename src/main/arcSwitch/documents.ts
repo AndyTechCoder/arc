@@ -152,7 +152,7 @@ export function documentLinks(
   if (easels)
     files.problem(
       directory +
-        ' · Use Import Easels after switching to reconnect ' +
+        ' · An Easels export can reconnect ' +
         easels +
         ' Easel ' +
         (easels === 1 ? 'link.' : 'links.'),

@@ -1,7 +1,7 @@
 import type { EaselInput, ImportedEasels } from '../../shared/easelArchive'
 import { current, get, notifyError, patchWorkspace, request, showLibrary, toast } from '../store'
 import { attachEasels } from '../../shared/documentLinks'
-import { storePicture } from './easelDocument'
+import { pictureCanvas, storePicture } from './easelDocument'
 
 async function decode(input: EaselInput, profile: string) {
   const reader = new Worker('./easel-worker.js', { type: 'module' })
@@ -38,6 +38,24 @@ function imageType(b: Uint8Array) {
   if (head.startsWith('GIF8')) return 'image/gif'
   if (head.slice(4) === 'ftypavif') return 'image/avif'
   return
+}
+
+// Normalize user-selected image bytes in the sandbox. During a switch
+// the PNGs stay in memory until the user confirms the new Profiles.
+export async function boardPNG(bytes: Uint8Array) {
+  const type = imageType(bytes)
+  if (!type) return null
+  const canvas = await pictureCanvas(
+    new File([new Uint8Array(bytes)], 'Picture', { type }),
+    3200,
+    new OffscreenCanvas(1, 1),
+  )
+  try {
+    const blob = await canvas.convertToBlob({ type: 'image/png' })
+    return blob.size <= 20_000_000 ? new Uint8Array(await blob.arrayBuffer()) : null
+  } finally {
+    canvas.width = 0
+  }
 }
 
 let importing = false

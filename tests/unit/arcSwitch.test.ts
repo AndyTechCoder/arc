@@ -26,6 +26,10 @@ import {
   reconnectLocalFile,
 } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
+import { reviewBoards, stageBoards } from '../../src/main/arcSwitch/easels'
+import { boardTargets } from '../../src/shared/switchEasels'
+import { reviewSwitchNotes, stageSwitchNotes } from '../../src/main/arcSwitch/switchNotes'
+import { noteScope, revisedTargets } from '../../src/shared/switchNotes'
 import { localDay } from '../../src/shared/membership'
 import { dnsProviders } from '../../src/shared/dns'
 import { packageIcon, packageTitle } from '../../src/main/arcSwitch/extensionNames'
@@ -8617,4 +8621,278 @@ test('Switch reads only selected Profiles’ site autofill limits and leaves pat
   assert.equal(run(a.id, false).data.profiles[0].fillBlocks, undefined)
   assert.equal(run(b.id, true).data.profiles[0].fillBlocks, undefined)
   assert.deepEqual(hash(), before)
+})
+
+test('reviewing an Easels export keeps the source and unpublished pictures apart until the switch commits', async (t) => {
+  const { root, home, store, lib, read, hash } = fixture(t)
+  addDocumentFixture(root)
+  const before = hash()
+  const plan = read()
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id, other.id],
+    categories: [],
+    reopen: false,
+  }
+  const image = plan.captures[0].bytes
+  const frame = { x: 0.1, y: 0.2, width: 0.35, height: 0.3 }
+  const input = {
+    zip: false,
+    name: 'easel.json',
+    data: Buffer.from(
+      JSON.stringify({
+        easelID: 'sample-board',
+        title: 'New board title',
+        objects: [
+          { frame, content: { type: 'image', src: 'images/1.png' } },
+          { frame, content: { type: 'image', src: 'images/1.png' } },
+        ],
+      }),
+    ),
+    images: [['images/1.png', image] as [string, Uint8Array]],
+  }
+  const { source, images } = reviewBoards(choice.ticket, plan.profiles, input)
+  const { preview } = source
+  assert.deepEqual(boardTargets(preview, choice, []), [''])
+  assert.deepEqual(boardTargets(preview, { ...choice, profiles: [first.id] }, []), [first.id])
+  assert.deepEqual(boardTargets(preview, { ...choice, profiles: [other.id] }, [first.id]), [''])
+  assert.equal(images.length, 1)
+  assert.deepEqual(preview.documents[0].pictures, [0])
+  assert.equal(Object.keys(store.data.docs).length, 0)
+  const selected = { token: preview.token, targets: [first.id], pictures: images }
+  function stage() {
+    const bundle = prepareSwitch(plan, choice)
+    const assets = stageBoards(bundle, source, selected)
+    assert.equal(assets.size, 1)
+    assert.equal(bundle.data.media.length, 0)
+    const [picture] = assets
+    const path = join(home, 'Captures', picture[0] + '.png')
+    assert.ok(!existsSync(path))
+    const tx = new SwitchTransaction(home, store, lib, bundle)
+    return { tx, bundle, path, picture }
+  }
+  const short = stage()
+  assert.throws(() => short.tx.finish(), /capture/i)
+  await short.tx.cancel()
+  const interrupted = stage()
+  interrupted.tx.picture(...interrupted.picture)
+  assert.ok(existsSync(interrupted.path))
+  await recoverSwitch(home, store, lib)
+  assert.ok(!existsSync(interrupted.path))
+  assert.equal(Object.keys(store.data.docs).length, 0)
+  const { tx, path, picture, bundle } = stage()
+  tx.picture(...picture)
+  tx.finish()
+  const board = Object.values(store.data.docs)[0]
+  assert.ok(board.type === 'easel' && board.profileId === first.id)
+  assert.equal(board.objects.length, 2)
+  assert.ok(board.objects.every((obj) => obj.href === 'arc-media://' + picture[0]))
+  assert.ok(existsSync(path))
+  assert.deepEqual(bundle.report.profiles[0].easels, {
+    imported: 1,
+    attached: 1,
+    recovered: 0,
+    missing: 0,
+  })
+  assert.equal(bundle.report.profiles[1].easels, undefined)
+  assert.ok(
+    Object.values(store.data.profiles.find((p) => p.id === other.id)!.pendingDocuments!).some(
+      (v) => v.type === 'easel',
+    ),
+  )
+  assert.deepEqual(hash(), before)
+  validateWorkspace(store.data)
+})
+
+test('Easels from another selection cannot enter a switch or choose a destination outside its Profiles', (t) => {
+  const { plan, store } = fixture(t)
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id],
+    categories: [],
+    reopen: false,
+  }
+  const bundle = prepareSwitch(plan, choice)
+  const { source } = reviewBoards(choice.ticket, plan.profiles, {
+    zip: false,
+    name: 'board.json',
+    data: Buffer.from(JSON.stringify({ title: 'No matching pin', objects: [] })),
+  })
+  const selection = { token: source.preview.token, targets: [first.id], pictures: [] }
+  for (const targets of [[], [''], [other.id], [first.id, first.id], [store.data.profiles[0].id]])
+    assert.throws(() => stageBoards(bundle, source, { ...selection, targets }), /selection changed/)
+  assert.throws(() => stageBoards(bundle, source, { ...selection, token: uid() }), /selection changed/)
+  assert.throws(() => stageBoards(bundle, { ...source, ticket: uid() }, selection), /selection changed/)
+  assert.throws(() => stageBoards(bundle, undefined, selection), /selection changed/)
+  assert.deepEqual(Object.keys(bundle.data.docs), [])
+  const row = source.preview.documents[0]
+  row.matches = [{ owner: other.id, archive: false, byTitle: false }]
+  assert.deepEqual(boardTargets(source.preview, choice, []), [''])
+  row.matches = [{ owner: first.id, archive: true, byTitle: false }]
+  assert.deepEqual(boardTargets(source.preview, choice, []), [''])
+  assert.deepEqual(boardTargets(source.preview, { ...choice, categories: ['archive'] }, []), [first.id])
+  assert.deepEqual(boardTargets(source.preview, { ...choice, categories: ['archive'] }, ['']), [''])
+})
+
+test('Switch avoids choosing between duplicate Easels and accounts for missing pictures only in selected boards', (t) => {
+  const { root, read } = fixture(t)
+  addDocumentFixture(root)
+  const plan = read()
+  const owner = plan.profiles[0].id
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [owner],
+    categories: [],
+    reopen: false,
+  }
+  const board = (name: string, src: string) => ({
+    name,
+    data: Buffer.from(
+      JSON.stringify({
+        easelID: 'sample-board',
+        title: name,
+        objects: [
+          { frame: { x: 0.1, y: 0.2, width: 0.35, height: 0.3 }, content: { type: 'image', src } },
+        ],
+      }),
+    ),
+  })
+  const { source } = reviewBoards(choice.ticket, plan.profiles, {
+    name: 'Collection',
+    boards: [board('April/easel.json', 'images/april.png'), board('May/easel.json', 'images/may.png')],
+  })
+  assert.deepEqual(boardTargets(source.preview, choice, []), ['', ''])
+  const bundle = prepareSwitch(plan, choice)
+  stageBoards(bundle, source, { token: source.preview.token, targets: [owner, owner], pictures: [] })
+  assert.deepEqual(bundle.report.profiles[0].easels, {
+    imported: 2,
+    attached: 0,
+    recovered: 0,
+    missing: 2,
+  })
+  assert.equal(Object.keys(bundle.data.docs).length, 2)
+  const again = prepareSwitch(plan, choice)
+  stageBoards(again, source, { token: source.preview.token, targets: [owner, ''], pictures: [] })
+  assert.deepEqual(again.report.profiles[0].easels, {
+    imported: 1,
+    attached: 1,
+    recovered: 0,
+    missing: 1,
+  })
+})
+
+test('a Notes export is matched against the selected local copies and does not send bodies or paths to the review', (t) => {
+  const { read, root, home, store, lib } = fixture(t)
+  addDocumentFixture(root)
+  const plan = read()
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id, other.id],
+    categories: ['notes'],
+    reopen: false,
+  }
+  const files = {
+    skipped: 0,
+    notes: [
+      { name: 'Packing.md', title: 'Travel notes', body: 'Private packing list' },
+      { name: 'Local draft.md', title: 'Local draft', body: 'First line\nSecond line' },
+      { name: 'Studio.md', title: 'Plans', body: 'Unpublished text' },
+    ],
+  }
+  const draft = reviewSwitchNotes(plan, choice, files)
+  assert.doesNotMatch(JSON.stringify(draft.preview), /Private packing list|First line|Unpublished text/)
+  const [pin, repeat, extra] = draft.preview.items
+  assert.ok(draft.preview.links.some((link) => link.id === pin.target && link.profileId === first.id))
+  assert.ok(repeat.repeated && !repeat.target)
+  assert.equal(extra.target, '')
+  const bundle = prepareSwitch(plan, choice)
+  const noteExport = { token: draft.preview.ticket, targets: [pin.target, first.id, other.id] }
+  const target = { ...choice, noteExport }
+  const changed: SwitchChoice = { ...target, categories: [] }
+  assert.throws(() => stageSwitchNotes(bundle, changed, draft), /destinations changed/)
+  assert.throws(
+    () => stageSwitchNotes(bundle, { ...choice, noteExport: { ...noteExport, token: uid() } }, draft),
+    /destinations changed/,
+  )
+  assert.throws(
+    () =>
+      stageSwitchNotes(
+        bundle,
+        {
+          ...choice,
+          noteExport: { ...noteExport, targets: [pin.target, first.id, store.data.profiles[0].id] },
+        },
+        draft,
+      ),
+    /changed/,
+  )
+  assert.equal(Object.keys(bundle.data.docs).length, 1)
+  stageSwitchNotes(bundle, target, draft)
+  assert.equal(Object.keys(store.data.docs).length, 0)
+  assert.deepEqual(bundle.report.profiles[0].noteExport, { imported: 1, attached: 1, repeated: 1 })
+  assert.deepEqual(bundle.report.profiles[1].noteExport, { imported: 1, attached: 0, repeated: 0 })
+  assert.equal(bundle.data.docs[pin.target].title, 'Travel notes')
+  assert.equal(bundle.data.docs[pin.target].profileId, first.id)
+  assert.equal(Object.values(bundle.data.docs).find((d) => d.title === 'Plans')?.profileId, other.id)
+  assert.equal(Object.values(bundle.data.docs).filter((d) => d.title === 'Local draft').length, 1)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  tx.finish()
+  assert.equal(store.data.docs[pin.target].title, 'Travel notes')
+  validateWorkspace(store.data)
+})
+
+test('changing the switch selection rechecks Note suggestions and keeps deliberate overrides inside their chosen Profile', (t) => {
+  const { read, root } = fixture(t)
+  addDocumentFixture(root)
+  const plan = read()
+  const [first, other] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id, other.id],
+    categories: ['notes'],
+    reopen: false,
+  }
+  const file = {
+    skipped: 0,
+    notes: [
+      { name: 'Packing.md', title: 'Travel notes', body: 'Cameras' },
+      { name: 'Local draft.md', title: 'Local draft', body: 'First line\nSecond line' },
+      { name: 'Studio.md', title: 'Plans', body: 'Sunday' },
+    ],
+  }
+  const current = reviewSwitchNotes(plan, choice, file).preview
+  const updated = reviewSwitchNotes(plan, { ...choice, categories: [] }, file).preview
+  assert.ok(current.items[1].repeated)
+  const link = updated.items[1].target
+  assert.ok(link && link !== first.id)
+  assert.deepEqual(
+    revisedTargets(updated, { ...current, targets: ['', '', other.id] }, choice.profiles),
+    ['', link, other.id],
+  )
+  const removed = reviewSwitchNotes(plan, { ...choice, profiles: [first.id] }, file).preview
+  assert.deepEqual(revisedTargets(removed, { ...current, targets: ['', '', other.id] }, [first.id]), [
+    '',
+    '',
+    '',
+  ])
+  assert.equal(
+    noteScope(choice),
+    noteScope({ ...choice, categories: ['notes', 'history'], reopen: true }),
+  )
+  assert.notEqual(noteScope(choice), noteScope({ ...choice, categories: ['notes', 'archive'] }))
+})
+
+test('an explicit Mac Option Shift Command N binding for New Folder survives a switch', () => {
+  const { shortcuts, labels, skipped } = readShortcuts({
+    userOverrides: {
+      newFolder: { shortcut: { deviceIndependentModifierFlags: 0x1a0000, keyEquivalent: 'n' } },
+    },
+  })
+  assert.equal(skipped, 0)
+  assert.deepEqual(shortcuts, { newFolder: 'Mod+Alt+Shift+N' })
+  assert.equal(labels.length, 1)
+  assert.match(labels[0], /New Folder/)
 })

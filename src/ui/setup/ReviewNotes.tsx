@@ -10,7 +10,7 @@ export function ReviewNotes({
   update,
 }: {
   plan: ReviewedNotes
-  profiles: SwitchReport['profiles']
+  profiles: Pick<SwitchReport['profiles'][number], 'id' | 'name' | 'directory'>[]
   saving: boolean
   update: (next: ReviewedNotes) => void
 }) {

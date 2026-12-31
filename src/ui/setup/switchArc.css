@@ -989,3 +989,50 @@
   outline-offset: -2px;
   border-radius: 8px;
 }
+
+.switch-boards {
+  padding: 11px 13px;
+}
+.switch-boards .board-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+}
+.switch-boards .board-heading > span {
+  flex: 1;
+  min-width: 0;
+}
+.switch-boards .board-heading small {
+  display: block;
+  line-height: 1.35;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.switch-boards .secondary {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.switch-boards .switch-select {
+  margin: 0;
+  border-top: 1px solid var(--switch-line);
+  padding: 9px 0;
+}
+.switch-boards .switch-select:last-child {
+  padding-bottom: 0;
+}
+.switch-boards .switch-fine {
+  margin: 10px 0;
+}
+.switch-boards .switch-easel {
+  background: none;
+  border: none;
+  border-top: 1px solid var(--switch-line);
+  border-radius: 0;
+}
+.switch-boards .switch-easel small,
+.switch-boards .board-heading small {
+  color: rgb(var(--rgb) / 0.68);
+}
