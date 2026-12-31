@@ -47,6 +47,9 @@ export class TopSitesReader {
       .then(
         (rows) => (read.forgotten ? [] : rows),
         (error) => {
+          // Closing the window or deleting this history invalidated the
+          // result before the worker stopped. Match the late success path.
+          if (read.forgotten) return []
           failed = true
           if (this.cache.get(profile)?.sites === sites) this.cache.delete(profile)
           throw error

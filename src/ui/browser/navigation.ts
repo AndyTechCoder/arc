@@ -406,7 +406,7 @@ export async function guestAction(
   if (parent) void closeTabs([tab.id], false, false, parent.id)
 }
 
-function loadInGuest(id: ID, url: string) {
+function loadInGuest(id: ID, url: string, transition?: VisitKind) {
   const view = liveViews.get(id)
   if (!view) return
   if (sourceURL(url)) {
@@ -416,6 +416,15 @@ function loadInGuest(id: ID, url: string) {
     return
   }
   if (!webURL(url)) return
+  if (transition) {
+    void request('guest', {
+      id: view.getWebContentsId(),
+      op: 'openAddress',
+      expectedURL: url,
+      transition,
+    }).catch(notifyError)
+    return
+  }
   void view.loadURL(url).catch((error: Error) => {
     if (!error.message.includes('ERR_ABORTED')) console.warn(error.message)
   })
@@ -502,8 +511,8 @@ export async function replacePage(id: ID, url: string, title = '', transition?: 
       runtime.lastUsed = Date.now()
     }
   })
-  if (reload) void guestAction('reload', previous)
-  else if (!changeSession) loadInGuest(id, url)
+  if (reload && !(transition && webURL(url) && liveViews.has(id))) void guestAction('reload', previous)
+  else if (!changeSession) loadInGuest(id, url, transition)
   focusContent()
 }
 

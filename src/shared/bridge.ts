@@ -152,6 +152,7 @@ export type GuestOp =
   | 'jumpSelection'
   | 'source'
   | 'loadSource'
+  | 'openAddress'
   | 'restore'
   | 'fullCapture'
   | 'captureVisible'
@@ -611,6 +612,7 @@ export interface Requests {
       index?: number
       expectedURL?: string
       playerOrigin?: { x: number; y: number }
+      transition?: import('./historyImport').VisitKind
     },
     PageHistory | string | void,
   ]
@@ -621,7 +623,13 @@ export interface Requests {
   nativePage: [import('./nativePage').PageRequest, unknown]
   authorizeDiscard: [string, boolean]
   prepareGuest: [
-    { pageId: ID; profileId: ID; url: string; discard?: string },
+    {
+      pageId: ID
+      profileId: ID
+      url: string
+      discard?: string
+      transition?: import('./historyImport').VisitKind
+    },
     {
       source: string
       resumed: boolean

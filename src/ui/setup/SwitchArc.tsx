@@ -58,7 +58,8 @@ import { reviewNames } from '../../shared/reviewNames'
 import { ReviewPins } from './ReviewPins'
 import { ReviewBoosts } from './ReviewBoosts'
 import { SwitchVersions } from './SwitchVersions'
-import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
+import { ReviewNotes } from './ReviewNotes'
+import type { ReviewedNotes } from '../../shared/switchNotes'
 import { ReviewDocumentFiles, type ReviewedDocuments } from './ReviewDocumentFiles'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList } from '../../shared/themes'
@@ -1478,6 +1479,7 @@ function Receipt({
                 ? [
                     quantity(r.easels.imported, 'Easel') + ' (' + r.easels.attached + ' reconnected)',
                     ...(r.easels.recovered ? [r.easels.recovered + ' from HTML'] : []),
+                    ...(r.easels.imageBoards ? [r.easels.imageBoards + ' image-only'] : []),
                     ...(r.easels.missing ? [quantity(r.easels.missing, 'missing picture')] : []),
                   ]
                 : []),
@@ -1655,7 +1657,7 @@ function Receipt({
           <button disabled={busy} onClick={() => follow('reviewNotes')}>
             <Notebook size={17} />
             <span>
-              Import Notes…<small>Choose an Arc Notes ZIP, HTML, Markdown or plain text files</small>
+              Import Notes…<small>Choose Notes ZIPs, HTML, Markdown or plain text files</small>
             </span>
             <ChevronRight size={14} />
           </button>
@@ -1800,7 +1802,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
   const board = useSwitchBoards(choice)
   const noteExport = useSwitchNotes(choice, step === 'options', !!board.status)
   const preparing = !!(board.status || noteExport.status)
-  const cannotStart = preparing || board.pending || board.oversize
+  const cannotStart = preparing || board.pending || board.blocked
   const [storedReport, finish] = useState<SwitchReport>()
   const [storedReports, listReports] = useState<SwitchReport[]>([])
   const owners = useUI((s) => s.data.profiles)
@@ -2594,6 +2596,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                     <small>
                       {description} · {quantity(doc.objects.length, 'object')}
                       {boards.selection.recovered?.includes(doc.id) && ' · From HTML'}
+                      {boards.selection.imageBoards?.includes(doc.id) && ' · Image only'}
                     </small>
                   </span>
                   <select
@@ -2649,7 +2652,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
             <small>{quantity(profileCount, 'Profile')} selected</small>
           ))}
         {step === 'options' &&
-          (board.oversize ? (
+          (board.blocked ? (
             <button
               className="switch-link"
               onClick={() => {
@@ -2658,7 +2661,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                 notice?.scrollIntoView({ block: 'center' })
               }}
             >
-              Review picture limit
+              {board.oversize ? 'Review picture limit' : 'Review images'}
             </button>
           ) : (
             <small>

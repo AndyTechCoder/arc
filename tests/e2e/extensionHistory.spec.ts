@@ -552,3 +552,152 @@ test('a visit from a typed page changes its rank without adding the link or a re
     server.close()
   }
 })
+
+test('Back retains the original history transition without adding autocomplete credit', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  const kinds = (path: string) =>
+    checkVisits(options, d.url + path).then((rows) => rows.map((row) => row.transition))
+  const article = () =>
+    options.evaluate(
+      async (url) => (await chrome.history.search({ text: '' })).find((item) => item.url === url),
+      d.url + 'typed',
+    )
+  await d.open(d.url + 'typed')
+  await d.ready('A postcard from Rome')
+  await expect.poll(article).toMatchObject({ typedCount: 1, visitCount: 1 })
+  await d.guest("location.assign('/elsewhere');true")
+  await d.ready('Around Rome')
+  await d.guest('history.back();true')
+  await d.ready('A postcard from Rome')
+  await expect.poll(() => kinds('typed')).toEqual(['typed', 'typed'])
+  await d.guest("location.hash='go';true")
+  await expect.poll(() => kinds('typed#go')).toEqual(['link'])
+  await d.guest('history.back();true')
+  await expect.poll(() => kinds('typed')).toEqual(['typed', 'typed', 'typed'])
+  await expect.poll(article).toMatchObject({ typedCount: 1, visitCount: 3 })
+  await d.guest('history.forward();true')
+  await expect.poll(() => kinds('typed#go')).toEqual(['link', 'link'])
+  await d.page.locator('.address-body').click()
+  await d.enter(d.url + 'typed')
+  await expect.poll(() => kinds('typed')).toEqual(['typed', 'typed', 'typed', 'typed'])
+  await expect.poll(article).toMatchObject({ typedCount: 2, visitCount: 4 })
+})
+
+test('history sees a submitted form again on Forward and a reload replaces its label', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  const kinds = (path: string) =>
+    checkVisits(options, d.url + path).then((rows) => rows.map((row) => row.transition))
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.body.innerHTML='<form action="/found"><button>Go</button></form>';true`)
+  await d.guestClick('button')
+  await d.ready('A postcard from Rome')
+  await expect.poll(() => kinds('found?')).toEqual(['form_submit'])
+  await d.guest('history.back();true')
+  await d.ready('Hotel de Russie')
+  await d.guest('history.forward();true')
+  await d.ready('A postcard from Rome')
+  await expect.poll(() => kinds('found?')).toEqual(['form_submit', 'form_submit'])
+  await d.guest('location.reload();true').catch(() => {})
+  await expect.poll(() => kinds('found?')).toEqual(['form_submit', 'form_submit', 'reload'])
+  await d.ready('A postcard from Rome')
+  await d.guest(
+    `document.body.innerHTML='<form method="post" action="/redirect"></form>';document.forms[0].submit();true`,
+  )
+  await d.ready('Italian Gardens')
+  await expect.poll(() => kinds('next')).toEqual(['form_submit'])
+  await d.guest('history.back();true')
+  await d.ready('A postcard from Rome')
+  await expect.poll(() => kinds('found?')).toEqual(['form_submit', 'form_submit', 'reload', 'reload'])
+  await expect.poll(() => kinds('redirect')).toEqual([])
+})
+
+test('typed redirects retain their kind after restart even before a history extension is installed', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  await d.open(d.url + 'redirect')
+  await d.ready('Italian Gardens')
+  await d.guest("location.assign('/elsewhere');true")
+  await d.ready('Around Rome')
+  await d.guest('history.back();true')
+  await d.ready('Italian Gardens')
+  const url = d.url + 'next'
+  const ranked = () =>
+    d.page.evaluate(
+      async ({ profileId, url }) =>
+        (
+          await window.arc.request('history', { profileId, query: 'Italian Gardens', ranked: true })
+        ).find((row) => row.url === url),
+      { profileId, url },
+    )
+  await expect.poll(ranked).toMatchObject({ typedCount: 0, visits: 2 })
+  await d.restart()
+  await expect.poll(ranked).toMatchObject({ typedCount: 0, visits: 2 })
+  const { id, options } = await reviewer(d, profileId)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  const kinds = (url: string) =>
+    checkVisits(options, url).then((rows) => rows.map((row) => row.transition))
+  await expect.poll(() => kinds(url)).toEqual(['typed', 'typed', 'reload'])
+  await d.guest('history.forward();true')
+  await d.ready('Around Rome')
+  await expect.poll(() => kinds(d.url + 'elsewhere')).toEqual(['link', 'reload'])
+  await d.guest('history.back();true')
+  await d.ready('Italian Gardens')
+  await expect.poll(() => kinds(url)).toEqual(['typed', 'typed', 'reload', 'reload'])
+  await expect.poll(ranked).toMatchObject({ typedCount: 0, visits: 2 })
+  expect(await checkVisits(options, d.url + 'redirect')).toEqual([])
+})
+
+test('restarting a one-page tab twice records reloads without increasing its visit count', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const ranked = () =>
+    d.page.evaluate(
+      async ({ profileId, url }) =>
+        (
+          await window.arc.request('history', { profileId, query: 'Hotel de Russie', ranked: true })
+        ).find((row) => row.url === url),
+      { profileId, url: d.url },
+    )
+  await expect.poll(ranked).toMatchObject({ typedCount: 1, visits: 1 })
+  for (let i = 0; i < 2; i++) {
+    await d.restart()
+    await d.ready('Hotel de Russie')
+    await expect.poll(ranked).toMatchObject({ typedCount: 1, visits: 1 })
+  }
+  const { id, options } = await reviewer(d, profileId)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  expect(await checkVisits(options, d.url)).toMatchObject([
+    { transition: 'typed' },
+    { transition: 'reload' },
+    { transition: 'reload' },
+  ])
+})

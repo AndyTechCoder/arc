@@ -1,6 +1,6 @@
 import type { ArcDocumentLink, Easel, ID } from '../../shared/types'
 import { attachEasels } from '../../shared/documentLinks'
-import { MAX_ARCHIVE, readCollection, type EaselInput } from '../../shared/easelArchive'
+import { MAX_ARCHIVE, fitBoardImage, readCollection, type EaselInput } from '../../shared/easelArchive'
 import {
   boardPictures,
   type BoardChoice,
@@ -24,7 +24,8 @@ const normalized = (title: string) => title.normalize('NFC').trim()
 // The sidebar stays in the switch reader. Only return potential owners,
 // never unrelated titles, local paths or links from another Profile.
 export function reviewBoards(ticket: ID, profiles: Owner[], input: EaselInput) {
-  const { documents, images, skipped, missingByBoard, flattened, recovered } = readCollection(input, '')
+  const { documents, images, skipped, missingByBoard, flattened, recovered, imageBoards } =
+    readCollection(input, '')
   const links = profiles.flatMap((p) =>
     [...p.documents.links].flatMap(([id, ref]) =>
       ref.type === 'easel' ? [{ ref, owner: p.id, archive: p.documents.archiveOnly.has(id) }] : [],
@@ -65,6 +66,7 @@ export function reviewBoards(ticket: ID, profiles: Owner[], input: EaselInput) {
       return {
         title: doc.title,
         recovered: !!recovered?.includes(doc.id),
+        ...(imageBoards?.includes(doc.id) && { imageOnly: true }),
         pictures: [...pictures],
         matches,
         duplicate,
@@ -121,6 +123,7 @@ export function stageBoards(
     const titles = new Set<Easel>()
     const missing = new Set<number>()
     let recovered = 0,
+      imageBoards = 0,
       unavailable = 0
     for (const [i, target] of targets.entries()) {
       if (target !== dest.id) continue
@@ -130,6 +133,18 @@ export function stageBoards(
         if (item.kind === 'image') item.href = refs.get(item.href ?? '')
         if (item.image) item.image = refs.get(item.image)
         if (item.favicon) item.favicon = refs.get(item.favicon)
+      }
+      if (rows[i].imageOnly) {
+        const bytes = pictures[rows[i].pictures[0]]
+        if (!bytes || rows[i].pictures.length !== 1)
+          throw new SwitchError(
+            'An Easel image could not be opened. Leave it out or select another export.',
+          )
+        // Only use the normalized PNG from the sandbox, including any
+        // change in dimensions from EXIF orientation or resizing.
+        const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        fitBoardImage(doc, header.getUint32(16), header.getUint32(20))
+        imageBoards++
       }
       // A filtered or reassigned batch cannot promote an ambiguous
       // name to a confirmed match, or supersede an exact identifier.
@@ -143,7 +158,13 @@ export function stageBoards(
     }
     if (!docs.length) continue
     const attached = attachEasels(data, dest.id, docs, titles)
-    dest.easels = { imported: docs.length, attached, recovered, missing: missing.size + unavailable }
+    dest.easels = {
+      imported: docs.length,
+      attached,
+      recovered,
+      ...(imageBoards && { imageBoards }),
+      missing: missing.size + unavailable,
+    }
   }
   if (assets.size) bundle.boardAssets = [...assets.keys()]
   return assets

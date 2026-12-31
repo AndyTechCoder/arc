@@ -35,6 +35,7 @@ import { bookmarkPNG } from '../shared/bookmarks'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { launches } from './guestInfo'
 import { recordVisitPosition } from './visitReferrer'
+import { liveKinds } from './navigationKinds'
 import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
 import { importSettings, cancelSettings } from './preferenceImport'
@@ -785,18 +786,24 @@ export function serveIPC(
     visit: (ctx, arg) => {
       const now = Date.now()
       const guest = arg.count && arg.guestId ? guestIfOwned(ctx, arg.guestId) : undefined
-      const referral =
-        guest && launches.get(guest)?.profileId === arg.profileId
-          ? recordVisitPosition(guest, arg.profileId, arg.page.url, now)
+      const matching = guest && launches.get(guest)?.profileId === arg.profileId
+      const referral = matching
+        ? recordVisitPosition(guest, arg.profileId, arg.page.url, now)
+        : undefined
+      // Explicit Command Bar visits already carry their redirect credit,
+      // including same-site HTTP upgrades. Fill in page-driven visits only.
+      const pageVisit =
+        matching && !arg.transition && guest.getURL() === arg.page.url
+          ? liveKinds.get(guest)?.visit(arg.page.url)
           : undefined
       ctx.library.visit(
         arg.profileId,
         arg.page,
         arg.count,
         now,
-        arg.transition,
+        arg.transition ?? pageVisit?.transition,
         arg.failed,
-        arg.attribution,
+        arg.attribution ?? pageVisit?.attribution,
         referral,
       )
       broadcast(ctx.store, 'visitRecorded', arg.profileId)

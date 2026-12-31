@@ -726,6 +726,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       profileId: info.profileId,
       pageId: id,
       url: info.initialURL,
+      transition: info.pendingVisit?.url === info.initialURL ? info.pendingVisit.kind : undefined,
       discard: info.guestId ? undefined : info.discardKey,
     })
       .then((registration) => {

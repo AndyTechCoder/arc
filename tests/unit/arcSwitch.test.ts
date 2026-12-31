@@ -27,6 +27,7 @@ import {
 } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
 import { reviewBoards, stageBoards } from '../../src/main/arcSwitch/easels'
+import { readEaselSource } from '../../src/main/easelSource'
 import { boardTargets } from '../../src/shared/switchEasels'
 import { reviewSwitchNotes, stageSwitchNotes } from '../../src/main/arcSwitch/switchNotes'
 import { noteScope, revisedTargets } from '../../src/shared/switchNotes'
@@ -8950,4 +8951,42 @@ test('an explicit Mac Option Shift Command N binding for New Folder survives a s
   assert.deepEqual(shortcuts, { newFolder: 'Mod+Alt+Shift+N' })
   assert.equal(labels.length, 1)
   assert.match(labels[0], /New Folder/)
+})
+
+test('a picture-only Easel must have normalized pixels to reconnect a pin during Switch', async (t) => {
+  const { root, read, hash } = fixture(t)
+  addDocumentFixture(root)
+  const plan = read()
+  const profile = plan.profiles[0].id
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [profile],
+    categories: [],
+    reopen: false,
+  }
+  const photo = join(root, 'Moodboard.png')
+  const image = plan.captures[0].bytes
+  writeFileSync(photo, image)
+  const before = hash()
+  const input = await readEaselSource([photo])
+  const { source } = reviewBoards(choice.ticket, plan.profiles, input)
+  assert.equal(source.preview.documents[0].imageOnly, true)
+  const bundle = prepareSwitch(plan, choice)
+  const selected = { token: source.preview.token, targets: [profile] }
+  assert.throws(
+    () => stageBoards(bundle, source, { ...selected, pictures: [null] }),
+    /could not be opened/,
+  )
+  assert.equal(bundle.boardAssets, undefined)
+  assert.deepEqual(Object.keys(bundle.data.docs), [])
+  const assets = stageBoards(bundle, source, { ...selected, pictures: [image] })
+  assert.equal(assets.size, 1)
+  assert.deepEqual(bundle.report.profiles[0].easels, {
+    imported: 1,
+    recovered: 0,
+    attached: 1,
+    missing: 0,
+    imageBoards: 1,
+  })
+  assert.deepEqual(hash(), before)
 })

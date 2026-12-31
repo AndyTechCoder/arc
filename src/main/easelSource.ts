@@ -98,6 +98,35 @@ class Collection {
     return regular(path, stat.size, selected)
   }
 
+  // Export as Image contains one rendered picture. Only a file chosen
+  // explicitly in Finder qualifies, never an asset in a ZIP or folder.
+  async picture(path: string) {
+    const bytes = await this.read(path, MAX_IMAGE, true)
+    if (!bytes) throw new EaselSelectionError('Choose a regular PNG or JPEG up to 20 MB.')
+    const signature = Buffer.from(bytes.subarray(0, 8)).toString('hex')
+    const png = signature === '89504e470d0a1a0a'
+    if (!png && !signature.startsWith('ffd8ff'))
+      throw new EaselSelectionError(
+        'One of these images isn’t a PNG or JPEG. Check the original export.',
+      )
+    const title = basename(path).replace(/\.(?:png|jpe?g)$/i, '') || 'Untitled Easel'
+    const src = png ? 'images/easel.png' : 'images/easel.jpg'
+    // The sandbox determines oriented dimensions before publication.
+    const data = new TextEncoder().encode(
+      JSON.stringify({
+        title,
+        titleFrame: null,
+        objects: [
+          {
+            frame: { x: 0.05, y: 0.05, width: 0.9, height: 0.9 },
+            content: { type: 'image', src, altText: title },
+          },
+        ],
+      }),
+    )
+    this.boards.push({ name: title, data, imageOnly: true, images: [[src, bytes]] })
+  }
+
   async board(dir: string, selection?: string, collectionRoot = false) {
     const html = selection && /\.html?$/i.test(selection)
     let data = html
@@ -209,6 +238,8 @@ export async function readEaselSource(selected: string[]): Promise<EaselInput> {
     } else if (/\.zip$/i.test(path)) {
       if (selected.length > 1) throw new EaselSelectionError(collectionOnly)
       return { name, zip: true, data: await regular(path, MAX_ARCHIVE, true) }
+    } else if (/\.(?:png|jpe?g)$/i.test(path)) {
+      await collection.picture(path)
     } else if (/\.(?:json|html?)$/i.test(path)) {
       if (!(await collection.board(dirname(path), path))) skipped++
     } else {

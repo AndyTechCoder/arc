@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { LibraryDB } from '../../src/main/storage'
 import { HistoryReader } from '../../src/main/historyReader'
+import { TopSitesReader } from '../../src/main/topSitesReader'
 import type { TopSitesRequest, TopSitesAnswer } from '../../src/main/topSites'
 
 const page = { url: 'https://journal.example/rome', title: 'Journal' }
@@ -130,4 +131,21 @@ test('only four results stay cached when working across many Profiles', async (t
   assert.equal(calls(), 10)
   await db.queryTopSites('5')
   assert.equal(calls(), 11)
+})
+
+test('quitting during a Top Sites lookup discards the cancelled request without a late search error', async (t) => {
+  const worker = new HistoryReader('unused', () => {
+    throw Error('unexpected fallback')
+  })
+  let cancel!: (error: Error) => void
+  const pending = new Promise<TopSitesAnswer>((_resolve, reject) => {
+    cancel = reject
+  })
+  t.mock.method(worker, 'extension', () => pending)
+  t.mock.method(worker, 'close', () => cancel(Error('History search is unavailable.')))
+  const reader = new TopSitesReader(() => worker)
+  const first = reader.query(profile)
+  const second = reader.query(other)
+  reader.close()
+  assert.deepEqual(await Promise.all([first, second]), [[], []])
 })

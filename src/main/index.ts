@@ -66,6 +66,7 @@ import {
   littleSpace,
   pageFor,
   profileFor,
+  tabById,
   tabFor,
   uid,
 } from '../shared/workspace'
@@ -415,6 +416,15 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   )
   if (welcome || (mac && little)) window.setWindowButtonVisibility(false)
   const id = window.webContents.id
+  // A tab with no Back or Forward entries and no scroll offset needs
+  // no stored navigation stack. Its first load on relaunch is still a
+  // reload. Keep only the IDs of the panes this window is restoring.
+  const selectedAtLaunch =
+    atLaunch &&
+    mode === 'browser' &&
+    prefs.restoreTabs &&
+    (reopen ? reopen.active : store.data.spaces.find((s) => s.id === spaceId)?.activeId)
+  const restoredPages = selectedAtLaunch && tabById(store.data, selectedAtLaunch)?.pages
   const ctx: WindowContext = {
     window,
     library: db,
@@ -425,6 +435,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     options,
     inactive: reopen?.inactive,
     sharedTab: reopen?.sharedTab,
+    restoredPages: restoredPages ? new Set(restoredPages.map((page) => page.id)) : undefined,
     littleAffinity,
     ready: false,
     queue: [],

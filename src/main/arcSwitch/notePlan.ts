@@ -63,7 +63,7 @@ export function previewNotes(data: Workspace, owners: ID[], plan: NotePlan, tick
     profileId: plan.profileId,
     skipped: plan.skipped,
     links: [...names.keys()].flatMap((name) => links.get(name) ?? []),
-    items: plan.notes.map(({ name, title, body, formats, images, omitted }) => {
+    items: plan.notes.map(({ name, archive, title, body, formats, images, omitted }) => {
       const normalized = key(title)
       const candidates = links.get(normalized) ?? []
       const repeated = !!saved.get(normalized)?.has(identity({ body, formats, images }))
@@ -73,6 +73,7 @@ export function previewNotes(data: Workspace, owners: ID[], plan: NotePlan, tick
         (candidates.length > 0 && normalized === 'Untitled Note')
       return {
         name,
+        ...(archive && { archive }),
         title,
         length: body.length,
         ...(formats && { formatted: true as const }),

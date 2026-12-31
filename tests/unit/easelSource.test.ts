@@ -75,3 +75,29 @@ test('multi-selecting individual Easels cannot silently expand a gallery, ZIP or
   await assert.rejects(readEaselSource(Array(MAX_BOARDS + 1).fill(entry)), /smaller collection/)
   assert.equal(readCollection(await readEaselSource([root]), 'home').documents.length, 1)
 })
+
+test('only explicitly selected PNG and JPEG files can supply flat Easels', async (t) => {
+  const root = await fixture(t)
+  const photo = join(root, 'Weekend.jpg')
+  const fake = join(root, 'Album.png')
+  await writeFile(photo, Buffer.from([255, 216, 255, 1]))
+  await writeFile(fake, '<svg/>')
+  await assert.rejects(readEaselSource([root]), /No readable Easels/)
+  await assert.rejects(readEaselSource([fake]), /PNG or JPEG/)
+  await assert.rejects(readEaselSource([photo, fake]), /PNG or JPEG/)
+  await writeFile(
+    join(root, 'easel.json'),
+    JSON.stringify({ title: 'Ordinary board', objects: [], imageOnly: true }),
+  )
+  const folder = readCollection(await readEaselSource([root]), 'profile')
+  assert.equal(folder.documents.length, 1)
+  assert.equal(folder.imageBoards, undefined)
+  const result = readCollection(await readEaselSource([photo]), 'profile')
+  assert.equal(result.documents[0].title, 'Weekend')
+  assert.deepEqual(result.imageBoards, [result.documents[0].id])
+  assert.equal(result.documents[0].objects[0].href, 'picture:0')
+  assert.equal(result.images.length, 1)
+  const linked = join(root, 'Linked.jpg')
+  await symlink(photo, linked)
+  await assert.rejects(readEaselSource([linked]), /regular PNG/)
+})

@@ -7,10 +7,13 @@ import { test, expect, mod, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { movieFixture } from './movieFixture'
 
-async function choose(d: Desktop, file: string, out: string) {
+async function choose(d: Desktop, file: string | string[], out: string) {
   await d.app.evaluate(
     ({ dialog }, { file, out }) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: Array.isArray(file) ? file : [file],
+      })
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
     },
     { file, out },
@@ -1063,4 +1066,62 @@ test('Finder can ZIP individual Web Page exports and each board still owns its a
   expect(await inspectCopies()).toEqual(pictures)
   expect((await readFile(compressed)).equals(archive)).toBe(true)
   expect((await readFile(out)).equals(file)).toBe(true)
+})
+
+test('PNG and JPEG Easels become movable single pictures without an extra title or a blank board for a damaged file', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const first = join(d.profile, 'Venice.png')
+  const second = join(d.profile, 'Late lunch.JPEG')
+  const corrupt = join(d.profile, 'Torn.png')
+  const small = await picture(d)
+  const wide = Buffer.from(
+    await d.page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1800
+      canvas.height = 750
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#34aca4'
+      ctx.fillRect(0, 0, 1800, 750)
+      ctx.fillStyle = '#153858'
+      ctx.fillRect(600, 150, 950, 370)
+      return canvas.toDataURL('image/jpeg', 0.98).split(',')[1]
+    }),
+    'base64',
+  )
+  await writeFile(first, small)
+  await writeFile(second, wide)
+  await writeFile(corrupt, small.subarray(0, 12))
+  await choose(d, [first, corrupt, second], '')
+  await expect(d.page.getByRole('status')).toHaveText('2 Easels imported · 2 image-only · 1 skipped')
+  const tiles = d.page.locator('.document-tile')
+  await expect(tiles).toHaveCount(2)
+  const verify = async () => {
+    const docs = await saved(d)
+    expect(docs.map((doc) => doc.title).sort()).toEqual(['Late lunch', 'Venice'])
+    const hrefs = docs.map((doc) => {
+      expect(doc.titleFrame).toBeNull()
+      expect(doc.objects).toHaveLength(1)
+      const [item] = doc.objects
+      expect(item).toMatchObject({
+        kind: 'image',
+        alt: doc.title,
+        y: 50,
+        ...(doc.title === 'Venice'
+          ? { width: 230, height: 200, x: 385 }
+          : { width: 900, height: 375, x: 50 }),
+      })
+      expect(item.href).toMatch(/^arc-media:\/\//)
+      return item.href
+    })
+    expect(new Set(hrefs).size).toBe(2)
+    return hrefs.sort()
+  }
+  const refs = await verify()
+  await d.snap(info.outputPath('easel-image-files.png'))
+  await d.restart()
+  expect(await verify()).toEqual(refs)
+  expect(await readFile(first)).toEqual(small)
+  expect(await readFile(second)).toEqual(wide)
 })

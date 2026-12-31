@@ -1,7 +1,7 @@
-import type { EaselInput, ImportedEasels } from '../../shared/easelArchive'
+import { fitBoardImage, type EaselInput, type ImportedEasels } from '../../shared/easelArchive'
 import { current, get, notifyError, patchWorkspace, request, showLibrary, toast } from '../store'
 import { attachEasels } from '../../shared/documentLinks'
-import { pictureCanvas, storePicture } from './easelDocument'
+import { pictureCanvas, storePictureWithSize } from './easelDocument'
 
 async function decode(input: EaselInput, profile: string) {
   const reader = new Worker('./easel-worker.js', { type: 'module' })
@@ -95,40 +95,60 @@ export async function chooseCollection(profile: string) {
 }
 
 export async function saveCollection(selection: ImportedEasels, targets: string[], titles: boolean) {
-  const { images, skipped, flattened, missing } = selection
-  const documents = selection.documents.flatMap((d, i) =>
+  const { images, skipped, flattened } = selection
+  const chosen = selection.documents.flatMap((d, i) =>
     targets[i] ? [{ ...structuredClone(d), profileId: targets[i] }] : [],
   )
-  if (!documents.length) throw Error('Choose an Easel to import.')
-  const groups = new Map<string, typeof documents>()
-  for (const doc of documents) {
+  if (!chosen.length) throw Error('Choose an Easel to import.')
+  const profiles = new Set(chosen.map((d) => d.profileId))
+  const valid = () => [...profiles].every((id) => get().data.profiles.some((p) => p.id === id))
+  if (!valid()) throw Error('This Profile was removed.')
+  const used = new Set(chosen.flatMap((d) => d.objects.flatMap((i) => [i.image, i.href, i.favicon])))
+  const refs = new Map<string, Awaited<ReturnType<typeof storePictureWithSize>>>()
+  const failed = new Set<string>()
+  for (const [index, bytes] of images.entries()) {
+    const key = 'picture:' + index
+    if (!used.has(key)) continue
+    const type = imageType(bytes)
+    if (!valid()) throw Error('This Profile was removed.')
+    const image =
+      type &&
+      (await storePictureWithSize(new File([new Uint8Array(bytes)], 'Picture', { type }), 3200).catch(
+        () => undefined,
+      ))
+    if (image) refs.set(key, image)
+    else failed.add(key)
+  }
+  if (!valid()) throw Error('This Profile was removed.')
+  const groups = new Map<string, typeof chosen>()
+  let imageBoards = 0
+  const documents = chosen.filter((doc) => {
+    // A flat export has no remaining content if its only picture fails.
+    // Never reconnect a sidebar link to an empty replacement.
+    if (selection.imageBoards?.includes(doc.id)) {
+      const key = doc.objects[0].href ?? ''
+      const image = refs.get(key)
+      if (!image) {
+        failed.delete(key)
+        return false
+      }
+      fitBoardImage(doc, image.width, image.height)
+      imageBoards++
+    }
+    for (const item of doc.objects) {
+      if (item.kind === 'image') item.href = refs.get(item.href ?? '')?.href
+      if (item.image) item.image = refs.get(item.image)?.href
+      if (item.favicon) item.favicon = refs.get(item.favicon)?.href
+    }
     if (!groups.has(doc.profileId)) groups.set(doc.profileId, [])
     groups.get(doc.profileId)!.push(doc)
-  }
-  const valid = () => [...groups.keys()].every((id) => get().data.profiles.some((p) => p.id === id))
-  if (!valid()) throw Error('This Profile was removed.')
-  const used = new Set(documents.flatMap((d) => d.objects.flatMap((i) => [i.image, i.href, i.favicon])))
-  const refs = new Map<string, string>()
-  let lost = missing
-  for (const [index, bytes] of images.entries()) {
-    if (!used.has('picture:' + index)) continue
-    const type = imageType(bytes)
-    if (!type) {
-      lost++
-      continue
-    }
-    if (!valid()) throw Error('This Profile was removed.')
-    const file = new File([new Uint8Array(bytes)], 'Picture', { type })
-    const image = await storePicture(file, 3200).catch(() => undefined)
-    if (image) refs.set('picture:' + index, image)
-    else lost++
-  }
-  for (const doc of documents)
-    for (const item of doc.objects) {
-      if (item.kind === 'image') item.href = refs.get(item.href ?? '')
-      if (item.image) item.image = refs.get(item.image)
-      if (item.favicon) item.favicon = refs.get(item.favicon)
-    }
+    return true
+  })
+  if (!documents.length) throw Error('These Easel images could not be opened. Check the original files.')
+  const lost = documents.reduce((n, d) => n + (selection.missingByBoard?.[d.id] ?? 0), failed.size)
+  const omitted = skipped + chosen.length - documents.length
+  // Matching a saved link can replace a document ID.
+  const recovered = documents.filter((doc) => selection.recovered?.includes(doc.id)).length
   let attached = 0
   patchWorkspace((data) => {
     for (const [id, batch] of groups) attached += attachEasels(data, id, batch, titles)
@@ -136,9 +156,9 @@ export async function saveCollection(selection: ImportedEasels, targets: string[
   if (documents.some((doc) => !get().data.docs[doc.id])) throw Error('The Easels could not be saved.')
   const notes = [documents.length + ' Easel' + (documents.length === 1 ? '' : 's') + ' imported']
   if (attached) notes.push(attached + ' reconnected')
-  const recovered = documents.filter((doc) => selection.recovered?.includes(doc.id)).length
   if (recovered) notes.push(recovered + ' recovered from HTML')
-  if (skipped) notes.push(skipped + ' skipped')
+  if (imageBoards) notes.push(imageBoards + ' image-only')
+  if (omitted) notes.push(omitted + ' skipped')
   if (lost) notes.push(lost + ' missing ' + (lost === 1 ? 'picture' : 'pictures'))
   if (flattened) notes.push(flattened + ' simplified')
   toast(notes.join(' · '))

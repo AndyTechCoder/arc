@@ -416,6 +416,7 @@ export interface SwitchReport {
 export function matchedProfiles(report?: SwitchReport) {
   return report?.profiles.filter((profile) => !profile.recovered) ?? []
 }
+export type NoteArchive = { position: number; name: string }
 export interface NotePreview {
   ticket: ID
   profileId: ID
@@ -423,6 +424,7 @@ export interface NotePreview {
   links: { id: ID; profileId: ID; title: string; where: string }[]
   items: {
     name: string
+    archive?: NoteArchive
     title: string
     length: number
     repeated: boolean
