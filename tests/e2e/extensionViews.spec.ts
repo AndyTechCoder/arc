@@ -171,6 +171,12 @@ test('Developer cards, details and shortcuts align at the Extensions drawer brea
     await expect(web.locator('.ex-details')).toBeVisible()
     await web.screenshot({ path: info.outputPath('extension-details-wide.png'), animations: 'disabled' })
     expect((await box('.ex-detail-title .ex-icon')).slice(0, 2)).toEqual([398.5, 130])
+    for (const label of ['Inspect views', 'Permissions']) {
+      const row = '[data-section="' + label + '"]'
+      const [x, y] = await box(row + ' h3')
+      const [left, top] = await box(row + ' li')
+      expect([left - x, top - y]).toEqual([20, 20])
+    }
     for (const route of ['.ex-details', '.ex-commands']) {
       if (route === '.ex-commands') {
         await resize(1266)

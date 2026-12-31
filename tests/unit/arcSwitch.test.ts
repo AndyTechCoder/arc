@@ -38,6 +38,7 @@ import {
   addBookmarkManagerPages,
   addBrowserPages,
   addExtensionPages,
+  addExtensionOptions,
   addWindowSidebars,
   addWindowVisits,
   littleSnapshot,
@@ -7767,5 +7768,61 @@ test('Switch resolves extension settings only for the selected source Profile an
   ]) {
     assert.equal(switchLocalPage('chrome://extensions/?id=' + arcAddon + raw, 'stage'), undefined)
   }
+  assert.deepEqual(f.hash(), initial)
+})
+
+test('Saved options pages use the matching manifest and keep no package path or private route', (t) => {
+  const f = fixture(t)
+  addExtensionOptions(f.root)
+  const initial = f.hash()
+  const plan = f.read()
+  for (const include of [true, false]) {
+    const { data, report } = prepareSwitch(plan, {
+      ...f.choice,
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      archiveTargets: undefined,
+      categories: f.choice.categories.filter((c) => include || c !== 'extensions'),
+    })
+    validateWorkspace(data)
+    const output = JSON.stringify([data, report])
+    assert.doesNotMatch(
+      output,
+      /chrome-extension|#old-section|old-mode|private-word|legacy\.html|dashboard\.html|draft-options\.html|Bad settings|external\.js|\?options=/,
+    )
+    const tabs = Object.values(data.items).filter((t) => t.kind === 'tab')
+    const find = (name: string) => tabs.find((tab) => tab.name === name)!.pages[0]
+    const root = 'arc://extensions'
+    const details = include ? root + '/?id=' + arcAddon : root
+    const target = include ? details + '#options' : root
+    const pin = find('Clipper options')
+    assert.equal(pin.url, target)
+    assert.equal(pin.home?.url, target)
+    assert.equal(find('Options dialog').url, target)
+    assert.equal(
+      find('Draft options').url,
+      include ? root + '/?id=' + 'b'.repeat(32) + '#options' : root,
+    )
+    assert.equal(find('Old tool').url, details)
+    assert.equal(find('Other options').url, root)
+    assert.ok(tabs.some((t) => !t.name && t.pages[0].url === target))
+    assert.ok(data.archive.some((t) => t.tab.pages[0].url === target))
+    if (!include) assert.doesNotMatch(output, new RegExp(arcAddon + '|b{32}'))
+  }
+  const base = 'chrome-extension://' + arcAddon + '/'
+  for (const path of [
+    'a/../old.html',
+    'foo/%2e%2e/settings.html',
+    'foo%2Fsettings.html',
+    '/settings.html',
+    'path\\foo.html',
+    'script.js',
+    'api.json',
+    'login.html\n',
+  ]) {
+    assert.equal(switchLocalPage(base + path, 'stage'), undefined)
+  }
+  assert.equal(switchLocalPage('chrome://extensions/?options=' + arcAddon), undefined)
+  assert.equal(switchLocalPage(base + 'settings/legacy.html'), undefined)
   assert.deepEqual(f.hash(), initial)
 })

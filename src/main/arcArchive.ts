@@ -22,6 +22,7 @@ import {
   switchPageName,
   switchWelcomePage,
   type ArcLocalPage,
+  type ExtensionPages,
 } from '../shared/arcLocalPage'
 import type { ArchiveEntry, ArchiveFolder, ID, Page, Position, Space, Workspace } from '../shared/types'
 import {
@@ -363,7 +364,7 @@ export function mergeArchive(
   limit = archiveLimit(data),
   includeIcons = false,
   bindPage?: (page: Page, space: Space, original?: string) => void,
-  extensionIds?: ReadonlyMap<ID, ReadonlySet<string>>,
+  extensionPages?: ReadonlyMap<ID, ExtensionPages>,
 ) {
   if (!Array.isArray(targets) || targets.length !== plan.sources.length)
     throw Error('Choose a Space or skip each group.')
@@ -440,7 +441,7 @@ export function mergeArchive(
     // closed together are distinct. Moving an unmatched group manually
     // never associates its extension IDs with the receiving Profile.
     const allowed =
-      original && original === space.arcSpaceId ? extensionIds?.get(space.profileId) : undefined
+      original && original === space.arcSpaceId ? extensionPages?.get(space.profileId) : undefined
     const panes = (page.split?.panes ?? [page]).map((pane) =>
       pane.extensionPage ? { ...pane, url: extensionPageURL(pane.extensionPage, allowed) } : pane,
     )

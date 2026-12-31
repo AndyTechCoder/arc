@@ -1378,3 +1378,52 @@ export function addExtensionPages(root: string, id = arcAddon) {
   archive.items.push({ ...archive.items[1], sidebarItem: page('arc://extensions?id=' + 'b'.repeat(32)) })
   writeFileSync(file, JSON.stringify(archive))
 }
+
+export function addExtensionOptions(root: string, id = arcAddon) {
+  const prefs = join(root, 'User Data', 'Profile 2', 'Secure Preferences')
+  const profile = JSON.parse(readFileSync(prefs, 'utf8'))
+  profile.extensions.settings[arcAddon].manifest.options_ui = {
+    page: 'settings/legacy.html#old-section',
+  }
+  profile.extensions.settings['b'.repeat(32)].manifest.options_page = 'draft-options.html'
+  writeFileSync(prefs, JSON.stringify(profile))
+  const sidebar = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  const page = (savedURL: string, title?: string) => ({
+    title: title ?? savedURL,
+    data: { tab: { savedURL, savedTitle: savedURL } },
+  })
+  const base = 'chrome-extension://' + id + '/'
+  const options = base + 'settings/legacy.html?mode=old-mode#old-section'
+  items.board.childrenIds.push(
+    'preferences',
+    'internalOptions',
+    'draftOptions',
+    'tool',
+    'secretSearch',
+    'rawOptions',
+    'bad',
+    'otherScheme',
+    'external',
+  )
+  items.preferences = page(options, 'Clipper options')
+  items.internalOptions = page('chrome://extensions/?options=' + id, 'Options dialog')
+  items.draftOptions = page(
+    'chrome-extension://' + 'b'.repeat(32) + '/draft-options.html',
+    'Draft options',
+  )
+  items.tool = page(base + 'dashboard.html?view=private-word#new', 'Old tool')
+  items.secretSearch = page(base + 'dashboard.html?q=private-word', 'Search for private-word')
+  items.rawOptions = page(options)
+  items.bad = page(base + 'foo/%2e%2e/settings/legacy.html', 'Bad settings')
+  items.otherScheme = page('chrome://extensions/?options=' + id + '&run=1')
+  items.external = page(base + 'external.js', 'Script')
+  items.pin.childrenIds.push('otherPreferences')
+  items.otherPreferences = page(options, 'Other options')
+  writeFileSync(sidebar, JSON.stringify(raw))
+  const archiveFile = join(root, 'StorableArchiveItems.json')
+  const archive = JSON.parse(readFileSync(archiveFile, 'utf8'))
+  archive.items[1].sidebarItem = page(options)
+  writeFileSync(archiveFile, JSON.stringify(archive))
+}

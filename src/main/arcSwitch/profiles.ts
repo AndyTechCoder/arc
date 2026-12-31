@@ -13,6 +13,7 @@ import { extensionStroke, validExtensionStroke } from '../../shared/extensionAct
 import type { SwitchExtension, SwitchCookieReview } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { panelURL } from '../../shared/extensionPanel'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
 import { languageCode, type TranslationRules } from '../../shared/languages'
 import { languageOrder } from '../../shared/webLanguages'
@@ -193,6 +194,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   // restriction exists. Never copy site lists or runtime grants.
   const restricted = inputs.some((data) => list(dict(data.user_permissions).restricted_sites).length > 0)
   const result: SwitchExtension[] = []
+  const pages = new Map<string, string | undefined>()
   for (const id of ids) {
     if (!storeID.test(id) || removed.has(id)) continue
     // Preferences and Secure Preferences may each hold part of an entry.
@@ -215,6 +217,9 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
     if (!row.path && !manifest.name) continue
     const version = label(manifest.version, 40)
     const name = savedExtensionTitle(files, directory, id, manifest, version, row.path)
+    // Keep an in-memory path for comparison, never a launch address.
+    const options = dict(manifest.options_ui).page ?? manifest.options_page
+    pages.set(id, panelURL(id, options)?.pathname)
     const limitedSites = restricted || rows.some((r) => r.withholding_permissions === true)
     const safetyWarning = rows.some(extensionWarning)
     const enabled = !safetyWarning && rows.every(activeExtensionRow)
@@ -248,7 +253,8 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       break
     }
   }
-  return result.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
+  const listByPin = result.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
+  return { list: listByPin, extensionPages: pages }
 }
 
 function commandTarget(id: string, command: string) {
@@ -865,7 +871,7 @@ export function readProfile(
     32 * 1024 * 1024,
     directory + ' extension list',
   )
-  const list = extensions(files, directory, p, s, arc?.locale)
+  const { list, extensionPages } = extensions(files, directory, p, s, arc?.locale)
   // Both are display choices. A present preference, including false,
   // takes precedence over a stale copy in the other file.
   const normal = dict(p.extensions)
@@ -878,6 +884,7 @@ export function readProfile(
   return {
     ...profilePreferences(p, s, arc, developer),
     extensions: list,
+    extensionPages,
     pinNewExtensions: pin === true,
     extensionDeveloperMode: tools === true,
     ...extensionBindings(list, p, s),

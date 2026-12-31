@@ -1175,3 +1175,41 @@ test('global shortcut scope rejects toolbar actions, missing or edited keys and 
   expect(await counts()).toEqual([1, 0])
   await dialog.dispose()
 })
+
+test('an Options pin stays inert while disabled or when the new version has no settings page', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const { items, loaded } = await add(d, ['Notebook'])
+  const id = loaded[0].id
+  await d.open('arc://extensions/?id=' + id + '#options')
+  const web = d.page.locator('.web-extensions:visible')
+  const control = web.getByRole('switch', { name: 'Enable Notebook' })
+  const options = web.locator('[data-section="Extension options"]')
+  const opened = () =>
+    d.app.windows().filter((w) => w.url().startsWith('chrome-extension://' + id + '/'))
+  await expect(control).toBeChecked()
+  await expect(options).toHaveAttribute('aria-current', 'location')
+  await expect(options).toBeInViewport({ ratio: 0.98 })
+  expect(opened()).toHaveLength(0)
+  await control.click()
+  await expect(control).not.toBeChecked()
+  await expect(options).toContainText('This extension is off.')
+  await expect(options).toBeInViewport({ ratio: 0.98 })
+  await expect(web.getByRole('button', { name: 'Extension options' })).toHaveCount(0)
+  expect(opened()).toHaveLength(0)
+  await web.screenshot({
+    path: info.outputPath('extension-options-disabled.png'),
+    animations: 'disabled',
+  })
+  await writeFile(
+    join(items[0].dir, 'manifest.json'),
+    JSON.stringify({ ...items[0].manifest, version: '1.0.3', options_ui: undefined }),
+  )
+  await control.click()
+  await expect(control).toBeChecked()
+  await expect(web).toContainText('1.0.3')
+  await expect(options).toContainText('This version has no options page.')
+  await expect(web.getByRole('button', { name: 'Extension options' })).toHaveCount(0)
+  expect(opened()).toHaveLength(0)
+})
