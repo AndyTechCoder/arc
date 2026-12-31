@@ -1,3 +1,6 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { test, expect, type Desktop } from './browser'
 
 const title = 'A postcard from Rome'
@@ -81,6 +84,9 @@ const loadFeed = async (d: Desktop, path = 'feed') => {
   await scroll(d, 910)
   await d.restart()
   await d.ready('Reading list')
+  await afterLoad(d)
+}
+async function afterLoad(d: Desktop) {
   await d.guest(`new Promise(resolve => {
     const afterLoad = () => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
     if (document.readyState === 'complete') afterLoad()
@@ -115,4 +121,79 @@ test("the site's manual scroll mode takes precedence over session restoration", 
   await loadFeed(d, 'manual-feed')
   await expandList(d)
   await at(d, 0)
+})
+
+test('Back after relaunch restores a document that grows past a fixed-height shell', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'fixed-feed')
+  await d.ready('Reading list')
+  await expandList(d)
+  await scroll(d, 1045)
+  await visit(d, '/next', 'Italian Gardens')
+  await d.restart()
+  await d.ready('Italian Gardens')
+  await step(d, 'Back', 'Reading list')
+  await afterLoad(d)
+  const boxes = () =>
+    d.guest('[document.documentElement,document.body].map(e => [e.clientWidth,e.clientHeight])')
+  const initial = await boxes()
+  await at(d, 0)
+  await expandList(d)
+  expect(await boxes()).toEqual(initial)
+  await at(d, 1045)
+})
+
+test('interacting with a restored feed before load finishes cancels the pending scroll', async ({
+  desktop: d,
+}) => {
+  let wait = false
+  let pressed = false
+  let release!: () => void
+  const gate = new Promise<void>((ready) => (release = ready))
+  const server = createServer(async (req, res) => {
+    if (req.url === '/pressed') {
+      pressed = true
+      res.writeHead(204).end()
+      return
+    }
+    if (req.url === '/cover') {
+      if (wait) await gate
+      res.writeHead(204, { 'Cache-Control': 'no-store' }).end()
+      return
+    }
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(`<!doctype html><title>News</title><body style="height:3000px">
+      <input value="Testing" autofocus><img src="/cover">
+      <script>
+      addEventListener('keydown', e => {
+        if(e.isTrusted && document.readyState==='interactive') fetch('/pressed')
+      })
+      </script>`)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    await d.skip()
+    await d.open('http://127.0.0.1:' + (server.address() as AddressInfo).port)
+    await d.ready('News')
+    await scroll(d, 1137)
+    wait = true
+    await d.restart()
+    // Evaluating page JavaScript would wait for the pending image.
+    await expect(d.page.locator('.side-row.current')).toContainText('News')
+    await d.readyForPageInput()
+    await d.guestKey('Right')
+    await expect.poll(() => pressed).toBe(true)
+    release()
+    await d.ready('News')
+    await expect.poll(() => d.guest('document.readyState')).toBe('complete')
+    await afterLoad(d)
+    await at(d, 0)
+  } finally {
+    release()
+    server.close()
+    server.closeAllConnections()
+  }
 })

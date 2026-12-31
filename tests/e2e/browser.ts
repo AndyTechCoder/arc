@@ -603,12 +603,19 @@ export const test = base.extend<Fixtures>({
             (uri === '/ding' ? '/ding.wav' : '/long.wav?' + uri.slice(1)) +
             '"></audio>',
         )
-      } else if (uri === '/feed' || uri === '/manual-feed') {
+      } else if (uri === '/feed' || uri === '/manual-feed' || uri === '/fixed-feed') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         res.end(`<!doctype html><title>Reading list</title><body><input value="Testing">
         <script>
         if(location.pathname === '/manual-feed') history.scrollRestoration='manual'
-        window.expandList = () => document.body.style.height = '3000px'
+        const article = document.body.appendChild(document.createElement('article'))
+        const fixed = location.pathname === '/fixed-feed'
+        if (fixed) {
+          document.body.style.margin = '0'
+          document.documentElement.style.overflowY = 'scroll'
+          document.documentElement.style.height = document.body.style.height = '100%'
+        }
+        window.expandList = () => (fixed ? article : document.body).style.height = '3000px'
         </script>`)
       } else if (uri === '/cached') {
         res.writeHead(200, { 'Cache-Control': 'max-age=7200, immutable', 'Content-Type': 'text/plain' })
