@@ -172,12 +172,16 @@ test('a dark swatch uses light glass while docked and a darker floating sidebar,
   const read = () =>
     app().evaluate((el) => {
       const css = getComputedStyle(el)
+      // A catalog color retains its fractional channels until the paint.
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.fillStyle = css.getPropertyValue('--base')
+      ctx.fillRect(0, 0, 1, 1)
       return {
-        base: css.getPropertyValue('--base'),
+        base: [...ctx.getImageData(0, 0, 1, 1).data],
         opacity: Number(css.getPropertyValue('--window-opacity')),
       }
     })
-  const values = { base: '#353535', opacity: 1 - 0.26 * 0.515 }
+  const values = { base: [53, 53, 53, 255], opacity: 1 - 0.26 * 0.515 }
   await expect(app()).toHaveClass(/light-ink/)
   await expect.poll(read).toEqual(values)
   expect((await d.snapshot()).spaces[0].theme).toMatchObject({ colors: ['#1a1a1a'], material: 'light' })
@@ -190,7 +194,11 @@ test('a dark swatch uses light glass while docked and a darker floating sidebar,
   await d.guestKey('Space', ['control'])
   await expect(app()).toHaveClass(/\bedge\b/)
   // The flat fallback still applies when transparency is reduced.
-  await expect(app()).toHaveCSS('--floating-gradient', /#1d1d1d/i)
+  // 10% at 74% opacity over 37 gives 28.49 before pixel rounding.
+  await expect(app()).toHaveCSS(
+    '--floating-gradient',
+    /color\(srgb 0\.11172549 0\.11172549 0\.11172549\)/,
+  )
   await d.snap(info.outputPath('gray-floating.png'))
 })
 
@@ -1107,4 +1115,46 @@ test('dragging a color behind the appearance controls keeps the grab point and c
   expect(Math.abs(moved.x - under.x - 8)).toBeLessThan(1)
   expect(Math.abs(moved.y - under.y - 60)).toBeLessThan(1)
   await expect(auto).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('a mint swatch keeps its measured Display P3 palette after committing and restarting', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await openTheme(d)
+  const p = d.page
+  for (let page = 0; page < 2; page++) await p.getByLabel('Next colors').click()
+  await p.getByLabel('Preset 7').click()
+  await expect(p.getByLabel('Preset 7')).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  async function sample() {
+    const theme = (await d.snapshot()).spaces[0].theme
+    expect(theme.colors).toEqual(['#defdeb'])
+    expect(theme.extended?.[0][0]).toBeCloseTo(222.1 / 255, 4)
+    return d.page.locator('.app').evaluate((el) => {
+      const css = getComputedStyle(el)
+      const ctx = document.createElement('canvas').getContext('2d', {
+        colorSpace: 'display-p3',
+        willReadFrequently: true,
+      })!
+      return ['--tone-deep', '--tone-dim', '--tone-mid', '--tone-light'].map((property) => {
+        ctx.fillStyle = css.getPropertyValue(property)
+        ctx.fillRect(0, 0, 1, 1)
+        return Array.from(ctx.getImageData(0, 0, 1, 1, { colorSpace: 'display-p3' }).data).slice(0, 3)
+      })
+    })
+  }
+  const pixels = await sample()
+  const reference = [
+    [11, 101, 42],
+    [24, 216, 90],
+    [24, 216, 90],
+    [228, 252, 236],
+  ]
+  for (let i = 0; i < 4; i++)
+    for (let c = 0; c < 3; c++) expect(Math.abs(pixels[i][c] - reference[i][c])).toBeLessThanOrEqual(1)
+  await d.snap(info.outputPath('mint-space.png'))
+  await d.restart()
+  expect(await sample()).toEqual(pixels)
 })

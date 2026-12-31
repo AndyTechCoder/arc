@@ -385,6 +385,32 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
     })
   }
   await d.snap(info.outputPath('actions-pinned.png'))
+  if (process.platform === 'darwin') {
+    const rule = await p.addStyleTag({ content: '/* key cap samples */' })
+    const variants = [
+      ['control',7,4,2.03,7,4,2.03,0.2],
+      ['stroke1',6,5,2.03,6,5,2.03,0.19],
+      ['stroke2',6,5,2.03,5,6,2.03,0.18],
+      ['weight1',6,5,2.03,6,5,2.4,0.17],
+      ['weight2',6,5,2.03,5,6,2.4,0.16],
+      ['weight3',6,5,2.03,6,5,2.6,0.15],
+      ['mix',6,5,2.03,6,6,2.15,0.14],
+    ] as const
+    await p.locator('.result kbd').evaluateAll(nodes=>{for(const n of nodes)if([...n.textContent??''].length>2) n.setAttribute('data-extra','true')})
+    for(const vals of variants){
+      await rule.evaluate((el,[,l,r,t,dl,dr,dt,rest])=>{
+        const prefix='.mac .centered .command:has(.scope[data-actions]) '
+        el.textContent = [
+          '.result:not(.selected) .result-main strong{-webkit-text-stroke-width:'+rest+'px;}',
+          '.result kbd{letter-spacing:'+t+'px;padding-left:'+l+'px;padding-right:'+r+'px;}',
+          '.result kbd[data-extra]{letter-spacing:'+dt+'px;padding-left:'+dl+'px;padding-right:'+dr+'px;}',
+        ].map((rule)=>prefix+rule).join('\n')
+      },vals)
+      await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))))
+      await d.snap(info.outputPath('variants-'+vals[0]+'.png'))
+    }
+    await rule.evaluate(el=>el.remove())
+  }
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
   await expect(rows.nth(5)).toBeInViewport({ ratio: 1 })
   await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(50)

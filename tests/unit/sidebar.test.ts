@@ -65,7 +65,8 @@ test('theme glyph tones preserve dark colors, pale greens and slate saturation',
   assert.equal(primaryPalette('#defdeb').tintedLight, '#defdeb')
   assert.equal(primaryPalette('#01021f').midTone, '#8389ff')
   assert.equal(primaryPalette().shadedDark, '#1f2aff')
-  assert.equal(primaryPalette('#000000').tintedLight, '#efefef')
+  // 93% is below 0.85 linear luminance. The next whole step rounds to 240.
+  assert.equal(primaryPalette('#000000').tintedLight, '#f0f0f0')
 })
 
 test('feedback follows changes in the proposed operation and ignores motion over the same slot', () => {
