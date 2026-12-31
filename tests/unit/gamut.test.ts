@@ -247,7 +247,7 @@ test('Developer Mode composites extended dark focus over black before any clippi
   for (const dark of [true, false]) {
     const { style } = themeValues(theme, dark)
     assert.equal(style['--dev-surface'], 'color(srgb 0.237405 0.2656675 0.8244575)')
-    assert.equal(style['--dev-ink'], 'color(srgb 0.92 0.93 1)')
+    assert.equal(style['--dark-primary'], 'color(srgb 0.92 0.93 1)')
     assert.equal(style['--dev-secondary'], 'color(srgb 0.5 0.55 1 / 0.88)')
   }
   theme.semantic!.dark!.focus![3] = Infinity

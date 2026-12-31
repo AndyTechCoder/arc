@@ -3,6 +3,8 @@ import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
+import { createWorkspace, newSpace } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 
 // Arc 1.178.2 opens a menu-bar action in the same titled window as
 // the pinned button, 40 points right and 10 down from its browser.
@@ -588,6 +590,77 @@ test('chrome.action.openPopup keeps a single document at the browser corner as i
   await win.dispose()
   await panel.close()
   await launcher.close()
+})
+
+test('Site Control pins, keyboard ring and enabled settings share the active Space color', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'light'
+  data.spaces[0].theme = { ...emptyTheme, appearance: 'dark' }
+  data.spaces[1].theme = { ...emptyTheme, appearance: 'light' }
+  data.spaces.push(
+    newSpace(
+      'Cream',
+      data.profiles[0].id,
+      {
+        ...emptyTheme,
+        colors: ['#f8d558'],
+        appearance: 'dark',
+        semantic: { dark: { foregroundPrimary: [250 / 255, 238 / 255, 194 / 255, 1] } },
+      },
+      '🌅',
+    ),
+  )
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await loadFixtures(d, 1)
+  const p = d.page
+  for (const [space, expected] of [
+    ['Personal', [236, 237, 255]],
+    ['Work', [31, 42, 255]],
+    ['Cream', [250, 238, 194]],
+  ] as const) {
+    if (space !== 'Personal')
+      await p.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await d.open(d.url + '?space=' + space)
+    await d.ready('A postcard from Rome')
+    const card = p.locator('.site-card')
+    if (space === 'Personal') {
+      await p.locator('.sidebar .address').hover()
+      await p.locator('.sidebar .site-trigger').click()
+      await card.locator('.site-ext').hover()
+      await card.locator('.pin-ext').click()
+      await expect(card.locator('.pin-ext')).toHaveAttribute('aria-pressed', 'true')
+      await p.keyboard.press('Escape')
+      await expect(card).toHaveCount(0)
+    }
+    await d.guestKey('E', [primary])
+    await expect(card.locator('.site-ext.chosen')).toBeVisible()
+    await expect(card.locator('.pin-ext')).toHaveAttribute('aria-pressed', 'true')
+    await expect(card.locator('.site-setting[aria-checked=true] i').first()).toBeVisible()
+    const colors = () =>
+      card.evaluate((el) => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+        function rgb(color: string) {
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 1, 1)
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+        }
+        return [
+          rgb(getComputedStyle(el.querySelector('.site-ext.chosen')!, '::after').borderTopColor),
+          rgb(getComputedStyle(el.querySelector('.pin-ext')!).color),
+          rgb(getComputedStyle(el.querySelector('.site-setting[aria-checked=true] i')!).backgroundColor),
+        ]
+      })
+    await expect.poll(colors).toEqual([expected, expected, expected])
+    await d.snap(info.outputPath('site-active-' + space + '.png'))
+    await p.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+  }
 })
 
 test('Site Control anchors extension and Pin hints to opposite corners and keeps pinned cutouts visible', async ({

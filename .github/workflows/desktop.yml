@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Back and Forward restored after server redirects, pins and window moves
+      - name: Measure the keyboard ring and active Site Controls in three Mac Spaces
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts -g 'server redirect destinations|Back and Forward from an Arc switch|Switch can resume a reviewed Favorite|Blank Window loads only its own Back|Back and Forward return with the matched|moving an unopened Blank Window|Favorite.*across restart|Arc.*Easels export|Notes export|Easels and Notes' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPins.spec.ts siteDetails.spec.ts siteTheme.spec.ts gamut.spec.ts -g 'Site Control pins|Site Control fits two Boosts|Site Control anchors extension|extension picker tracks dynamic|P3|color palette|developer bar|Space theme' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
