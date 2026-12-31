@@ -56,6 +56,8 @@ This [sample switch](https://github.com/AndyTechCoder/arc/actions/runs/525365079
 
 ![Choose your Profiles in Arc Rebuilt with Fieldwork and Reading under Home, and Client work under Studio](screenshots/switch-profiles.png)
 
+If several Spaces in one Profile have the same name, look for a number in parentheses. **Fieldwork (2)** means the second Space in that list. When Profile names match, the Archive picker also shows the source folder, such as **Default** or **Profile 2**. These hints only appear during review. Your Space names stay as they were in Arc.
+
 A Space can have different colors for Light and Dark. Its swatch uses the appearance you’re about to apply. To compare it with your current setting, uncheck **Arc preferences** and go **Back**. Open windows keep their current appearance during this review.
 
 The switch copies each Profile’s explicit **Automatically remove permissions from unused sites** setting when **Profile preferences** is checked. Review it under **More Settings → Privacy and security → Site settings**. Previously removed permissions in Arc stay there, so they cannot be reactivated from the new browser’s Safety Check.

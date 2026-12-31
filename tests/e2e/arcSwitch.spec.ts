@@ -8159,3 +8159,49 @@ test('Switch restores only reviewed site exceptions and the exact Profile can us
   await expect(blocked).toHaveAttribute('data-tip', 'Pop-ups Blocked (1)')
   expect(await readFile(path, 'utf8')).toBe(raw)
 })
+
+test('Switch distinguishes same-name Spaces through setup, the Archive and sign-in without renaming them', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const copy = JSON.parse(await readFile(file, 'utf8'))
+  const list = copy.sidebar.containers[1].spaces
+  list[3].title = list[1].title = 'Fieldwork'
+  await writeFile(file, JSON.stringify(copy))
+  const before = await readFile(file)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const names = dialog.locator('.switch-space .truncate')
+  await expect(names).toHaveText(['Fieldwork (1)', 'Fieldwork (2)', 'Fieldwork'], { timeout: 5000 })
+  await button(d, 'Rename copy of Studio · Profile 2').click()
+  await dialog.getByRole('textbox', { name: 'Name for copy of Studio · Profile 2' }).fill('Home')
+  await button(d, 'Continue').click()
+  const where = dialog.getByLabel('Archive destination for Little Arc')
+  await expect(where.locator('option')).toHaveText([
+    'Leave out',
+    'Fieldwork (1) · Home · Default',
+    'Fieldwork (2) · Home · Default',
+    'Fieldwork · Home · Profile 2',
+  ])
+  await where.selectOption({ label: 'Fieldwork (2) · Home · Default' })
+  await d.snap(info.outputPath('switch-duplicate-spaces.png'))
+  await button(d, 'Start Switch').click()
+  await dialog.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await dialog.locator('summary').filter({ hasText: 'Sign in to websites' }).click()
+  const destination = dialog.getByRole('combobox', { name: 'Open sites in Space' })
+  await expect(destination.locator('option')).toHaveText(['Fieldwork (1)', 'Fieldwork (2)'])
+  await destination.selectOption({ label: 'Fieldwork (2)' })
+  const second = (await d.snapshot()).spaces[2].id
+  await expect(destination).toHaveValue(second)
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.spaces.map((s) => s.name)).toEqual(['Fieldwork', 'Fieldwork', 'Fieldwork'])
+  expect(data.archive[0].from.spaceId).toBe(second)
+  expect(await readFile(file)).toEqual(before)
+})

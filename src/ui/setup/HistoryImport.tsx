@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { reviewNames } from '../../shared/reviewNames'
 import { CheckCircle, FolderOpen, History, Star } from 'lucide-react'
 import type { HistoryImported, HistoryPreview, HistoryProgress } from '../../shared/historyImport'
 import { uid } from '../../shared/workspace'
@@ -174,9 +175,9 @@ export function HistoryImport({ back }: { back: () => void }) {
                       Choose a Profile
                     </option>
                   )}
-                  {s.data.profiles.map((p) => (
+                  {reviewNames(s.data.profiles).map(({ entry: p, label }) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {label}
                     </option>
                   ))}
                 </select>

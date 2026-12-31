@@ -4,6 +4,7 @@ import { addSuggestedTabs, type suggestedTabs, type SuggestedZone } from '../../
 import { Modal } from '../common/Controls'
 import { Favicon } from '../common/Icons'
 import { dismiss, get, organize, toast } from '../store'
+import { reviewNames } from '../../shared/reviewNames'
 
 type Plan = NonNullable<ReturnType<typeof suggestedTabs>>
 
@@ -60,9 +61,9 @@ export function HistorySites({ plan, sites, back }: { plan: Plan; sites: string[
               Choose a Space
             </option>
           )}
-          {spaces.map((s) => (
+          {reviewNames(spaces).map(({ entry: s, label }) => (
             <option key={s.id} value={s.id}>
-              {s.name}
+              {label}
             </option>
           ))}
         </select>

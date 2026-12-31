@@ -51,6 +51,7 @@ import { drawCutout, cutoutColors } from '../settings/cardPatterns'
 import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewArchive } from './ReviewArchive'
+import { reviewNames } from '../../shared/reviewNames'
 import { ReviewPins } from './ReviewPins'
 import { ReviewBoosts } from './ReviewBoosts'
 import { SwitchVersions } from './SwitchVersions'
@@ -177,10 +178,12 @@ function Warning({ children }: { children: ReactNode }) {
 }
 function Swatch({
   space,
+  label,
   index,
   appearance,
 }: {
   space: SwitchSpace
+  label: string
   index: number
   appearance?: SwitchPreview['appearance']
 }) {
@@ -196,7 +199,9 @@ function Swatch({
   return (
     <span className="switch-space">
       <SpaceSwatch className="switch-swatch" space={space} theme={theme} appearance={appearance} />
-      <span className="truncate">{space.name}</span>
+      <span className="truncate" title={label}>
+        {label}
+      </span>
       <small>{detail || 'Empty Space'}</small>
     </span>
   )
@@ -338,8 +343,8 @@ function ProfileRow({
             )}
           </div>
         )}
-        {p.spaces.map((s, i) => (
-          <Swatch space={s} index={i} key={i} appearance={appearance} />
+        {reviewNames(p.spaces).map(({ entry: s, label }, i) => (
+          <Swatch space={s} label={label} index={i} key={s.id} appearance={appearance} />
         ))}
         {info.length > 0 && <small>{info.join(' · ')}</small>}
       </div>
@@ -432,13 +437,16 @@ function Options({
       />
     </section>
   )
-  const recovering = preview.recoverable?.filter((s) => choice.recover?.includes(s.id)) ?? []
+  const recovering = reviewNames(preview.recoverable ?? []).filter(({ entry }) =>
+    choice.recover?.includes(entry.id),
+  )
   const recovery = recovering.length > 0 && (
     <section className="switch-card switch-recovery">
       <strong>Recovered Spaces</strong>
-      {recovering.map((space, i) => (
+      {recovering.map(({ entry: space, label }, i) => (
         <Swatch
           space={space}
+          label={label}
           key={space.id}
           index={i}
           appearance={
@@ -517,6 +525,11 @@ function Options({
     const omitted = captureDestination(preview, choice) ? 0 : preview.counts.media
     assigned.media = (counts.media ?? 0) - omitted
   }
+  const archiveChoices = reviewNames(selected, (p) => p.directory).map(({ entry, label }) => ({
+    profile: entry,
+    label,
+    spaces: reviewNames(entry.spaces),
+  }))
   const categories = switchCategories.filter(
     ([id]) =>
       counts[id] &&
@@ -641,11 +654,11 @@ function Options({
                             }}
                           >
                             <option value="">Leave out</option>
-                            {selected.map((p) => (
+                            {archiveChoices.map(({ profile: p, label: profileLabel, spaces }) => (
                               <optgroup label={p.name + ' · ' + p.directory} key={p.id}>
-                                {p.spaces.map((s) => (
+                                {spaces.map(({ entry: s, label }) => (
                                   <option key={s.id} value={s.id}>
-                                    {s.name} · {p.name}
+                                    {label} · {profileLabel}
                                   </option>
                                 ))}
                               </optgroup>
@@ -2285,7 +2298,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                   and appearance come over.
                 </p>
                 <section className="switch-card switch-list">
-                  {preview.recoverable.map((space, i) => (
+                  {reviewNames(preview.recoverable).map(({ entry: space, label }, i) => (
                     <CheckBox
                       key={space.id}
                       checked={!!choice.recover?.includes(space.id)}
@@ -2295,6 +2308,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                       label={
                         <Swatch
                           space={space}
+                          label={label}
                           index={i}
                           appearance={
                             choice.profiles.length && choice.categories.includes('preferences')
@@ -2321,10 +2335,10 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                   Matching Favorites will be shared. Different lists stay in a Favorites folder in each
                   Space.
                 </p>
-                {preview.markdownSpaces.map((space, i) => (
+                {reviewNames(preview.markdownSpaces).map(({ entry: space, label }, i) => (
                   <label className="switch-select switch-assignment" key={space.id}>
                     <span>
-                      <strong>{space.name}</strong>
+                      <strong>{label}</strong>
                       <small>
                         {[
                           quantity(space.favorites, 'Favorite'),
@@ -2334,7 +2348,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                       </small>
                     </span>
                     <select
-                      aria-label={'Profile for ' + space.name}
+                      aria-label={'Profile for ' + label}
                       value={
                         choice.spaceTargets?.[i] === null ? 'skip' : (choice.spaceTargets?.[i] ?? '')
                       }

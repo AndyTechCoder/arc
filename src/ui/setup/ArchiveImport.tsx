@@ -4,6 +4,7 @@ import type { ArchivePreview } from '../../shared/bridge'
 import { archiveLimit, archiveSize } from '../../shared/workspace'
 import { Modal } from '../common/Controls'
 import { current, dismiss, get, notifyError, request, toast, useUI } from '../store'
+import { reviewNames } from '../../shared/reviewNames'
 
 const pageSize = 16
 const tabs = (n: number) => n.toLocaleString() + (n === 1 ? ' tab' : ' tabs')
@@ -124,18 +125,15 @@ export function ArchiveImport({
                 }}
               >
                 <option value="">Skip</option>
-                {profiles.map((profile) => {
+                {reviewNames(profiles).map(({ entry: profile, label: profileLabel }) => {
                   const group = spaces.filter((space) => space.profileId === profile.id)
                   if (!group.length) return null
                   return (
-                    <optgroup key={profile.id} label={profile.name}>
-                      {group.map((space, j) => (
+                    <optgroup key={profile.id} label={profileLabel}>
+                      {reviewNames(group).map(({ entry: space, label }) => (
                         <option key={space.id} value={space.id}>
-                          {space.name}
-                          {profiles.length > 1 ? ' · ' + profile.name : ''}
-                          {group.some((other) => other !== space && other.name === space.name)
-                            ? ' (' + (j + 1) + ')'
-                            : ''}
+                          {label}
+                          {profiles.length > 1 ? ' · ' + profileLabel : ''}
                         </option>
                       ))}
                     </optgroup>

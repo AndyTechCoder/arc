@@ -5080,3 +5080,9 @@ The [local fixture](../tests/e2e/preloading.spec.ts) changes a link under a stat
 In the two-Profile [setup test](../tests/e2e/arcSwitch.spec.ts), **Archived tabs** showed **2 of 3** and the Little Arc destination was several screens below it. Tabbing from the checked row skipped that decision. The Profile picker for Captures had the same problem.
 
 The destination controls now follow their category in visual and keyboard order. Each Archive group keeps its own paged review. The totals, the default assignments and the checks on Profile changes are unchanged. Both keyboard tests failed on the previous layout, then passed at 1× and 2×. The tests also cover an older Archive, missing destinations, changes of Profile, Find and the saved result after restart.
+
+### 0.123.0 · Distinguishing Spaces without changing their names
+
+A switch with three Spaces called Fieldwork in two Profiles called Home used to show identical choices. The [switch test](../tests/e2e/arcSwitch.spec.ts) saw three bare names. It now checks the preview, the destination of a Little Arc item, and the “Open sites in Space” picker before restarting. The item stayed in the second Space of the first Profile, all three original names survived, and the source file remained byte-for-byte identical.
+
+[Display labels](../src/shared/reviewNames.ts) compare normalized names and show a position within the list or the original Profile directory where needed. A literal name like “Notes (1)” can collide with a generated label. In that case the whole list gets positions. The choices use the original IDs. The same rule applies in the separate file importers and Air Traffic Control destination lists.

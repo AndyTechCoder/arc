@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { reviewNames } from '../../shared/reviewNames'
 import { ArrowRight, Route } from 'lucide-react'
 import {
   importRoutes,
@@ -30,19 +31,15 @@ export function RouteImport({
   const [values, setValues] = useState(suggestions)
   const [start, setStart] = useState(0)
   const names = new Map(profiles.map((p) => [p.id, p.name]))
-  const options = spaces.map((space) => ({
-    id: space.id,
-    label:
-      [textIcon(space.icon), space.name].filter(Boolean).join(' ') + ' · ' + names.get(space.profileId),
-  }))
-  const unique = new Set<string>()
-  const repeated = new Set<string>()
-  for (const { label } of options) {
-    if (unique.has(label)) repeated.add(label)
-    unique.add(label)
-  }
-  for (const [i, option] of options.entries())
-    if (repeated.has(option.label)) option.label += ' (' + (i + 1) + ')'
+  const options = reviewNames(
+    spaces.map((space) => ({
+      id: space.id,
+      name:
+        [textIcon(space.icon), space.name].filter(Boolean).join(' ') +
+        ' · ' +
+        names.get(space.profileId),
+    })),
+  ).map(({ entry, label }) => ({ id: entry.id, label }))
   const labels = new Map(options.map((o) => [o.id, o.label]))
   for (const { id, label } of options) labels.set(routeChoice(id, true), 'Little Arc · ' + label)
   const targets = new Set(['little', 'current', ...labels.keys()])

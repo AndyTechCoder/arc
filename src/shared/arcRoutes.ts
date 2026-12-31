@@ -2,6 +2,7 @@ import { dict, list, string, type Dict } from './arcFormat'
 import type { ID, Route, Space, Workspace } from './types'
 import { uid } from './workspace'
 import { activityDirectory } from './arcProfile'
+import { reviewNames } from './reviewNames'
 
 // StorableLinkRouting.json stores Space UUIDs, not Space names. This is
 // provenance only. Never accept one of those values as a local destination.
@@ -115,14 +116,9 @@ export function routeTarget(choice: string): Pick<Route, 'target' | 'inLittleArc
 
 export function profileRouteOptions(profiles: Workspace['profiles'], spaces: Space[], little: boolean) {
   const owners = new Set(spaces.map((s) => s.profileId))
-  const names = new Map<string, number>()
-  for (const { name } of profiles) names.set(name, (names.get(name) ?? 0) + 1)
-  return profiles.map(({ id, name }, index) => ({
+  return reviewNames(profiles).map(({ entry: { id }, label }) => ({
     value: routeChoice(little ? 'little' : 'current', false, id),
-    label:
-      (little ? 'Little Arc · ' : 'Profile · ') +
-      name +
-      (names.get(name)! > 1 ? ' (' + (index + 1) + ')' : ''),
+    label: (little ? 'Little Arc · ' : 'Profile · ') + label,
     disabled: !little && !owners.has(id),
   }))
 }
