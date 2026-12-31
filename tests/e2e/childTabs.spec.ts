@@ -751,7 +751,7 @@ test('an explicit popup block still applies to a click in a pinned site', async 
   await p.locator('.site-card .site-preferences h3').hover()
   await p.getByLabel('All Site Settings', { exact: true }).click()
   const details = p.locator('.peek .ws-site-details')
-  await details.getByLabel('Pop-ups', { exact: true }).selectOption('deny')
+  await details.getByLabel('Pop-ups and redirects', { exact: true }).selectOption('deny')
   await expect
     .poll(async () => (await d.snapshot()).profiles[0].sites[new URL(d.url).origin]?.permissions?.popups)
     .toBe('deny')

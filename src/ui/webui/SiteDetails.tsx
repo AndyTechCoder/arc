@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
+import { SiteIcon } from './SettingsIcons'
 import type { Profile } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { resetSiteGrants } from '../../shared/browsingData'
@@ -13,6 +14,23 @@ import { SitePermissionRows } from './Permissions'
 type Usage = { cookies: number; bytes?: number }
 type Operation = 'clear' | 'reset'
 
+// The scheme is significant for permissions. Only elide it on HTTPS,
+// preserving ports and the brackets on IPv6 hosts.
+export function siteTitle(origin: string) {
+  return origin.replace(/^https:\/\//, '')
+}
+
+function usageLabel(usage?: Usage | null) {
+  if (usage === null) return 'Usage unavailable'
+  if (!usage) return 'Checking…'
+  const { cookies, bytes } = usage
+  const summary = []
+  if (bytes === undefined) summary.push('Storage unavailable')
+  else if (bytes) summary.push(sizeText(bytes))
+  if (cookies) summary.push(cookies + (cookies === 1 ? ' cookie' : ' cookies'))
+  return summary.join(' · ') || 'No measured usage'
+}
+
 export function SiteDetails({
   profile,
   origin,
@@ -22,12 +40,16 @@ export function SiteDetails({
   origin: string
   visible: boolean
 }) {
-  const [usage, report] = useState<Usage>()
+  const [usage, report] = useState<Usage | null>()
   const [revision, refresh] = useState(0)
   const [busy, working] = useState(false)
   const [operation, ask] = useState<Operation>()
   const focused = useUI((s) => s.focused)
-  const policy = ['javascript', 'images'].map((k) => sitePermission(profile, origin, k)).join(':')
+  const policy = [
+    sitePermission(profile, origin, 'javascript'),
+    sitePermission(profile, origin, 'images'),
+    profile.sites[origin]?.blockAds === false,
+  ].join(':')
   const initial = useRef(policy)
   async function reload() {
     const { page, primary } = current()
@@ -43,9 +65,17 @@ export function SiteDetails({
   useEffect(() => {
     if (!focused || !visible) return
     let cancelled = false
-    void request('siteUsage', { profileId: profile.id, origin }).then((result) => {
-      if (!cancelled) report(result)
-    }, notifyError)
+    void request('siteUsage', { profileId: profile.id, origin }).then(
+      (result) => {
+        if (!cancelled) report(result)
+      },
+      (error) => {
+        if (!cancelled) {
+          report(null)
+          notifyError(error)
+        }
+      },
+    )
     return () => {
       cancelled = true
     }
@@ -72,21 +102,18 @@ export function SiteDetails({
       working(false)
     }
   }
-  const host = new URL(origin).host
-  const label = usage
-    ? [
-        usage.bytes !== undefined ? sizeText(usage.bytes) : '',
-        usage.cookies + ' cookie' + (usage.cookies === 1 ? '' : 's'),
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : 'Checking…'
+  const host = siteTitle(origin)
+  const empty = usage?.bytes === 0 && !usage.cookies
   return (
     <section className="ws-site-details" aria-label={'Site settings for ' + origin}>
       <h3>Usage</h3>
-      <div className="ws-row site-usage">
-        <span className="ws-name" role="status" title="Quota-managed storage and cookies for this host">
-          {label}
+      <div className="ws-row site-usage" data-empty={empty}>
+        <span
+          className="ws-name"
+          role="status"
+          title="Quota-managed storage and cookies for this host. Local storage and cached pages can be missing from the count."
+        >
+          {usageLabel(usage)}
         </span>
         <button className="ws-button" onClick={() => ask('clear')}>
           Delete data
@@ -108,25 +135,44 @@ export function SiteDetails({
           )}
         </div>
       )}
-      <SitePermissionRows profile={profile} origin={origin} />
+      <SitePermissionRows profile={profile} origin={origin} details />
       {operation && (
         <SettingsDialog
-          className="ws-site-confirm"
+          className="ws-exception-dialog ws-site-decision"
           title={operation === 'clear' ? 'Delete site data' : 'Reset permissions'}
           close={() => {
             if (!busy) ask(undefined)
           }}
         >
-          <h2>
-            {operation === 'clear'
-              ? 'Delete data for ' + host + '?'
-              : 'Reset permissions for ' + host + '?'}
-          </h2>
-          <p>
-            {operation === 'clear'
-              ? 'You may be signed out of this site and related sites. Locally saved drafts may be lost.'
-              : 'The site will use your default permissions again. It will need to ask to reconnect to your devices.'}
-          </p>
+          {operation === 'clear' ? (
+            <>
+              <h2>Delete site data?</h2>
+              <p>
+                Data and cookies stored by <bdi dir="ltr">{host}</bdi> will be deleted.
+              </p>
+              <ul>
+                <li>
+                  <SiteIcon name="all-sites:logout-custom" />
+                  You may be signed out of this site and related sites
+                </li>
+                <li>
+                  <SiteIcon name="all-sites:offline-custom" />
+                  Offline data and local drafts will be deleted
+                </li>
+                <li>
+                  <SiteIcon name="settings:devices" />
+                  The site will need to ask to reconnect to your devices
+                </li>
+              </ul>
+            </>
+          ) : (
+            <>
+              <h2>Reset permissions?</h2>
+              <p>
+                The next time you visit, <bdi dir="ltr">{host}</bdi> will use default permissions
+              </p>
+            </>
+          )}
           <div className="ws-actions">
             <button disabled={busy} className="ws-button" onClick={() => ask(undefined)}>
               Cancel

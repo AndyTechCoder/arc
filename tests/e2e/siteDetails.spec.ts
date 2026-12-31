@@ -32,7 +32,7 @@ test('All Site Settings opens the current origin in a Peek and preserves the pag
   await more.click()
   await expect(details).toBeVisible()
   await expect(p.locator('.peek .ws-toprow h2')).toHaveText(host)
-  await expect(details.getByRole('status')).toHaveText(/^[\d.]+ [KMG]?B · 1 cookie$/)
+  await expect(details.getByRole('status')).toHaveText(/^([1-9][\d.]* [KMG]?B · )?1 cookie$/)
   await expect(details).not.toContainText('session_test')
   await expect(details).not.toContainText('private=')
   await d.snap(info.outputPath('site-details.png'))
@@ -67,7 +67,7 @@ test('All Site Settings opens the current origin in a Peek and preserves the pag
   await expect(details.getByRole('status')).toContainText('1 cookie')
   await clear.click()
   await modal.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(details.getByRole('status')).toContainText('0 cookies')
+  await expect(details.getByRole('status')).toHaveText('No measured usage')
   await p.getByRole('button', { name: 'Back to All sites' }).click()
   await expect(p.locator('.peek .web-settings')).toHaveAttribute('data-route', 'content/all')
   await p.getByRole('button', { name: 'Close Peek' }).click()
@@ -76,7 +76,9 @@ test('All Site Settings opens the current origin in a Peek and preserves the pag
     .toEqual([14, '', null])
   await d.open(siteSettingsEntry(origin).url)
   await expect(p.locator('.page-frame.active .ws-site-details')).toBeVisible()
-  await expect(p.locator('.page-frame.active .site-usage')).toContainText('0 cookies')
+  await expect(p.locator('.page-frame.active .site-usage').getByRole('status')).toHaveText(
+    'No measured usage',
+  )
 })
 
 test('site content preferences separate scripts and images, preserve page policy, and leave other sites alone', async ({
@@ -112,7 +114,7 @@ test('site content preferences separate scripts and images, preserve page policy
     await details.getByRole('button', { name: 'Reload', exact: true }).click()
     await expect(details).toHaveCount(0)
   }
-  await edit({ JavaScript: 'deny', 'Pop-ups': 'deny' })
+  await edit({ JavaScript: 'deny', 'Pop-ups and redirects': 'deny' })
   await expect.poll(read).toEqual({ ...loaded, scripts: [] })
   await edit({ Images: 'deny', JavaScript: 'allow' })
   await expect.poll(read).toEqual({ ...loaded, images: [0, 0] })
@@ -592,12 +594,12 @@ test('Site Details can measure quota after closing the site and restarting witho
   const before = await targets()
   await d.open(siteSettingsEntry(origin).url)
   const details = d.page.locator('.page-frame.active .ws-site-details')
-  await expect(details.getByRole('status')).toHaveText(/^[1-9][\d.]* KB · 0 cookies$/)
+  await expect(details.getByRole('status')).toHaveText(/^[1-9][\d.]* KB$/)
   await d.snap(info.outputPath('site-storage-closed.png'))
   await expect.poll(targets).toEqual(before)
   await details.getByRole('button', { name: 'Delete data' }).click()
   await d.page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(details.getByRole('status')).toHaveText('0 B · 0 cookies')
+  await expect(details.getByRole('status')).toHaveText('No measured usage')
   await expect.poll(targets).toEqual(before)
   expect(await visits.jsonValue()).toEqual([])
   await visits.dispose()
@@ -616,7 +618,7 @@ test('Site Details can measure quota after closing the site and restarting witho
     { profileId, origin },
   )
   await tabs.filter({ hasText: new URL(origin).host }).click()
-  await expect(details.getByRole('status')).toHaveText('0 B · 1 cookie')
+  await expect(details.getByRole('status')).toHaveText('1 cookie')
 })
 
 test('Site Details respects the selected Profile while the original tab is under inspection', async ({
@@ -643,9 +645,7 @@ test('Site Details respects the selected Profile while the original tab is under
     const card = d.page.locator('.site-card')
     await card.locator('.site-preferences h3').hover()
     await card.getByRole('button', { name: 'All Site Settings' }).click()
-    await expect(d.page.locator('.peek .ws-site-details').getByRole('status')).toHaveText(
-      '0 B · 1 cookie',
-    )
+    await expect(d.page.locator('.peek .ws-site-details').getByRole('status')).toHaveText('1 cookie')
     const usage = await d.page.evaluate((args) => window.arc.request('siteUsage', args), {
       profileId: studio.id,
       origin,

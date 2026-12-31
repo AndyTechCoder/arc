@@ -96,14 +96,6 @@ export const categories: Permission[] = [
       'Sites might send pop-ups to show ads, or use redirects to lead you to websites you may not want to visit',
   },
   {
-    route: 'content/automaticDownloads',
-    key: 'automatic-downloads',
-    description: 'automatically download multiple files',
-    icon: 'cr:download',
-    blockedIcon: 'privacy:file-download-off',
-    explanation: 'Sites might automatically download related files together to save you time',
-  },
-  {
     route: 'content/backgroundSync',
     key: 'background-sync',
     description: 'sync in the background',
@@ -123,64 +115,21 @@ export const categories: Permission[] = [
     warning: "Features that need sound won't work",
   },
   {
-    route: 'content/screenWakeLock',
-    key: 'screen-wake-lock',
-    description: 'keep the screen awake',
-    icon: Monitor,
-    blockedIcon: MonitorOff,
-    explanation: 'Sites can keep your screen awake while you follow a recipe or watch a presentation',
+    route: 'content/automaticDownloads',
+    key: 'automatic-downloads',
+    description: 'automatically download multiple files',
+    icon: 'cr:download',
+    blockedIcon: 'privacy:file-download-off',
+    explanation: 'Sites might automatically download related files together to save you time',
   },
   {
-    route: 'content/persistentStorage',
-    key: 'persistent-storage',
-    description: 'store persistent data',
-    icon: 'privacy:database',
-    blockedIcon: DatabaseX,
+    route: 'content/midiDevices',
+    key: 'midi',
+    description: 'connect to MIDI devices',
+    icon: 'privacy:piano',
+    blockedIcon: 'privacy:piano-off',
     explanation:
-      'Sites can ask to keep files on this device for offline use, even when storage space runs low',
-  },
-  {
-    route: 'content/clipboard',
-    key: 'clipboard-read',
-    description: 'read your clipboard',
-    icon: 'privacy:content-paste',
-    blockedIcon: 'privacy:content-paste-off',
-    explanation:
-      'Sites usually read your clipboard for features like keeping the formatting of text you copied',
-  },
-  {
-    route: 'content/pointerLock',
-    key: 'pointerLock',
-    description: 'lock your mouse pointer',
-    icon: MousePointer2,
-    blockedIcon: MousePointer2Off,
-    explanation: 'Sites can lock your mouse pointer for games and other interactive features',
-  },
-  {
-    route: 'content/keyboardLock',
-    key: 'keyboardLock',
-    description: 'override your keyboard input',
-    icon: 'settings20:keyboard-lock',
-    blockedIcon: 'settings20:keyboard-lock-off',
-    explanation:
-      'Sites use this feature to override the input of your keyboard, like for games or remote desktop apps',
-  },
-  {
-    route: 'content/automaticFullScreen',
-    key: 'automatic-fullscreen',
-    description: 'enter full screen automatically',
-    icon: 'cr:fullscreen',
-    explanation:
-      'Sites use this feature to enter full screen automatically. Typically, entering full screen requires user interaction.',
-  },
-  {
-    route: 'content/localFonts',
-    key: 'local-fonts',
-    description: 'use fonts installed on your device',
-    icon: 'privacy:font-download',
-    blockedIcon: 'privacy:font-download-off',
-    explanation:
-      'Sites usually use your fonts so you can create high-fidelity content with online design and graphics tools',
+      'Sites usually ask to control and reprogram MIDI devices to create music, edit music, or update device firmware',
   },
   {
     route: 'content/usbDevices',
@@ -192,15 +141,6 @@ export const categories: Permission[] = [
       'Sites usually connect to USB devices for features like printing a document or saving to a storage device',
   },
   {
-    route: 'content/hidDevices',
-    key: 'hid',
-    description: 'connect to HID devices',
-    icon: 'privacy:videogame-asset',
-    blockedIcon: 'privacy:videogame-asset-off',
-    explanation:
-      'Sites usually connect to HID devices for features that use uncommon keyboards, game controllers, and other devices',
-  },
-  {
     route: 'content/serialPorts',
     key: 'serial',
     description: 'connect to serial ports',
@@ -210,21 +150,22 @@ export const categories: Permission[] = [
       'Sites usually connect to serial ports for data transfer features, like setting up your network',
   },
   {
-    route: 'content/bluetoothDevices',
-    key: 'bluetooth',
-    description: 'connect to Bluetooth devices',
-    icon: 'settings:bluetooth',
-    blockedIcon: BluetoothOff,
-    explanation: 'Sites can ask to connect to nearby Bluetooth devices like fitness trackers',
+    route: 'content/hidDevices',
+    key: 'hid',
+    description: 'connect to HID devices',
+    icon: 'privacy:videogame-asset',
+    blockedIcon: 'privacy:videogame-asset-off',
+    explanation:
+      'Sites usually connect to HID devices for features that use uncommon keyboards, game controllers, and other devices',
   },
   {
-    route: 'content/midiDevices',
-    key: 'midi',
-    description: 'connect to MIDI devices',
-    icon: 'privacy:piano',
-    blockedIcon: 'privacy:piano-off',
+    route: 'content/clipboard',
+    key: 'clipboard-read',
+    description: 'read your clipboard',
+    icon: 'privacy:content-paste',
+    blockedIcon: 'privacy:content-paste-off',
     explanation:
-      'Sites usually ask to control and reprogram MIDI devices to create music, edit music, or update device firmware',
+      'Sites usually read your clipboard for features like keeping the formatting of text you copied',
   },
   {
     route: 'content/idleDetection',
@@ -245,6 +186,24 @@ export const categories: Permission[] = [
       'Sites usually ask for information about your displays so they can open and place windows intelligently, like showing documents or full-screen content side by side',
   },
   {
+    route: 'content/localFonts',
+    key: 'local-fonts',
+    description: 'use fonts installed on your device',
+    icon: 'privacy:font-download',
+    blockedIcon: 'privacy:font-download-off',
+    explanation:
+      'Sites usually use your fonts so you can create high-fidelity content with online design and graphics tools',
+  },
+  {
+    route: 'content/keyboardLock',
+    key: 'keyboardLock',
+    description: 'override your keyboard input',
+    icon: 'settings20:keyboard-lock',
+    blockedIcon: 'settings20:keyboard-lock-off',
+    explanation:
+      'Sites use this feature to override the input of your keyboard, like for games or remote desktop apps',
+  },
+  {
     route: 'content/localNetwork',
     key: 'local-network',
     description: 'access other devices on your local network',
@@ -259,6 +218,47 @@ export const categories: Permission[] = [
     icon: 'settings20:desktop-windows',
     blockedIcon: 'settings20:desktop-access-disabled',
     explanation: 'Sites can use this feature to access other apps and services on this device',
+  },
+  {
+    route: 'content/screenWakeLock',
+    key: 'screen-wake-lock',
+    description: 'keep the screen awake',
+    icon: Monitor,
+    blockedIcon: MonitorOff,
+    explanation: 'Sites can keep your screen awake while you follow a recipe or watch a presentation',
+  },
+  {
+    route: 'content/persistentStorage',
+    key: 'persistent-storage',
+    description: 'store persistent data',
+    icon: 'privacy:database',
+    blockedIcon: DatabaseX,
+    explanation:
+      'Sites can ask to keep files on this device for offline use, even when storage space runs low',
+  },
+  {
+    route: 'content/pointerLock',
+    key: 'pointerLock',
+    description: 'lock your mouse pointer',
+    icon: MousePointer2,
+    blockedIcon: MousePointer2Off,
+    explanation: 'Sites can lock your mouse pointer for games and other interactive features',
+  },
+  {
+    route: 'content/automaticFullScreen',
+    key: 'automatic-fullscreen',
+    description: 'enter full screen automatically',
+    icon: 'cr:fullscreen',
+    explanation:
+      'Sites use this feature to enter full screen automatically. Typically, entering full screen requires user interaction.',
+  },
+  {
+    route: 'content/bluetoothDevices',
+    key: 'bluetooth',
+    description: 'connect to Bluetooth devices',
+    icon: 'settings:bluetooth',
+    blockedIcon: BluetoothOff,
+    explanation: 'Sites can ask to connect to nearby Bluetooth devices like fitness trackers',
   },
 ]
 export function permissionCategory(route: SettingsRoute) {

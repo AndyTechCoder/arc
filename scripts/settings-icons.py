@@ -16,6 +16,7 @@ from xml.etree import ElementTree
 SETTINGS = 'chrome/browser/resources/settings/icons.html.ts'
 COMMON = 'ui/webui/resources/cr_elements/icons.html.ts'
 PRIVACY = 'chrome/browser/resources/settings/privacy_icons.html.ts'
+ALL_SITES = 'chrome/browser/resources/settings/site_settings/all_sites_icons.html.ts'
 LINK = 'ui/webui/resources/images/open_in_new.svg'
 NAMES = {
     '': 'person',
@@ -35,6 +36,8 @@ NAMES = {
     'help': 'chrome-product',
 }
 SITE_SYMBOLS = (
+    'all-sites:logout-custom',
+    'all-sites:offline-custom',
     'cr:arrow-back',
     'cr:arrow-right',
     'cr:check-circle',
@@ -87,6 +90,7 @@ SITE_SYMBOLS = (
     'privacy:volume-off',
     'privacy:volume-up',
     'privacy:vr180-create2d',
+    'privacy:web-asset',
     'privacy:zoom-in',
     'settings20:desktop-access-disabled',
     'settings20:desktop-windows',
@@ -100,6 +104,7 @@ SITE_SYMBOLS = (
     'settings:devices',
     'settings:language',
     'settings:location-on',
+    'settings:picture-in-picture',
 )
 
 
@@ -120,23 +125,30 @@ def extract(root):
     for key in SITE_SYMBOLS:
         source, symbol = key.split(':')
         symbols[key] = (source, symbol)
-    for file in (SETTINGS, COMMON, PRIVACY):
+    for file in (SETTINGS, COMMON, PRIVACY, ALL_SITES):
         text = (root / file).read_text(encoding='utf-8')
         rounded = text.split('} else {', 1)[0]
         if 'webuiRoundedIconsEnabled' not in rounded and 'webui-rounded-icons' not in rounded:
             raise ValueError(f'No rounded icons in {file}')
         for name, size, body in re.findall(
-            r'<cr-iconset name="(\w+)" size="(\d+)">(.*?)</cr-iconset>', rounded, flags=re.S
+            r'<cr-iconset name="([\w-]+)" size="(\d+)">(.*?)</cr-iconset>', rounded, flags=re.S
         ):
             for key, (source, symbol) in symbols.items():
                 if name != source:
                     continue
-                assert int(size) == (20 if source.endswith('20') else 24)
+                assert int(size) == (20 if source.endswith('20') or source == 'all-sites' else 24)
                 group = re.search(r'<g id="' + symbol + r'"[^>]*>.*?</g>', body, flags=re.S)
                 if not group:
                     raise ValueError(f'Missing {symbol} in {source}')
                 node = ElementTree.fromstring(group.group())
                 expected = '0 -960 960 960' if source == 'privacy' else None
+                if source == 'all-sites':
+                    expected = '0 0 24 24'
+                    if symbol == 'offline-custom':
+                        # Its path stays inside this box. The iconset has no
+                        # matching clip definition. Do not retain URL references.
+                        if node[0].attrib.pop('clip-path', None) != 'url(#b)':
+                            raise ValueError('Review the offline symbol')
                 if node.get('viewBox') != expected:
                     raise ValueError(f'Review the bounds of {symbol} in {source}')
                 icons[key] = path_data(node)

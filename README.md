@@ -326,7 +326,7 @@ Click a web notification to return to the live tab and split pane that sent it, 
 
 In **More Settings → Privacy and security → Security**, turn on **Always use secure connections** to try HTTPS first. Choose public sites or include private sites like an intranet. If a site only speaks HTTP, review the warning before deciding whether to visit. [How the warnings work](docs/privacy.md#secure-connections)
 
-Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. Changes to JavaScript and images take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.
+Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. **Ads and trackers** and **Automatic picture-in-picture** share your Site Control Center choices. Choosing **Off for Today** pauses automatic playback in a floating window until local midnight. Changes to JavaScript, images and content filtering take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.
 
 Under **Customized behaviors**, click a site to see its permissions. Use **⋮** to edit the site address, switch between Allow and Block, or remove an exception. For permissions like Camera and Location, click the trash button to remove a decision.
 
