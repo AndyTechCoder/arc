@@ -185,6 +185,7 @@ export interface SwitchSearchShortcut {
 }
 
 export interface SwitchProfile {
+  preloadPages?: 'standard' | 'extended'
   searchShortcuts?: SwitchSearchShortcut[]
   contentRules?: SwitchContentRule[]
   bookmarkBackup?: 'missing' | 'unreadable'
@@ -297,6 +298,7 @@ export interface SwitchChoice {
   // Opaque choices from this scan, with no site names or grants supplied by the UI.
   contentRules?: ID[]
   defaultSearchProfiles?: ID[]
+  preloadProfiles?: ID[]
   pausedSearches?: ID[]
   reviewBlockLists?: boolean
   blockExceptions?: string[]

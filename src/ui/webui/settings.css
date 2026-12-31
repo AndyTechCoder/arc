@@ -1682,21 +1682,21 @@
   border-color: var(--ws-accent);
   box-shadow: 0 1px var(--ws-accent);
 }
-.ws-cookie-options {
+.ws-radio-options {
   padding: 0 20px;
 }
-.ws-cookie-option + .ws-cookie-option::before {
+.ws-radio-option + .ws-radio-option::before {
   content: '';
   display: block;
   margin-left: 36px;
   border-top: 1px solid var(--ws-line);
 }
-.ws-cookie-control {
+.ws-radio-control {
   display: flex;
   align-items: center;
   min-height: 48px;
 }
-.ws-cookie-control label {
+.ws-radio-control label {
   display: flex;
   flex: 1;
   min-width: 0;
@@ -1706,11 +1706,30 @@
   min-height: 48px;
   cursor: pointer;
 }
-.ws-cookie-control label:has(:disabled) {
+.ws-radio-control label:has(.ws-detail) {
+  padding-block: 12px;
+}
+.ws-radio-control .ws-name {
+  line-height: 20px;
+}
+.ws-preload-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  line-height: 20px;
+  gap: 16px;
+  padding: 4px 0 32px;
+}
+.ws-preload-details span {
+  color: var(--ws-accent);
+}
+.ws-preload-details p {
+  margin: 16px 0 0;
+}
+.ws-radio-control label:has(:disabled) {
   opacity: 0.55;
   cursor: default;
 }
-.web-settings .ws-cookie-control input[type='radio'],
+.web-settings .ws-radio-control input[type='radio'],
 .web-settings .ws-subpage[data-permission-page] .ws-radios input[type='radio'] {
   appearance: none;
   width: 16px;
@@ -1723,20 +1742,20 @@
     box-shadow 150ms ease,
     border-color 150ms ease;
 }
-.web-settings .ws-cookie-control input:checked,
+.web-settings .ws-radio-control input:checked,
 .web-settings .ws-subpage[data-permission-page] .ws-radios input:checked {
   border-color: var(--ws-accent);
   background-color: var(--ws-accent);
 }
-.web-settings .ws-cookie-control input:focus-visible,
-.ws-cookie-control label:hover input:not(:disabled),
+.web-settings .ws-radio-control input:focus-visible,
+.ws-radio-control label:hover input:not(:disabled),
 .web-settings
   .ws-subpage[data-permission-page]
   .ws-radios
   :is(input:focus-visible, label:hover input:not(:disabled)) {
   box-shadow: 0 0 0 8px var(--ws-hover);
 }
-.ws-cookie-chevron {
+.ws-radio-chevron {
   width: 45px;
   height: 48px;
   flex: none;
@@ -1746,14 +1765,14 @@
   padding-left: 26px;
   overflow: visible;
 }
-.ws-cookie-chevron::before {
+.ws-radio-chevron::before {
   content: '';
   position: absolute;
   left: 0;
   height: 32px;
   border-left: 1px solid var(--ws-line);
 }
-.ws-cookie-chevron::after {
+.ws-radio-chevron::after {
   content: '';
   position: absolute;
   right: -8px;
@@ -1762,16 +1781,16 @@
   height: 36px;
   transition: background 150ms;
 }
-.ws-cookie-chevron:hover::after {
+.ws-radio-chevron:hover::after {
   background: var(--ws-hover);
 }
-.ws-cookie-chevron svg {
+.ws-radio-chevron svg {
   transition: transform 150ms;
 }
-.ws-cookie-chevron[aria-expanded='true'] svg {
+.ws-radio-chevron[aria-expanded='true'] svg {
   transform: rotate(180deg);
 }
-.ws-cookie-points {
+.ws-radio-explanation {
   margin-left: 36px;
   color: var(--ws-second);
   height: auto;
@@ -1779,7 +1798,7 @@
   overflow: hidden;
   transition: height 300ms ease-out;
 }
-.ws-cookie-points[aria-hidden='true'] {
+.ws-radio-explanation[aria-hidden='true'] {
   height: 0;
 }
 .ws-cookie-points > div {
@@ -1847,7 +1866,7 @@
   .ws-cookie-filter input {
     max-width: none;
   }
-  .ws-cookie-options {
+  .ws-radio-options {
     padding: 0 14px;
   }
   .ws-cookie-advanced + .ws-row,
@@ -1855,7 +1874,7 @@
     flex-wrap: nowrap;
     gap: 12px;
   }
-  .ws-cookie-points {
+  .ws-radio-explanation {
     margin-left: 20px;
   }
   .ws-cookie-points > div {
@@ -1863,8 +1882,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ws-cookie-points,
-  .ws-cookie-chevron svg {
+  .ws-radio-explanation,
+  .ws-radio-chevron svg {
     transition: none;
   }
 }

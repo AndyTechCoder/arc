@@ -4,6 +4,7 @@ import { HistoryShield } from './HistoryShield'
 import { pageIcon } from './favicon'
 import { useAutomaticPicture } from './useAutomaticPicture'
 import { maxEnabled } from '../../shared/max'
+import { savingPower } from '../../shared/battery'
 import { sitePermission } from '../../shared/permissions'
 import { defaultZoom } from '../../shared/pageZoom'
 import { requestedZoom } from '../../shared/extensionZoom'
@@ -40,6 +41,7 @@ import {
   update,
   useUI,
   type GuestState,
+  type BrowserState,
 } from '../store'
 import { gripArea } from '../../shared/windowDrag'
 import { sampleGuest } from '../sidebar/useEdge'
@@ -495,6 +497,20 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   })
 }
 
+function allowHover(s: BrowserState) {
+  return (
+    s.options.mode === 'browser' &&
+    !s.mediaFullscreen &&
+    !s.panel &&
+    !s.library &&
+    !s.drag &&
+    !s.sheet &&
+    s.focused &&
+    !s.editing &&
+    !s.intro
+  )
+}
+
 export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible: boolean }) {
   const element = useRef<HTMLDivElement>(null)
   const runtime = useUI((s) => s.awake[id])
@@ -530,19 +546,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   }, [doc, id, revision])
   const peekPage = useUI((s) => s.peek?.id === id)
   const little = useUI((s) => s.options.mode === 'little')
-  const hoverCards = useUI(
-    (s) =>
-      s.options.mode === 'browser' &&
-      maxEnabled(s, 'hoverCards') &&
-      !s.mediaFullscreen &&
-      !s.panel &&
-      !s.library &&
-      !s.drag &&
-      !s.sheet &&
-      s.focused &&
-      !s.editing &&
-      !s.intro,
-  )
+  const hoverCards = useUI((s) => maxEnabled(s, 'hoverCards') && allowHover(s))
+  const preload = profile?.preloadPages === 'standard' || profile?.preloadPages === 'extended'
+  const canPreload = useUI((s) => preload && visible && allowHover(s) && !s.peek && !savingPower(s))
   const confirmingPeek = useUI((s) => s.peekClose?.id === id)
   const retry = useUI((s) =>
     s.toast?.retry?.pageId === id && !s.toast.leaving ? s.toast.retry.stroke : undefined,
@@ -776,6 +782,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         .catch(() => {})
     const configured = request('guestInfo', {
       id: runtime.guestId,
+      canPreload,
       pinned,
       peekPage,
       confirmingPeek,
@@ -831,6 +838,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     settings.captureGesture,
     jsonDisplay,
     hoverCards,
+    canPreload,
     little,
     settings.shiftPeek,
     settings.pictureOnAppSwitch,

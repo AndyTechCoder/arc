@@ -111,6 +111,7 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   former.browser.clear_data = { time_period: 6, download_history: true }
   former.partition.default_zoom_level.x417070 = 2
   former.partition.per_host_zoom_levels.x['reading.example'] = 0
+  former.net = { network_prediction_options: 3 }
   former.partition.per_host_zoom_levels.x417070 = { 'work.example': 2, 'embedded.example': -1 }
   former.profile.per_host_zoom_levels = { 'work.example': -1 }
   await writeFile(preferences, JSON.stringify(former))
@@ -146,6 +147,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   await expect(dialog.getByText('Home · Auto-archive Today tabs after 7 days')).toBeVisible()
   await expect(dialog.getByText('Studio · Auto-archive Today tabs after 30 days')).toBeVisible()
   await d.snap(info.outputPath('switch-options.png'))
+  const preload = dialog.getByRole('checkbox', { name: /Use Extended preloading in Studio/ })
+  await expect(preload).not.toBeChecked()
+  await preload.click()
+  await expect(preload).toBeChecked()
   const included = dialog.getByRole('checkbox', { name: /Archived tabs/ }).locator('b')
   await expect(included).toHaveText('2 of 3')
   await dialog.getByLabel('Archive destination for Little Arc').selectOption({ label: 'Reading · Home' })
@@ -178,6 +183,8 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles[1].webLanguages).toEqual(['de-CH', 'fr-CA', 'it'])
   expect(data.profiles[1].doNotTrack).toBe(true)
   expect(data.profiles[0].doNotTrack).toBeUndefined()
+  expect(data.profiles[1].preloadPages).toBe('extended')
+  expect(data.profiles[0].preloadPages).toBeUndefined()
   expect(data.profiles[1].globalPrivacyControl).toBe(true)
   expect(data.profiles[0].globalPrivacyControl).toBeUndefined()
   expect(data.profiles[1].spellcheck).toBe(false)

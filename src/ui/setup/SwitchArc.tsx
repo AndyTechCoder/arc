@@ -540,7 +540,9 @@ function Options({
                   update({
                     ...choice,
                     categories: change(choice.categories, id),
-                    ...(id === 'profile' ? { defaultSearchProfiles: [], pausedSearches: [] } : {}),
+                    ...(id === 'profile'
+                      ? { defaultSearchProfiles: [], preloadProfiles: [], pausedSearches: [] }
+                      : {}),
                     ...(id === 'bookmarks' && { bookmarkBackups: undefined }),
                     ...((id === 'boostScripts' || id === 'boostCSS') && { [id]: undefined }),
                     ...((id === 'navigation' || id === 'history') && { resumePins: undefined }),
@@ -821,6 +823,36 @@ function Options({
           paused={choice.pausedSearches ?? []}
           onChange={(pausedSearches) => update({ ...choice, pausedSearches })}
         />
+      )}
+      {choice.categories.includes('profile') && selected.some((p) => p.preloadPages) && (
+        <section className="switch-card switch-list">
+          {selected.map(
+            (p) =>
+              p.preloadPages && (
+                <CheckBox
+                  key={p.id}
+                  checked={!!choice.preloadProfiles?.includes(p.id)}
+                  onChange={() =>
+                    update({ ...choice, preloadProfiles: change(choice.preloadProfiles ?? [], p.id) })
+                  }
+                  label={
+                    <span>
+                      <strong>
+                        Use {p.preloadPages === 'extended' ? 'Extended' : 'Standard'} preloading in{' '}
+                        {p.name}
+                      </strong>
+                      <small>
+                        {p.directory} · Hovering over{' '}
+                        {p.preloadPages === 'extended' ? 'links to other sites' : 'links within a site'}{' '}
+                        can open a direct connection before you click. The destination sees your IP
+                        address. Arc Rebuilt does not fetch the page or use a Google proxy.
+                      </small>
+                    </span>
+                  }
+                />
+              ),
+          )}
+        </section>
       )}
       <ContentRules
         profiles={selected}
@@ -2229,6 +2261,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                     reviewCookieProfiles: choice.reviewCookieProfiles?.filter((id) =>
                       profiles.includes(id),
                     ),
+                    preloadProfiles: choice.preloadProfiles?.filter((id) => profiles.includes(id)),
                     defaultSearchProfiles: choice.defaultSearchProfiles?.filter((id) =>
                       profiles.includes(id),
                     ),

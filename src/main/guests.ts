@@ -74,6 +74,7 @@ import { attachDiscard, deferNavigation, reserveDiscard, resumeDiscarded } from 
 import { startNavigation, forgetNavigationEntry, stepPageHistory } from './navigationGuest'
 import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
+import { linkPreloading } from './linkPreloading'
 import { guestPreferences, launches, type Launch } from './guestInfo'
 import { appKit } from './appKit'
 import { toggleCaretBrowsing } from './caretBrowsing'
@@ -169,6 +170,29 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   const id = guest.id
   const embedded = guest.getType() === 'webview'
+  const preload = linkPreloading(guest.session, () => {
+    const ctx = owner()
+    const info = guestPreferences.get(id)
+    const source = launches.get(guest)
+    if (
+      !info?.canPreload ||
+      !info.active ||
+      !info.visible ||
+      info.peekPage ||
+      !source ||
+      ctx.options.mode !== 'browser' ||
+      ctx.shieldPages ||
+      ctx.commandBarShield !== undefined ||
+      ctx.window.isDestroyed() ||
+      !ctx.window.isFocused() ||
+      guest.isDestroyed() ||
+      !ownsPage(ctx, source)
+    )
+      return
+    const level = ctx.store.data.profiles.find((p) => p.id === source.profileId)?.preloadPages
+    if (level !== 'standard' && level !== 'extended') return
+    return { level, page: guest.getURL() }
+  })
   let point: Events['linkPoint'] | undefined
   let hovering = false
   let queued: NodeJS.Timeout | undefined
@@ -181,6 +205,7 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
     send(owner(), 'linkPoint', point)
   }
   function forget() {
+    preload.cancel()
     clearTimeout(queued)
     queued = undefined
     point = undefined
@@ -189,13 +214,16 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   whenDestroyed(guest, forget)
   whenMainNavigation(guest, forget)
   whenMoved(guest, forget)
+  guest.on('before-input-event', preload.cancel)
   guest.on('update-target-url', (_, url) => {
     hovering = !!webURL(url)
+    preload.target(url)
     notify()
   })
   return (input: Electron.MouseInputEvent) => {
     if (input.type === 'mouseLeave') return forget()
-    if (input.type !== 'mouseMove') return
+    if (input.type !== 'mouseMove') return preload.cancel()
+    preload.move()
     // Crossing directly into a webview can skip pointerout in the shell.
     // Report the crossing once, without waiting for a link under the pointer.
     if (embedded && !point && guestPreferences.get(id)?.visible)

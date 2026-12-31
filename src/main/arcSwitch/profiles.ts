@@ -627,6 +627,19 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes.skipCaretPrompt = !caret.show_dialog
     count++
   }
+  // Chromium's old Wi-Fi-only value (1) now means Standard. Remember the
+  // source choice for review, without starting speculative networking.
+  const prediction = dict(prefs.net).network_prediction_options
+  const preloadPages =
+    prediction === 3
+      ? ('extended' as const)
+      : prediction === 0 || prediction === 1
+        ? ('standard' as const)
+        : undefined
+  if (preloadPages || prediction === 2) {
+    changes.preloadPages = 'off'
+    count++
+  }
   if (prefs.enable_do_not_track === true) {
     changes.doNotTrack = true
     count++
@@ -851,6 +864,7 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     contentRules,
     tooManyRules,
     cookieReview: reviewCookies(profile),
+    preloadPages,
     downloadFolder,
     saveFolder,
     saveFormat,

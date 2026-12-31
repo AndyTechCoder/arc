@@ -53,6 +53,7 @@ export function resetBrowserSettings(p: Profile) {
   p.engine = 'Google'
   delete p.engineAliases
   delete p.removeUnusedPermissions
+  delete p.preloadPages
   delete p.defaultSearchId
   delete p.extensionSearch
   delete p.siteSearchSpace

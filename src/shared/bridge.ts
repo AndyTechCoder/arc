@@ -630,6 +630,7 @@ export interface Requests {
       peek: boolean
       shiftPeek: boolean
       peekPage: boolean
+      canPreload?: boolean
       confirmingPeek: boolean
       zoom: number
       tabZoom?: import('./extensionZoom').TabZoom

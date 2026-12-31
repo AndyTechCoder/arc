@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac notification motion and page layers
+      - name: Verify Mac link preloading and Profile choices
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test copy.spec.ts desktop.spec.ts nativePages.spec.ts routing.spec.ts -g 'the background tab notice|corner notice leaves|copied links and background|repeated copy pulses|Command-click routed|Find takes input|right or upward swipe' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test preloading.spec.ts thirdPartyCookies.spec.ts activeSites.spec.ts arcSwitch.spec.ts battery.spec.ts -g 'preloading warms|Switch from Arc during setup|cookie explanations|Memory Saver follows|Battery Saver reacts' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

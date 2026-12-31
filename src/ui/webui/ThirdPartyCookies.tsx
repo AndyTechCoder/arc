@@ -1,5 +1,5 @@
-import { useId, useLayoutEffect, useState } from 'react'
-import { Ban, ChevronDown, Cookie, EyeOff, PanelsTopLeft, PanelTop, type LucideIcon } from 'lucide-react'
+import { RadioChoices } from './RadioChoices'
+import { Ban, Cookie, EyeOff, PanelsTopLeft, PanelTop, type LucideIcon } from 'lucide-react'
 import { request, notifyError } from '../store'
 import { useCookieControls } from '../useLaunchSetting'
 import { Jump, Row, type SectionProps } from './Rows'
@@ -36,64 +36,20 @@ const blocking: [LucideIcon, string][] = [
   [PanelTop, 'Site features that rely on third-party cookies may not work'],
 ]
 
-function CookieOptions({
-  selected,
-  disabled,
-  choose,
-}: {
-  selected: boolean
-  disabled: boolean
-  choose: (value: boolean) => void
-}) {
-  // The disclosure is independent of the radio. Comparing both explanations
-  // must not change the setting. Choosing another value resets both arrows.
-  const [open, expand] = useState([selected])
-  const group = useId()
-  useLayoutEffect(() => expand([selected]), [selected])
-  return (
-    <div className="ws-cookie-options" role="radiogroup" aria-label="Third-party cookies">
-      {[false, true].map((value) => {
-        const label = value ? block : allow
-        const expanded = open.includes(value)
-        const id = group + (value ? '-block' : '-allow')
-        return (
-          <div key={id} className="ws-cookie-option">
-            <div className="ws-cookie-control">
-              <label>
-                <input
-                  type="radio"
-                  name={group}
-                  checked={selected === value}
-                  disabled={disabled}
-                  onChange={() => choose(value)}
-                />
-                {label}
-              </label>
-              <button
-                type="button"
-                className="ws-cookie-chevron"
-                aria-label={'Learn more about “' + label + '”'}
-                aria-controls={id}
-                aria-expanded={expanded}
-                onClick={() => expand(expanded ? open.filter((v) => v !== value) : [...open, value])}
-              >
-                <ChevronDown size={16} strokeWidth={2.25} />
-              </button>
-            </div>
-            <div id={id} className="ws-cookie-points" aria-hidden={!expanded}>
-              {(value ? blocking : allowing).map(([Icon, text]) => (
-                <div key={text}>
-                  <Icon size={18} aria-hidden="true" strokeWidth={2} />
-                  <span>{text}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-      })}
+const choices = [false, true].map((value) => ({
+  value,
+  label: value ? block : allow,
+  explanation: (
+    <div className="ws-cookie-points">
+      {(value ? blocking : allowing).map(([Icon, text]) => (
+        <div key={text}>
+          <Icon size={18} aria-hidden="true" strokeWidth={2} />
+          <span>{text}</span>
+        </div>
+      ))}
     </div>
-  )
-}
+  ),
+}))
 
 export function ThirdPartyCookies() {
   const { state, error, change, pending } = useCookieControls()
@@ -104,7 +60,9 @@ export function ThirdPartyCookies() {
         set by these other sites are called third-party cookies.
       </div>
       {state && (
-        <CookieOptions
+        <RadioChoices
+          label="Third-party cookies"
+          choices={choices}
           selected={pending ?? state.blocked}
           disabled={state.managed}
           choose={(value) => void change(value)}

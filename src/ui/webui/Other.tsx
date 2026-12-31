@@ -8,6 +8,7 @@ import { CircleUserRound, Ellipsis, ExternalLink, FolderOpen } from 'lucide-reac
 import { defaultZoom, setDefaultZoom, zoomLabel, zoomSteps } from '../../shared/pageZoom'
 import { sleepDelay } from '../../shared/memorySaver'
 import { MemorySaverOptions } from './MemorySaverOptions'
+import { PreloadPages } from './PreloadPages'
 import { savingPower } from '../../shared/battery'
 import { TranslationOptions } from './TranslationRules'
 import type { Appearance } from '../../shared/types'
@@ -509,6 +510,7 @@ export function Other(props: SectionProps) {
               </div>
             )}
           </Group>
+          <PreloadPages profile={p} />
         </>
       )
     case 'defaultBrowser':
