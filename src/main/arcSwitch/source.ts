@@ -581,6 +581,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         directory +
           ' · Arc blocked precise location for some sites. With Profile preferences selected, those sites get no location because approximate location is unavailable.',
       )
+    if (profile.skippedFillBlocks)
+      files.problem(
+        directory +
+          ' · Some site-specific autofill limits could not be copied. Review address and payment settings before filling forms.',
+      )
     if (profile.skippedRestrictions)
       files.problem(
         directory +

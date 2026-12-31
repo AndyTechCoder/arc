@@ -893,6 +893,8 @@ Disabling an extension removes its buttons and stops loading it for that Profile
 
 ## Saved passwords and cards
 
+Site-specific address and payment limits can come from an Arc Profile. Check **Addresses and more** or **Payment methods** in **More Settings → Autofill and passwords**. A rule with `[*.]` includes the domain and its subdomains. A final `:*` covers any port. Remove a rule on one page to release only that category. Clearing site settings clears these copied limits. Any Profile-wide opt-out stays in place. A site gets no notification when a limit changes.
+
 **More Settings → Autofill and passwords** has separate controls for usernames and passwords, payment methods and addresses. Each switch governs which right-click actions appear in that Profile. Turning one off leaves the saved entries alone. Switching from Arc with settings selected respects the address and payment autofill opt-outs in Chromium preferences.
 
 The **Manage Passwords** command opens `arc://password-manager/passwords`. Opening or restoring this page does not open the protected window. When you select **Open Password Manager**, the main process checks the active page, Space, Profile and focused browser window. Only the result of the request to show the window returns to the tab. The same applies to the manage buttons at `arc://settings/payments` and `arc://settings/addresses`.

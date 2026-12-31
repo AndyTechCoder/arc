@@ -8584,3 +8584,37 @@ test('Archive pages use only exact Profile icons, after saved images and before 
   )
   assert.deepEqual(hash(), before)
 })
+
+test('Switch reads only selected Profiles’ site autofill limits and leaves patterns out of the preview', (t) => {
+  const { root, read, hash } = fixture(t)
+  const saved = 'https://[*.]private.example.test:443'
+  writeFileSync(
+    join(root, 'User Data/Default/Preferences'),
+    JSON.stringify({
+      autofill: {
+        types_blocked: [
+          { url_pattern: saved, blocked_types: ['contact_info'] },
+          { url_pattern: 'https://other.example.test/path', blocked_types: ['all'] },
+        ],
+      },
+    }),
+  )
+  const before = hash()
+  const plan = read()
+  const [a, b] = plan.profiles
+  assert.match(plan.preview.problems.join(' '), /site-specific autofill limits/)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /private\.example\.test|other\.example\.test/)
+  const run = (id: string, profile: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [id],
+      categories: profile ? ['profile'] : ['preferences'],
+      reopen: false,
+    })
+  const switched = run(a.id, true)
+  assert.deepEqual(switched.data.profiles[0].fillBlocks, { [saved]: ['addresses'] })
+  assert.doesNotMatch(JSON.stringify(switched.report), /private\.example\.test|other\.example\.test/)
+  assert.equal(run(a.id, false).data.profiles[0].fillBlocks, undefined)
+  assert.equal(run(b.id, true).data.profiles[0].fillBlocks, undefined)
+  assert.deepEqual(hash(), before)
+})

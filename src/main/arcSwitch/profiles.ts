@@ -5,6 +5,7 @@ import { timePeriod } from '../../shared/browsingData'
 import { profilePalette, profileSeed, type ProfileColor } from '../../shared/profileColor'
 import { builtInAvatar } from '../../shared/profileAvatar'
 import { readRestrictions } from './restrictions'
+import { savedFillBlocks } from '../../shared/fillBlocks'
 import { engagementScores } from './engagement'
 import { customSearch, installedEngine } from './engines'
 import { savedDirectory, savedOwner, unboxProfile } from '../../shared/arcProfile'
@@ -692,6 +693,12 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
       count++
     }
   }
+  const { blocks, skipped: skippedFillBlocks } = savedFillBlocks(autofill.types_blocked)
+  const blockedSites = Object.keys(blocks).length
+  if (blockedSites) {
+    changes.fillBlocks = blocks
+    count += blockedSites
+  }
   if (dict(prefs.search).suggest_enabled === false) {
     changes.suggest = false
     count++
@@ -886,6 +893,7 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes,
     count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
+    skippedFillBlocks,
     preciseLocationBlocked,
     contentRules,
     tooManyRules,

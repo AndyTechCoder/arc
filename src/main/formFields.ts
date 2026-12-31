@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import { fillSetting } from '../shared/extensionPrivacy'
+import { siteBlocksFill } from '../shared/fillBlocks'
 import { extensionPrivacy } from './extensionPrivacy'
 import { pageLabels } from './pageLabels'
 import { whenMoved, whenMainNavigation } from './windows'
@@ -101,7 +102,12 @@ export function trackField(
       !guest.isDestroyed() &&
       !!active() &&
       !restriction() &&
-      ctx.store.data.profiles.some((p) => p.id === profileId && !p.disabledFill?.includes(section)) &&
+      ctx.store.data.profiles.some(
+        (p) =>
+          p.id === profileId &&
+          !p.disabledFill?.includes(section) &&
+          !siteBlocksFill(p.fillBlocks, url, section),
+      ) &&
       target === hit &&
       performance.now() - hit.time < 3 * 60_000 &&
       hostOfGuest(guest) === ctx.window.webContents &&

@@ -289,6 +289,7 @@ export interface Profile {
   globalPrivacyControl?: boolean
   preloadPages?: 'off' | 'standard' | 'extended'
   disabledFill?: import('./savedData').ManagerSection[]
+  fillBlocks?: import('./fillBlocks').FillBlocks
   jsonDisplay?: import('./jsonDocument').JsonDisplay
   noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'
 }

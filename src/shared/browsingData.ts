@@ -31,6 +31,7 @@ export function resetSitePermissions(p: Profile) {
   // translation rules, Boosts and extension-managed policies.
   delete p.blockedSitePatterns
   delete p.timedSiteBlocks
+  delete p.fillBlocks
   for (const [origin, site] of Object.entries(p.sites)) {
     if (
       !site.permissions &&
