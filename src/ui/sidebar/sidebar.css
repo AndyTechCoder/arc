@@ -1,4 +1,6 @@
 .sidebar {
+  --control-mask: image-set(url('./control-mask-1x.png') 1x, url('./control-mask-2x.png') 2x) 9 fill /
+    9px stretch;
   width: var(--width);
   height: 100%;
   position: absolute;
@@ -1262,6 +1264,8 @@
 }
 .row-close,
 .row-action {
+  position: relative;
+  isolation: isolate;
   display: none;
   align-items: center;
   justify-content: center;
@@ -1273,9 +1277,16 @@
   margin-right: -2px;
   opacity: 0.6;
   corner-shape: var(--continuous);
-  transition:
-    opacity 100ms ease-out,
-    background-color 100ms ease-out;
+  transition: opacity 100ms ease-out;
+}
+:is(.row-close, .row-action)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  -webkit-mask-box-image: var(--control-mask);
+  transition: background-color 100ms ease-out;
 }
 .row-action.live-warning {
   width: 26px;
@@ -1283,9 +1294,11 @@
   margin-right: -3px;
   opacity: 0.86;
 }
+:is(.row-close, .row-action):hover::before {
+  background: rgb(var(--rgb) / 0.09);
+}
 .row-close:hover,
 .row-action:hover {
-  background: rgb(var(--rgb) / 0.09);
   opacity: 1;
 }
 /* During a Tab handoff the row has already lost :focus-visible, but its
@@ -3092,6 +3105,11 @@
   transition:
     background-color 150ms ease-in-out,
     scale 150ms ease-in-out;
+}
+/* The narrow Developer Mode pair uses its own 5 pt radius. */
+.window-header .icon-btn:not(.dev-refresh *)::before {
+  border-radius: 0;
+  -webkit-mask-box-image: var(--control-mask);
 }
 .window-header .icon-btn:enabled:is(:hover, [aria-expanded='true'])::before {
   background-color: rgb(var(--rgb) / 0.075);

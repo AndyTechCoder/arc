@@ -17,21 +17,21 @@ function read(path) {
   }
 }
 
-// Export the alpha coverage of our plain white 47 pt CALayer. The
-// sidebar stretches only its flat center when the tile is wider.
-function exportFavorite(read, left, top, scale) {
-  const size = 47 * scale
+// Export the alpha coverage of our plain white CALayers. The sidebar
+// stretches only the flat center when the destination size changes.
+function exportMask(read, { name, left, top, width, scale }) {
+  const size = width * scale
   const image = new PNG({ width: size, height: size })
   image.data.fill(255)
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++)
       image.data[4 * (y * size + x) + 3] = Math.round(read(left + x, top + y))
-  const path = new URL(`../src/ui/sidebar/favorite-mask-${scale}x.png`, import.meta.url)
+  const path = new URL(`../src/ui/sidebar/${name}-mask-${scale}x.png`, import.meta.url)
   writeFileSync(path, PNG.sync.write(image))
 }
 
 const [browser, reference, option] = process.argv.slice(2)
-const favorites = []
+const masks = []
 if (!reference) throw Error('Pass browser-corners.png and reference-corners.png')
 const a = read(browser),
   b = read(reference)
@@ -52,8 +52,14 @@ for (const s of [1, 2, 3]) {
     for (const [w, h, r] of samples) {
       assert.ok(a(left, top) < 25 && b(left, top) < 25, 'Missing outside corner')
       assert.ok(a(left + 8 * s, top + 8 * s) > 240 && b(left + 8 * s, top + 8 * s) > 240, 'Missing tile')
-      if (option === '--export-favorites' && kind === 'continuous' && w === 47 && h === 47 && s <= 2)
-        favorites.push([left, top, s])
+      if (kind === 'continuous' && w === h && s <= 2) {
+        const name = w === 47 ? 'favorite' : w === 28 ? 'control' : undefined
+        if (
+          name &&
+          (option === '--export-masks' || (name === 'favorite' && option === '--export-favorites'))
+        )
+          masks.push({ name, left, top, width: w, scale: s })
+      }
       let difference = 0
       for (let y = top; y < top + h * s; y++)
         for (let x = left; x < left + w * s; x++) difference += Math.abs(a(x, y) - b(x, y))
@@ -70,4 +76,4 @@ for (const [kind, measures] of Object.entries(results)) {
   console.log('Mean normalized mask error', kind, mean.toFixed(4))
   assert.ok(mean < 0.25, kind + ' corner masks have drifted')
 }
-for (const [left, top, scale] of favorites) exportFavorite(b, left, top, scale)
+for (const mask of masks) exportMask(b, mask)

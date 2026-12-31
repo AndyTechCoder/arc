@@ -34,14 +34,14 @@
   transform: none;
 }
 .library-trigger::before,
+.plus-btn::before,
 .space-dots:not(.squeezed) > .space-dot::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  border-radius: inherit;
-  corner-shape: inherit;
+  -webkit-mask-box-image: var(--control-mask);
   scale: 1;
   transition:
     background-color 150ms ease-in-out,
@@ -898,16 +898,18 @@
 /* Create brightens while held and rotates only as its menu opens.
    It keeps its size throughout the press in Arc 1.178.2. */
 .sidebar .sidebar-footer .plus-btn {
-  transform: none;
-  transition:
-    color 150ms ease-in-out,
-    background-color 150ms ease-in-out;
-}
-.sidebar .sidebar-footer .plus-btn:enabled:active {
+  isolation: isolate;
   background: none;
+  transform: none;
+  transition: color 150ms ease-in-out;
 }
-.sidebar .sidebar-footer .plus-btn:enabled:active:is(:hover, :focus-visible) {
+.plus-btn:hover::before {
+  background-color: rgb(var(--rgb) / 0.075);
+}
+.plus-btn:enabled:active:is(:hover, :focus-visible) {
   color: rgb(var(--rgb) / 0.92);
+}
+.plus-btn:enabled:active:is(:hover, :focus-visible)::before {
   background-color: rgb(var(--rgb) / 0.1);
 }
 .plus-btn svg {
