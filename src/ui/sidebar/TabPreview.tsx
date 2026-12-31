@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { folderTabs, previewAge, previewFrame, recentTarget, services } from '../../shared/preview'
+import { appCardFrame } from '../../shared/appPreview'
 import { lastActive } from '../../shared/tabTimes'
 import { activePage } from '../../shared/workspace'
 import type { HistoryEntry, Page, Tab } from '../../shared/types'
@@ -92,14 +93,17 @@ export function TabPreview({ panel }: { panel: Preview }) {
   const anchor = state.anchor ?? source?.getBoundingClientRect()
   const right = root?.getBoundingClientRect().right ?? state.layout.sidebarWidth
   const center = anchor ? anchor.y + anchor.height / 2 : innerHeight / 2
-  const frame = previewFrame(
-    right,
-    center,
-    service ? rows.length : all.length,
-    innerWidth,
-    innerHeight,
-    service ? (rows.length ? 44 : 19) : 53,
-  )
+  const tile = service && profile.favorites.includes(id) ? anchor : undefined
+  const frame = service
+    ? appCardFrame(
+        right,
+        center,
+        rows.length ? Math.min(320, 44 + 45 * rows.length) : 64,
+        innerWidth,
+        innerHeight,
+        tile,
+      )
+    : previewFrame(right, center, all.length, innerWidth, innerHeight)
   const valid =
     folder &&
     source &&
@@ -142,6 +146,7 @@ export function TabPreview({ panel }: { panel: Preview }) {
   return (
     <div
       className={'tab-preview' + (service ? ' recent-pages' : ' folder-preview')}
+      data-favorite={tile ? '' : undefined}
       style={frame}
       role="dialog"
       aria-label={descriptor ? 'Recent ' + descriptor.name + ' Pages' : 'Preview Folder'}

@@ -348,7 +348,17 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const livePanel = liveAlpha !== 1 ? fill(flat(16), 0, liveAlpha) : floatingPaper
   const tones =
     theme.palette ?? (empty ? primaryPalette() : primaryPalette(theme.colors[0], precision[0]))
-  const menuHighlight = savedHover(tones, isDark)
+  const hover = (dark: boolean) => {
+    const saved = savedHover(tones, dark)
+    return (
+      semanticColor(theme, dark, 'hover') ??
+      (saved && displayColor(saved, tones.extended?.[dark ? 'darkHover' : 'lightHover']))
+    )
+  }
+  const lightHover = hover(false)
+  // The unpicked Space's tooltip uses Arc's rendered default blue,
+  // slightly different from its extended primary palette.
+  const defaultTip = empty && !theme.palette
   // Developer Mode always uses the dark palette. Composite over black
   // before gamut mapping so out-of-range keys keep their full saturation.
   const focus = readRGBA(theme.semantic?.dark?.focus)
@@ -399,10 +409,18 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
         (isDark ? 'var(--tone-light)' : 'var(--tone-dim)'),
       '--menu-paper': semanticColor(theme, isDark, 'backgroundExtra'),
       '--menu-secondary': semanticColor(theme, isDark, 'subtitle'),
-      '--menu-highlight':
-        semanticColor(theme, isDark, 'hover') ??
-        (menuHighlight &&
-          displayColor(menuHighlight, tones.extended?.[isDark ? 'darkHover' : 'lightHover'])),
+      '--menu-highlight': isDark ? hover(true) : lightHover,
+      // Tips follow the browser. The shortcut keys and the Profile
+      // badge keep the light palette in both appearances.
+      '--tip-paper':
+        semanticColor(theme, isDark, 'background') ??
+        (defaultTip ? (isDark ? '#0a0d4b' : '#e9eafe') : undefined),
+      '--tip-text':
+        semanticColor(theme, isDark, 'title') ??
+        (defaultTip ? (isDark ? '#dedffd' : '#0a0d4b') : undefined),
+      '--tip-cap': lightHover ?? (defaultTip ? '#d3d4fd' : undefined),
+      '--tip-ink':
+        semanticColor(theme, false, 'maxContrastColor') ?? (defaultTip ? '#212afb' : undefined),
       '--dev-surface': developerFill,
       '--dev-ink': semanticColor(theme, true, 'foregroundPrimary'),
       '--dev-secondary': semanticColor(theme, true, 'foregroundSecondary'),

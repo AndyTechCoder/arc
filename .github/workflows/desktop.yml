@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify highlight colors, selection, menu artwork and shortcut placement on Mac
+      - name: Verify Mac tooltips through changes in appearance and the Favorite preview cards
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test gamut.spec.ts commandPaint.spec.ts siteTheme.spec.ts switcher.spec.ts commandActions.spec.ts sidebarMenu.spec.ts easel.spec.ts -g 'Actions shows the pinned tab|a gold Space generates|selection|Space.*ink|Space.*palette|Recent Tabs use|site data|new page and Little|Space color|a palette|sidebar menu|toolbar|Easel type controls|hover hugs' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test appPreview.spec.ts commandActions.spec.ts previews.spec.ts tooltip.spec.ts dock.spec.ts -g 'Actions shows the pinned tab|Calendar grid, clock|Recent Pages looks|Notion Favorite|Archive and Library tips|mail requires consent|closed folder opens|the dock has continuous|row and toolbar tips|tooltip.spec.ts' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

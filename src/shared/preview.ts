@@ -128,10 +128,9 @@ export function previewFrame(
   rows: number,
   width: number,
   height: number,
-  header = 53,
 ) {
   const w = Math.min(240, width - 36)
-  const h = Math.min(320, height - 36, header + 45 * Math.max(1, rows))
+  const h = Math.min(320, height - 36, 53 + 45 * Math.max(1, rows))
   return {
     width: w,
     height: h,

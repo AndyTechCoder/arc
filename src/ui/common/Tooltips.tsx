@@ -10,7 +10,6 @@ type Tip = {
   pressed?: string[]
   compact?: boolean
   rename?: boolean
-  lightBar?: boolean
   profile?: string
   anchor:
     | 'space'
@@ -116,7 +115,6 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
       anchor: 'cursor',
       x: x + 6,
       y: y + 6,
-      lightBar: !!element.closest('.command-layer:not(.bar-dark)'),
     }
   return { element, text: tip, shortcut, anchor: 'control', x: centerX + 8, y: centerY + 7 }
 }
@@ -445,11 +443,7 @@ export function Tooltips() {
     <div
       ref={layer}
       className={
-        'tip tip-' +
-        tip.anchor +
-        (tip.lightBar ? ' light-bar' : '') +
-        (tip.compact ? ' compact' : '') +
-        (tip.fading ? ' fading' : '')
+        'tip tip-' + tip.anchor + (tip.compact ? ' compact' : '') + (tip.fading ? ' fading' : '')
       }
       role="tooltip"
     >
