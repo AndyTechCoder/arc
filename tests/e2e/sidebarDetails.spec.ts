@@ -659,18 +659,7 @@ test('the empty Favorites border wraps from the right and the first tile replace
   const p = d.page
   const card = p.locator('.empty-favorites').first()
   await expect(card).toBeVisible()
-  // A window restored from the previous launch keeps its own width.
-  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
-  const width = Number(await grip.getAttribute('aria-valuenow'))
-  if (width !== 253) {
-    const rect = (await grip.boundingBox())!
-    const x = rect.x + rect.width / 2
-    await p.mouse.move(x, 190)
-    await p.mouse.down()
-    await p.mouse.move(x + 253 - width, 190, { steps: 4 })
-    await p.mouse.up()
-  }
-  await expect(grip).toHaveAttribute('aria-valuenow', '253')
+  await d.resizeSidebar(253)
   await p.evaluate(() => document.fonts.ready.then(() => true))
   if (process.platform === 'darwin') {
     await expect(card.locator('[data-system-symbol="emptyFavoriteStar"]')).toBeVisible()
