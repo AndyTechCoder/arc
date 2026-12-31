@@ -9,6 +9,7 @@ import { searchOrigin, searchProvider } from '../../shared/urls'
 import { defaultChoice, offersSuggestions } from '../../shared/search'
 
 import { useUI } from '../store'
+import { useSuggestionBlocker } from '../common/Blockers'
 import { setProfileEngine } from '../settings/searchEngine'
 import { editProfile, Group, Jump, Switch, type SectionProps } from './Rows'
 
@@ -18,6 +19,7 @@ export function SearchSuggestions({
 }: Pick<SectionProps, 'profile'> & { googleServices?: boolean }) {
   const suggested = useUI((s) => p.suggest ?? s.data.settings.suggest)
   const available = offersSuggestions(p)
+  const controller = useSuggestionBlocker(p.id)
   return (
     <Switch
       label={googleServices ? 'Improve search suggestions' : 'Include search engine suggestions'}
@@ -26,8 +28,9 @@ export function SearchSuggestions({
           ? 'When you type a search in the Command Bar, Arc Rebuilt sends what you type to your default search engine to get better suggestions. This is off in Incognito.'
           : 'Send what you type to your search engine for suggestions. Available with Google, Bing and DuckDuckGo.'
       }
-      value={available && suggested}
-      disabled={!available}
+      value={!controller && available && suggested}
+      enforcedBy={controller?.name}
+      disabled={!!controller || !available}
       change={(value) =>
         editProfile(p.id, (q) => {
           q.suggest = value

@@ -190,14 +190,19 @@ export function useResults(
     profile.id,
     state.options.mode === 'incognito' || site === chatSite || unavailable ? undefined : site,
   )
-  const { items: extensions } = useExtensions(
-    profile.id,
-    !moving && !site && !['split', 'vertical'].includes(bar.mode) && state.options.mode !== 'incognito',
-  )
-  const remoteEnabled =
+  const wantsSuggestions =
     state.options.mode !== 'incognito' &&
     (profile.suggest ?? state.data.settings.suggest) &&
     offersSuggestions(profile)
+  const { items: extensions } = useExtensions(
+    profile.id,
+    !moving &&
+      !site &&
+      (wantsSuggestions || !['split', 'vertical'].includes(bar.mode)) &&
+      state.options.mode !== 'incognito',
+  )
+  const remoteEnabled =
+    wantsSuggestions && !extensions.some((e) => e.privacySettings?.searchSuggestEnabled === false)
   useEffect(() => {
     if (keyword || site || moving || appAddress(query) || /^arc:\/\/share\//i.test(query)) return
     const profileId = profile.id

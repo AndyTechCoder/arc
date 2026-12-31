@@ -1,7 +1,12 @@
 import type { Page } from 'playwright'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect, test } from './browser'
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { publisherID } from '../../src/main/verifyExtension'
+import { expect, test, mod } from './browser'
 import { notebook, installNotebook } from './notebook'
 import { focusNativeWindow } from './nativeMenu'
 
@@ -160,7 +165,9 @@ test('optional privacy control prevents DNS lookups, cancels pending preloads an
   const grant = { permissions: ['privacy'] }
   const decision = panel.evaluate((grant) => chrome.permissions.request(grant), grant)
   const prompt = p.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
-  await expect(prompt).toContainText('See and restrict link auditing and page preloading')
+  await expect(prompt).toContainText(
+    'See and restrict link auditing, page preloading and online search suggestions',
+  )
   await prompt.getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await decision).toBe(true)
   expect(await network()).toEqual({ value: false, levelOfControl: free })
@@ -259,4 +266,226 @@ test('optional privacy control prevents DNS lookups, cancels pending preloads an
   })
   expect(await changes()).toEqual([enabled, blocked])
   await fixture.dispose()
+})
+
+const searchWorker = `
+const setting = chrome.privacy.services.searchSuggestEnabled
+const events = []
+setting.onChange.addListener(value => events.push(value))
+chrome.runtime.onMessage.addListener((message, sender, send) => {
+  if(message === 'events') { send(events); return }
+  if(message === 'view') setting.get({},data => send(chrome.runtime.lastError?.message || data))
+  if(message === 'stop') setting.set({ value: false },function(){ send({ count:arguments.length, error:chrome.runtime.lastError?.message }) })
+  return true
+})`
+test('an approved privacy extension can stop suggestions mid-flight without seeing queries or changing user consent', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, true, searchWorker, ['privacy'])
+  const id = await panel.evaluate(() => chrome.runtime.id)
+  const read = () => panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.get({}))
+  const initial = await panel.evaluate(() =>
+    Promise.race([
+      Promise.resolve(chrome.privacy.services.searchSuggestEnabled.get({})).catch((e) => String(e)),
+      new Promise((resolve) => setTimeout(() => resolve('Request did not return'), 2400)),
+    ]),
+  )
+  expect(initial).toMatch(/Allow privacy settings/)
+  expect(await ask(panel, 'view')).toContain('Allow privacy settings')
+  const panelWindow = await d.app.browserWindow(panel)
+  await panelWindow.evaluate((w) => w.hide())
+  await panelWindow.dispose()
+  const p = d.page
+  await focusNativeWindow(d, p)
+  const detail = 'arc://extensions/?id=' + id
+  await d.open(detail)
+  const grant = p.getByRole('switch', { name: 'Allow privacy settings' })
+  await expect(grant).not.toBeChecked()
+  await grant.click()
+  await expect(grant).toBeChecked()
+  expect(await read()).toEqual({ value: false, levelOfControl: free })
+  const setting = p.getByRole('switch', { name: 'Include search engine suggestions' })
+  await expect(
+    panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.set({ value: true })),
+  ).rejects.toThrow(/cannot turn it on/)
+  await d.open('arc://settings/search')
+  await setting.click()
+  await expect(setting).toBeChecked()
+  const profile = (await d.snapshot()).profiles[0]
+  const on = { value: true, levelOfControl: free }
+  const off = { value: false, levelOfControl: owned }
+  await expect.poll(read).toEqual(on)
+  expect(await ask(panel, 'view')).toEqual(on)
+  const network = await d.app.evaluateHandle(({ session }, profileId) => {
+    const ses = session.fromPartition('persist:arc-' + profileId)
+    const original = ses.fetch
+    const requests: string[] = []
+    let cancelled = false
+    let finish: (() => void) | undefined
+    ses.fetch = async (input, options) => {
+      if (!String(input).includes('suggestqueries.google.com')) return original.call(ses, input, options)
+      const text = new URL(String(input)).searchParams.get('q')!
+      requests.push(text)
+      if (text === 'orchard plans')
+        await new Promise<void>((resolve) => {
+          finish = resolve
+          options?.signal?.addEventListener('abort', () => {
+            cancelled = true
+          })
+        })
+      return Response.json([text, [text + ' in spring']])
+    }
+    return {
+      read: () => ({ requests, cancelled }),
+      finish: () => finish?.(),
+      restore: () => {
+        ses.fetch = original
+      },
+    }
+  }, profile.id)
+  const probe = (query: string) =>
+    p.evaluate(
+      ({ profileId, query, engine }) => window.arc.request('suggestion', { profileId, query, engine }),
+      { profileId: profile.id, query, engine: profile.engine },
+    )
+  const count = () => network.evaluate((n) => n.read())
+  const pending = probe('orchard plans')
+  await expect.poll(count).toEqual({ requests: ['orchard plans'], cancelled: false })
+  expect(await ask(panel, 'stop')).toMatchObject({ count: 0 })
+  expect(await read()).toEqual(off)
+  await expect.poll(count).toEqual({ requests: ['orchard plans'], cancelled: true })
+  await network.evaluate((n) => n.finish())
+  expect(await pending).toEqual([])
+  await expect(setting).toBeDisabled()
+  await expect(setting).not.toBeChecked()
+  expect((await d.snapshot()).profiles[0].suggest).toBe(true)
+  expect(await probe('orchard blossom')).toEqual([])
+  expect(await count()).toEqual({ requests: ['orchard plans'], cancelled: true })
+  await expect.poll(() => ask(panel, 'events')).toEqual([on, off])
+  await panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.clear({}))
+  await expect(setting).toBeEnabled()
+  await expect(setting).toBeChecked()
+  expect(await probe('orchard garden')).toEqual(['orchard garden in spring'])
+  expect(await count()).toEqual({ requests: ['orchard plans', 'orchard garden'], cancelled: true })
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('orchard seeds')
+  const choice = p.getByRole('option').filter({ hasText: 'orchard seeds in spring' })
+  await expect(choice).toHaveCount(1)
+  await panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.set({ value: false }))
+  await expect(choice).toHaveCount(0)
+  await expect(field).toHaveValue('orchard seeds')
+  await field.press('Escape')
+  await expect(setting).toBeDisabled()
+  await expect(
+    p.getByRole('img', { name: 'Include search engine suggestions' }),
+  ).toHaveAccessibleDescription('This setting is enforced by the "Notebook" extension.')
+  await d.open('arc://settings/googleServices')
+  await expect(p.getByRole('switch', { name: 'Improve search suggestions' })).toBeDisabled()
+  await d.open(detail)
+  await grant.click()
+  await expect(grant).not.toBeChecked()
+  await d.open('arc://settings/search')
+  await expect(setting).toBeEnabled()
+  await expect(setting).toBeChecked()
+  await network.evaluate((n) => n.restore())
+  await network.dispose()
+})
+
+test('earlier privacy approvals keep their limits until search controls are approved separately', async ({
+  desktop: d,
+}) => {
+  test.slow()
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const base = await d.app.evaluate(
+    ({ session }, id) => session.fromPartition('persist:arc-' + id).getStoragePath()!,
+    profileId,
+  )
+  const version = '1.0.0'
+  async function install(optional: boolean) {
+    const pub = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
+      type: 'spki',
+      format: 'der',
+    })
+    const id = publisherID(pub)
+    const path = join(base, 'Web Store Extensions', id, version + '_0')
+    await mkdir(path, { recursive: true })
+    await writeFile(
+      join(path, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        key: pub.toString('base64'),
+        name: optional ? 'Optional' : 'Required',
+        version,
+        permissions: optional ? [] : ['privacy'],
+        optional_permissions: optional ? ['privacy'] : [],
+        options_ui: { page: 'options.html', open_in_tab: false },
+      }),
+    )
+    await writeFile(join(path, 'options.html'), '<!doctype html><p>Privacy options ready</p>')
+    return { id, path, version }
+  }
+  const required = await install(false)
+  const { id: optional, path } = await install(true)
+  await d.shutdown()
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
+  try {
+    const save = db.prepare('INSERT OR REPLACE INTO prefs VALUES(?,?)')
+    const privacy = { grantedAt: Date.now(), values: { hyperlinkAuditingEnabled: false } }
+    save.run('extension-privacy-' + profileId, JSON.stringify([{ ...required, ...privacy }]))
+    save.run(
+      'extension-optional-' + profileId,
+      JSON.stringify({
+        [optional]: { path, version, permissions: ['privacy'], privacy },
+      }),
+    )
+  } finally {
+    db.close()
+  }
+  await d.launch('.')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const ids = [required.id, optional]
+  for (const id of ids) {
+    const opened = d.app.waitForEvent('window')
+    await d.page.evaluate((args) => window.arc.request('extensions', { ...args, op: 'options' }), {
+      id,
+      profileId,
+    })
+    const panel = await opened
+    await expect(panel.getByText('Privacy options ready')).toBeVisible()
+    const audit = () => panel.evaluate(() => chrome.privacy.websites.hyperlinkAuditingEnabled.get({}))
+    const search = () => panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.get({}))
+    const original = await audit()
+    expect(original.value).toBe(false)
+    await expect(search()).rejects.toThrow(/Allow search suggestion controls/)
+    await expect(
+      panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.set({ value: false })),
+    ).rejects.toThrow(/Allow search suggestion controls/)
+    const panelWindow = await d.app.browserWindow(panel)
+    await panelWindow.evaluate((w) => w.hide())
+    await panelWindow.dispose()
+    await focusNativeWindow(d, d.page)
+    await d.open('arc://extensions/?id=' + id)
+    const upgrade = d.page.getByRole('button', { name: 'Allow search suggestion controls' })
+    await expect(upgrade).toBeVisible()
+    await upgrade.click()
+    await expect(upgrade).toHaveCount(0)
+    expect(await search()).toEqual({ value: false, levelOfControl: free })
+    expect(await audit()).toEqual(original)
+  }
+  await d.restart()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const list = await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { op: 'list', profileId, manager: true }),
+    profileId,
+  )
+  for (const id of ids) {
+    const item = list.find((e) => e.id === id)
+    expect(item?.privacyAccess).toBe(true)
+    expect(item?.privacySettings).toEqual({ hyperlinkAuditingEnabled: false })
+    expect(item?.privacyReview).toBeUndefined()
+  }
 })

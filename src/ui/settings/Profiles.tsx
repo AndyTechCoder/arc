@@ -25,6 +25,7 @@ import {
   useUI,
 } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
+import { useSuggestionBlocker } from '../common/Blockers'
 import { Card, Choice, InfoButton, Row, Sheet, useSheetClose } from './Fields'
 import { SitePermissions, permissions, siteBlockDeadline } from './Permissions'
 import { activeSiteBlocks, setPatternBlock } from '../../shared/sitePatterns'
@@ -329,6 +330,7 @@ export function Profiles() {
   const [defaultFolder, setDefaultFolder] = useState('')
   const [deleting, setDeleting] = useState(false)
   const p = data.profiles.find((p) => p.id === id) ?? data.profiles[0]
+  const controller = useSuggestionBlocker(p.id)
   const hasSpaces = data.spaces.some((s) => s.profileId === p.id)
   const hasTransfers = state.downloads.some((d) => d.profileId === p.id && runningDownload(d))
   const inUse = hasSpaces
@@ -531,11 +533,15 @@ export function Profiles() {
                 Search Settings…
               </button>
             </Row>
-            <Row label="Include search engine suggestions" short>
+            <Row
+              label="Include search engine suggestions"
+              short={!controller}
+              help={controller && 'Controlled by ' + controller.name}
+            >
               <Toggle
                 label="Include search engine suggestions"
-                checked={offersSuggestions(p) && (p.suggest ?? data.settings.suggest)}
-                disabled={!offersSuggestions(p)}
+                checked={!controller && offersSuggestions(p) && (p.suggest ?? data.settings.suggest)}
+                disabled={!!controller || !offersSuggestions(p)}
                 onChange={(v) =>
                   change(p.id, (q) => {
                     q.suggest = v
