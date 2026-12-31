@@ -1255,6 +1255,12 @@ Chromium’s [TemplateURLData](https://github.com/chromium/chromium/blob/main/co
 
 The browser tests use local pages, a fresh Profile folder and intercepted search responses. They cover changing and restoring the default across both settings surfaces, shortcut deactivation, late suggestions, Instant Links and a switch followed by a relaunch.
 
+### Advertised Site Search shortcuts
+
+[Arc’s recorded keyword behavior](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) distinguishes its 19 seeded sites from Chromium’s inactive discoveries. The Chromium 156 [tab helper](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/search_engines/search_engine_tab_helper.cc) checks for a home page and regular Profile. Its [description parser](https://github.com/chromium/chromium/blob/156.0.8078.159/components/search_engines/template_url_parser.cc) handles result URLs and their parameters. In a Chromium 159 comparison with synthetic sites, the home page created a row with is_active 0 and the host without www. A path such as /books created no row. The list sorts by name, shows five rows before disclosure and displays the query URL next to Activate. The menu offers Make default and Delete.
+
+The recreation accepts advertised UTF-8 XML up to 48 KiB. It looks only at the active home page on standard HTTPS, requires a same-origin description without a query or fragment and keeps a same-origin HTML GET with one search slot. It does not learn from form submissions. The per-Profile limit is 256 discoveries or dismissals, with at most 256 candidate hosts tried per launch between history clears. A response loses its place if the page departs, the Profile changes or the relevant history is cleared. Offers stay outside sidebar backups until activation. The browser test uses reserved domains and a local protocol fixture, including a redirect and a delayed description.
+
 ### 0.17.0 · Split View, Incognito and Library Spaces
 
 The [0.16.0 desktop run](https://github.com/AndyTechCoder/arc/actions/runs/51037874535) passed the Linux suites and the two full Mac browser groups, including a retry for the local Cast receiver. It produced both disk images and launched the Intel build. GitHub cancelled two attempts to allocate the Apple Silicon runner before the installer checks could start.

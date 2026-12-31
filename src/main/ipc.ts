@@ -1,6 +1,7 @@
 import { authorizeDiscard } from './extensionDiscard'
 import { cookieCounts, siteInventory, siteUsage } from './siteUsage'
 import { permissionOrigins } from '../shared/siteInventory'
+import { searchOffers, reviewSearchOffer } from './searchDiscovery'
 import { fetchSuggestions } from './searchSuggestions'
 import { askApplication } from './browserQuestions'
 import { syncCommandScopes } from './extensionScope'
@@ -740,6 +741,8 @@ export function serveIPC(
       return result
     },
     visits: (ctx, query) => ctx.library.visits.list(query),
+    searchOffers,
+    reviewSearchOffer,
     forgetVisits: (ctx, { profileId, rows, searchesOnly }) =>
       forgetHistory(ctx, profileId, { rows, searchesOnly }),
     history: (ctx, { profileId, query, limit, offset, ranked }) =>

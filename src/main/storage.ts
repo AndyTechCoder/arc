@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
+import { SearchOffers } from './searchOffers'
 import { withTabTimes } from '../shared/tabTimes'
 import { localFile } from '../shared/localFile'
 import { imageFormats } from '../shared/libraryMedia'
@@ -352,6 +353,7 @@ export class LibraryDB {
   private readonly transfers = new Map<ID, (before?: Download, after?: Download) => void>()
   private file?: string
   readonly firstDay?: string
+  readonly offers: SearchOffers
   readonly visits: VisitLog
   readonly bookmarks: BookmarkStore
   readonly readingList: ReadingLists
@@ -403,6 +405,7 @@ export class LibraryDB {
       WHERE json_valid(payload) AND json_extract(payload, '$.state') IN ('progressing', 'paused', 'blocked')`)
     prepareSearch(this.db)
     prepareActions(this.db)
+    this.offers = new SearchOffers(this.db)
     this.visits = new VisitLog(this.db)
     this.bookmarks = new BookmarkStore(this.db)
     this.readingList = new ReadingLists(this.db)
@@ -745,6 +748,7 @@ export class LibraryDB {
 
   removeHistory(profile: ID, url?: string, since = 0) {
     this.visits.clear(profile, url, since)
+    this.offers.forget(profile, url ? [url] : undefined, since)
     if (this.topRead?.profile === profile) this.topRead.until = 0
   }
 
@@ -816,6 +820,7 @@ export class LibraryDB {
     this.bookmarks.clear(id)
     this.reader?.bookmarks({ profile: id })
     this.readingList.clear(id)
+    this.offers.forget(id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.visits.watch(id)
     this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)

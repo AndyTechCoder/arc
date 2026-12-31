@@ -52,6 +52,7 @@ import { handleExtensionKey, pageMenu, windowAction } from './menus'
 import { watchPageMedia, picture } from './pageMedia'
 import { notePermissionVisit } from './permissionReview'
 import { watchPlayer, exitPlayer } from './player'
+import { scanSearch, watchSearch } from './searchDiscovery'
 import { appLinkFocus, openAppLink, watchAppLinks } from './appLinks'
 import { profileSession } from './sessions'
 import { applyPageFilters } from './filters'
@@ -141,6 +142,13 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   appLinkFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
+  if (
+    settings.visible &&
+    settings.active &&
+    !settings.peekPage &&
+    (!prior?.visible || !prior.active || prior.peekPage)
+  )
+    scanSearch(guest)
   if (!prior) refreshBlockedPopups(ctx, guest)
   backgroundVisibility(
     guest,
@@ -835,6 +843,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       if (event.isMainFrame && !event.isSameDocument && !event.initiator) downloadInteraction(guest)
     })
     watchAppLinks(guest, launch.profileId)
+    if (!extension && ctx.options.mode === 'browser') watchSearch(guest, launch.profileId)
     handleNewWindow(ctx, guest)
   }
   // Trackpad pinch changes only the visual viewport of the document.
