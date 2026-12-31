@@ -662,7 +662,7 @@ export interface Requests {
       autoPip: boolean
       caretBrowsing: boolean
       windowVideo?: 'playing' | 'floating'
-      audibleVideo?: boolean
+      prepareVideo?: boolean
       visible: boolean
       active: boolean
       muted?: boolean

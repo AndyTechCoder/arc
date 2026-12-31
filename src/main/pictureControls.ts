@@ -58,6 +58,7 @@ type Standby = {
   guest: WebContents
   controls?: ReturnType<typeof createControls>
   timer?: NodeJS.Timeout
+  expiring?: boolean
 }
 let standby: Standby | undefined
 
@@ -77,7 +78,7 @@ function eligible(guest: WebContents) {
   if (guest.isDestroyed()) return false
   const info = guestPreferences.get(guest.id)
   if (
-    !info?.audibleVideo ||
+    !info?.prepareVideo ||
     !info.active ||
     !info.visible ||
     info.peekPage ||
@@ -102,9 +103,14 @@ export function planControls(guest: WebContents) {
   const info = guestPreferences.get(guest.id)
   if (standby?.guest === guest) {
     if (eligible(guest)) {
-      if (standby.controls) clearTimeout(standby.timer)
+      if (standby.expiring) {
+        clearTimeout(standby.timer)
+        standby.expiring = false
+      }
     } else if (standby.controls && info?.autoPip && (!info.visible || info.windowVideo === 'floating')) {
-      clearTimeout(standby.timer)
+      // Background updates must not keep extending the grace period.
+      if (standby.expiring) return
+      standby.expiring = true
       standby.timer = setTimeout(() => forgetControls(guest), 1200).unref()
     } else release()
     return

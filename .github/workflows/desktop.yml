@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure video playback with controls loaded during the movie and verify cancellation on pause or navigation
+      - name: Measure presentation on the same Mac with and without preparation and test Energy Saver
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test pipSpeed5474.spec.ts media.spec.ts -g 'measure video and control|standby Picture|AppKit video controls|automatic picture in picture returns|returning before a video|window Picture in Picture follows' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test pipSpeed5474.spec.ts media.spec.ts -g 'measure video and control|prepared controls|prepared Picture|AppKit video controls pinch|AppKit video controls stay' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

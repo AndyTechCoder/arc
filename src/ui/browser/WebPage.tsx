@@ -672,8 +672,23 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const media = runtime?.media
   // Prepare controls for a sustained movie with sound. Short clips,
   // muted autoplay, calls and live capture streams stay on demand.
-  const audibleVideo = !!(runtime?.audible && media?.playing && media.video && !media.muted &&
-    !media.call && !media.pip && media.duration > 5)
+  const prepareVideo = useUI(
+    (s) =>
+      !!(
+        s.platform === 'darwin' &&
+        s.options.mode === 'browser' &&
+        autoPip &&
+        runtime?.audible &&
+        media?.playing &&
+        media.video &&
+        !media.muted &&
+        !media.call &&
+        !media.pip &&
+        media.duration > 5 &&
+        !savingPower(s) &&
+        !(settings.memorySaver?.enabled && settings.memorySaver.level === 2)
+      ),
+  )
   const windowVideo = media?.pip
     ? 'floating'
     : settings.pictureOnAppSwitch && media?.playing && media.video && !media.call
@@ -831,7 +846,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       autoPip,
       caretBrowsing: profile?.caretBrowsing === true,
       windowVideo,
-      audibleVideo,
+      prepareVideo,
       visible,
       active,
       muted,
@@ -887,7 +902,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     profile?.focusHighlight,
     profile?.tabsToLinks,
     windowVideo,
-    audibleVideo,
+    prepareVideo,
     pinned,
     canSplit,
     peekPage,

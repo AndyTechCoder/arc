@@ -1,5 +1,5 @@
 import {
-  BrowserWindow,
+  type BrowserWindow,
   screen,
   systemPreferences,
   type Rectangle,
@@ -275,7 +275,7 @@ class FloatingVideo {
     this.place(restoreVideo(this.display, this.aspect, this.frame, current.workArea))
   }
   private create() {
-    const {window, ready} = takeControls(this.guest, this.frame)
+    const { window, ready } = takeControls(this.guest, this.frame)
     this.overlay = window
     pictureMenu(
       this.guest,

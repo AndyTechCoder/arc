@@ -69,6 +69,7 @@ test('measure video and control presentation during fast ordinary switches', asy
       add('created')
       win.once('ready-to-show', () => add('drawn'))
       const wc = win.webContents
+      wc.ipc.once('bench:ready', () => add('paint'))
       const send = wc.send
       wc.send = function (name: string, ...args: unknown[]) {
         if (name === 'arc:picture-state') add('sent')
@@ -82,14 +83,20 @@ test('measure video and control presentation during fast ordinary switches', asy
   }, id)
   const home = d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
   const panel = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
-  for (let i = 0; i < 8; i++) {
-    if (mac && i > 0) {
+  for (let i = 0; i < 16; i++) {
+    if (mac && i % 2) {
       await expect
         .poll(() => !!panel(), { intervals: [75], message: 'prepare panel for turn ' + i })
         .toBe(true)
       await expect(panel()!.locator('#site')).toHaveText('')
       const before = await d.app.browserWindow(panel()!)
       try {
+        const pid = await before.evaluate((w) => w.webContents.getOSProcessId())
+        const rss = await d.app.evaluate(
+          ({ app }, id) => app.getAppMetrics().find((m) => m.pid === id)?.memory.workingSetSize,
+          pid,
+        )
+        console.log('PREPARED', i, pid, rss)
         expect(await before.evaluate((w) => [w.isVisible(), w.isFocused()])).toEqual([false, false])
       } finally {
         await before.dispose()
@@ -100,6 +107,7 @@ test('measure video and control presentation during fast ordinary switches', asy
     if (mac) {
       await expect.poll(() => !!panel(), { intervals: [45] }).toBe(true)
       await expect(panel()!.locator('body')).toHaveClass(/native-origin/)
+      await expect(panel()!.locator('body')).toHaveAttribute('data-bench', 'paint')
       await expect(panel()!.getByRole('button', { name: 'Pause' })).toBeVisible()
     }
     await home.click()
@@ -119,6 +127,7 @@ test('measure video and control presentation during fast ordinary switches', asy
     'created',
     'drawn',
     'sent',
+    'paint',
     'return',
     'l',
     'ended',
@@ -131,7 +140,7 @@ test('measure video and control presentation during fast ordinary switches', asy
     const durations = columns.map((col, z) => {
       const t = turn.find(([k]) => k === col)?.[1]
       if (!t) return -1
-      return t - times[i + (z >= 8 ? 1 : 0)]
+      return t - times[i + (z >= 9 ? 1 : 0)]
     })
     matrix.push(durations)
   }
