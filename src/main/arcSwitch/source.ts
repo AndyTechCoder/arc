@@ -40,7 +40,7 @@ import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
 import { localProfiles, orderedProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey, excludedWindows } from './layout'
-import { includeDefaultSearch } from './engines'
+import { includeDefaultSearch, reviewSearchShortcuts } from './engines'
 import { profileTables } from './chromium'
 import { readDownloadHints } from './downloadHints'
 import { readMembershipCard } from './membership'
@@ -737,6 +737,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       avatarColors: profile.changes.avatarColors,
       littleSites: prefs.littleSites.byProfile.get(directory),
       searchOrigin: profile.defaultSearch?.origin,
+      ...(tables.searches.length && {
+        searchShortcuts: reviewSearchShortcuts(tables.searches, profile.defaultSearch),
+      }),
       ...(profile.contentRules.length && {
         contentRules: profile.contentRules.map((rule) => ({ ...rule, id: uid() })),
       }),

@@ -174,7 +174,18 @@ export interface SwitchContentRule {
   key: 'javascript' | 'images' | 'sound' | 'popups' | 'background-sync'
 }
 
+// A review row has no search terms, template, title, query string or path.
+export interface SwitchSearchShortcut {
+  id: ID
+  origin: string
+  keyword?: string
+  fixed?: true
+  inactive?: true
+  defaultCandidate?: true
+}
+
 export interface SwitchProfile {
+  searchShortcuts?: SwitchSearchShortcut[]
   contentRules?: SwitchContentRule[]
   bookmarkBackup?: 'missing' | 'unreadable'
   icon?: string
@@ -286,6 +297,7 @@ export interface SwitchChoice {
   // Opaque choices from this scan, with no site names or grants supplied by the UI.
   contentRules?: ID[]
   defaultSearchProfiles?: ID[]
+  pausedSearches?: ID[]
   reviewBlockLists?: boolean
   blockExceptions?: string[]
   reviewDNS?: boolean
@@ -337,6 +349,7 @@ export interface SwitchDestination {
   recovered?: true
   littleSiteCount?: number
   contentRuleCount?: number
+  pausedSearchCount?: number
   cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string

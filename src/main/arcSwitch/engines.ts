@@ -1,3 +1,4 @@
+import type { SwitchSearchShortcut } from '../../shared/arcSwitch'
 import type { Dict } from '../../shared/arcFormat'
 import { fixedKeyword, siteSearches } from '../../shared/search'
 import { builtins, ENGINES, engineRows } from '../../shared/engines'
@@ -98,5 +99,28 @@ export function includeDefaultSearch(
     template: candidate.template,
     keyword,
     inactive: true,
+  })
+}
+
+export function reviewSearchShortcuts(
+  entries: SiteSearch[],
+  candidate: ReturnType<typeof customSearch>,
+): SwitchSearchShortcut[] {
+  // Match the exact row that prepareSwitch will promote if the user
+  // approves a custom default. Two aliases can point at the same site.
+  const offered = candidate && entries.find((s) => s.template === candidate.template)
+  return entries.map((site): SwitchSearchShortcut => {
+    // All templates come from shortcutTemplate or customSearch and
+    // have a fixed HTTPS origin. A keyword can itself be a pasted URL.
+    const { keyword } = site
+    const hide = /[\/\\?#=\p{Bidi_Control}\p{Cc}]/u.test(keyword) || keyword.includes('@', 1)
+    return {
+      id: site.id,
+      origin: new URL(site.template).origin,
+      ...(!hide && { keyword }),
+      ...(!site.template.includes('%s') && { fixed: true }),
+      ...(site.inactive && { inactive: true }),
+      ...(offered === site && { defaultCandidate: true }),
+    }
   })
 }

@@ -776,6 +776,13 @@
 .switch-site > .checkbox:hover {
   background: #8881;
 }
+/* An inactive shortcut's destination and status still need to be readable. */
+.switch-site > .checkbox:disabled {
+  opacity: 1;
+}
+.switch-site > .checkbox:disabled i {
+  opacity: 0.4;
+}
 .switch-follow .switch-blockers {
   margin: 0;
 }

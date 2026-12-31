@@ -3029,6 +3029,8 @@ test('Switch previews the custom search destination by Profile and applies only 
     add.run('Mountain', 'mtn', '{google:baseURL}search?q={searchTerms}&{google:RLZ}', 1, 0)
     add.run('Not Bing', 'fake', 'https://unrelated.test/?q={searchTerms}', 3, 0)
     add.run('Microsoft Bing', 'bing.com', 'https://www.bing.com/search?q={searchTerms}', 3, 1)
+    for (let n = 0; n < 41; n++)
+      add.run('Saved page', 'save-' + n, 'https://page.example/private-' + n + '?token=secret', 0, 0)
   } finally {
     keywords.close()
   }
@@ -3047,12 +3049,37 @@ test('Switch previews the custom search destination by Profile and applies only 
   const category = dialog.getByRole('checkbox', { name: /Profile preferences/ })
   await expect(select).toBeVisible()
   await expect(select).not.toBeChecked()
+  const review = dialog
+    .locator('details')
+    .filter({ has: d.page.locator('summary').filter({ hasText: 'Site Search shortcuts' }) })
+  await review.locator('summary').click()
+  await expect(review.getByRole('checkbox')).toHaveCount(40)
+  await review.getByRole('button', { name: 'Show more shortcuts' }).click()
+  await expect(review.getByRole('checkbox')).toHaveCount(42)
+  await expect(review).not.toContainText('private-')
+  await expect(review).not.toContainText('secret')
+  const filter = review.getByRole('searchbox')
+  await filter.fill('work.example')
+  await review.getByRole('button', { name: 'Keep matching shortcuts inactive (1)' }).click()
+  const engine = review.getByRole('checkbox', { name: /work\.example/ })
+  await expect(engine).not.toBeChecked()
   await select.click()
   await expect(select).toBeChecked()
+  await expect(engine).toBeChecked()
+  await expect(engine).toBeDisabled()
+  await expect(engine).toContainText('Default search engine')
+  await filter.fill('page.example')
+  await review.getByRole('button', { name: 'Keep matching shortcuts inactive (41)' }).click()
+  await expect(review.locator('summary')).toContainText('1 active · 41 inactive')
+  await review.getByRole('button', { name: /Restore Arc’s choices/ }).click()
+  await expect(review.locator('summary')).toContainText('42 active · 0 inactive')
+  await review.getByRole('checkbox').first().click()
   await category.click()
+  await expect(review).toHaveCount(0)
   await expect(select).toHaveCount(0)
   await category.click()
   await expect(select).not.toBeChecked()
+  await expect(review.locator('summary')).toContainText('42 active · 0 inactive')
   await select.click()
   await d.snap(info.outputPath('switch-engine.png'))
   await button(d, 'Start Switch').click()
@@ -5786,7 +5813,7 @@ test('the switched Command Bar respects a removed Site Search after restart and 
 
 test('an imported regional Site Search owns Tab even while the address field completes a global host', async ({
   desktop: d,
-}) => {
+}, info) => {
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   const path = join(root, 'User Data/Profile 2/Web Data')
@@ -5806,13 +5833,33 @@ test('an imported regional Site Search owns Tab even while the address field com
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
   await button(d, 'Choose Arc Folder…').click()
   await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const review = dialog
+    .locator('details')
+    .filter({ has: d.page.locator('summary').filter({ hasText: 'Site Search shortcuts' }) })
+  await review.locator('summary').click()
+  const work = review.getByRole('checkbox', { name: /work.*work\.example/ })
+  const regional = review.getByRole('checkbox', { name: /amazon\.in/ })
+  const inactive = review.getByRole('checkbox', { name: /amazon\.com/ })
+  await expect(inactive).toBeDisabled()
+  await expect(inactive).not.toBeChecked()
+  await expect(regional).toBeChecked()
+  await work.click()
+  await expect(work).not.toBeChecked()
+  await d.snap(info.outputPath('switch-site-search.png'))
   await button(d, 'Start Switch').click()
-  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog).toContainText('1 Site Search shortcut kept inactive')
   await button(d, 'Done').click()
   await d.restart()
   const p = d.page
   const data = await d.snapshot()
   const space = data.spaces.find((s) => s.name === 'Client work')!
+  const copy = data.profiles.find((profile) => profile.id === space.profileId)!
+  expect(copy.searches.find((s) => s.keyword === 'work')).toMatchObject({
+    inactive: true,
+    template: 'https://work.example/search?q=%s',
+  })
   await d.app.evaluate(({ session }, id) => {
     session
       .fromPartition('persist:arc-' + id)

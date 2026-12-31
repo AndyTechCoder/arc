@@ -74,6 +74,7 @@ import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
 import { BlockListInvitation, ReviewBlockLists } from './ReviewBlocking'
+import { ReviewSearches } from './ReviewSearches'
 import { ContentRules, LittleSites, SiteChoices } from './SiteChoices'
 import { DNSInvitation, ReviewDNS } from './ReviewDNS'
 import { GraphicsInvitation, ReviewGraphics } from './ReviewGraphics'
@@ -539,7 +540,7 @@ function Options({
                   update({
                     ...choice,
                     categories: change(choice.categories, id),
-                    ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
+                    ...(id === 'profile' ? { defaultSearchProfiles: [], pausedSearches: [] } : {}),
                     ...(id === 'bookmarks' && { bookmarkBackups: undefined }),
                     ...((id === 'boostScripts' || id === 'boostCSS') && { [id]: undefined }),
                     ...((id === 'navigation' || id === 'history') && { resumePins: undefined }),
@@ -786,12 +787,17 @@ function Options({
                 <CheckBox
                   key={p.id}
                   checked={!!choice.defaultSearchProfiles?.includes(p.id)}
-                  onChange={() =>
+                  onChange={(on) => {
+                    const candidate = p.searchShortcuts?.find((site) => site.defaultCandidate)
                     update({
                       ...choice,
                       defaultSearchProfiles: change(choice.defaultSearchProfiles ?? [], p.id),
+                      pausedSearches:
+                        on && candidate
+                          ? choice.pausedSearches?.filter((id) => id !== candidate.id)
+                          : choice.pausedSearches,
                     })
-                  }
+                  }}
                   label={
                     <span>
                       <strong>
@@ -807,6 +813,14 @@ function Options({
               ),
           )}
         </section>
+      )}
+      {choice.categories.includes('profile') && (
+        <ReviewSearches
+          profiles={selected}
+          defaults={choice.defaultSearchProfiles ?? []}
+          paused={choice.pausedSearches ?? []}
+          onChange={(pausedSearches) => update({ ...choice, pausedSearches })}
+        />
       )}
       <ContentRules
         profiles={selected}
@@ -1376,6 +1390,9 @@ function Receipt({
               quantity(r.spaces, 'Space'),
               quantity(r.pages, 'page'),
               quantity(r.folders, 'folder'),
+              ...(r.pausedSearchCount
+                ? [quantity(r.pausedSearchCount, 'Site Search shortcut') + ' kept inactive']
+                : []),
               ...(r.contentRuleCount ? [quantity(r.contentRuleCount, 'site exception')] : []),
               ...(r.littleSiteCount ? [quantity(r.littleSiteCount, 'Little Arc site')] : []),
               ...switchCategories.flatMap(([k, title]) =>
@@ -2171,6 +2188,9 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                 }}
                 toggle={() => {
                   const profiles = change(choice.profiles, p.id)
+                  const removedShortcuts = new Set(
+                    profiles.includes(p.id) ? [] : p.searchShortcuts?.map((site) => site.id),
+                  )
                   const removedRules = new Set(
                     profiles.includes(p.id) ? [] : p.contentRules?.map((rule) => rule.id),
                   )
@@ -2191,6 +2211,7 @@ export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
                         Object.entries(choice.resumePins).filter(([id]) => profiles.includes(id)),
                       ),
                     contentRules: choice.contentRules?.filter((id) => !removedRules.has(id)),
+                    pausedSearches: choice.pausedSearches?.filter((id) => !removedShortcuts.has(id)),
                     littleSites: profiles.includes(p.id)
                       ? choice.littleSites
                       : choice.littleSites?.filter((site) => !p.littleSites?.includes(site)),
