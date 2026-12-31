@@ -21,7 +21,7 @@ function backdrop(view: HTMLElement, bounds?: PageLocation) {
   const app = document.querySelector<HTMLElement>('.app')
   if (!app) return
   view.toggleAttribute('data-under', !!bounds?.underneath)
-  if (!bounds?.visible || bounds.blank || (bounds.covered && !bounds.findOverlay)) {
+  if (!bounds?.visible || bounds.blank || (bounds.covered && !bounds.topOverlay)) {
     if (!holes.delete(view)) return
     delete view.dataset.surface
   } else {
@@ -186,7 +186,11 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     const find = !!(state.find && frame.querySelector('.find'))
     const top = Math.max(
       find ? 67 : 0,
-      toast ? Math.ceil(toast.offsetTop + toast.offsetHeight + 40 - rect.top) : 0,
+      // Leave neighboring split panes alone if the notice and its
+      // shadow end outside their bounds.
+      toast && rect.right > toast.offsetLeft - 40 && rect.bottom > toast.offsetTop - 32
+        ? Math.ceil(toast.offsetTop + toast.offsetHeight + 40 - rect.top)
+        : 0,
     )
     const label =
       state.status?.pageId === frame.getAttribute('data-page') && frame.querySelector('.status-pill')
@@ -232,9 +236,9 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       blank,
       underneath,
       sidebarOverPeek: !!(state.edge && state.peek),
-      // Leave the document visible through the window material even if
-      // the Find field beats the first frame from the tab compositor.
-      findOverlay: !!(find && remaining && !state.peek),
+      // A late first frame must neither hide the entrance animation nor
+      // replace the live page behind it with the window material.
+      topOverlay: !!(top && remaining && !state.peek),
       covered: covered && !underneath,
       remaining,
       chrome,

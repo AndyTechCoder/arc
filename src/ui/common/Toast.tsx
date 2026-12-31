@@ -3,6 +3,7 @@ import { ArrowUpRight, Share } from 'lucide-react'
 import { shortcutText } from '../../shared/commands'
 import { themeStops } from '../../shared/themes'
 import { toastColors } from '../../shared/colors'
+import { springEasing } from '../../shared/spring'
 import { webURL } from '../../shared/urls'
 import {
   current,
@@ -16,6 +17,10 @@ import {
 import { execute, shareLink } from '../browser/actions'
 import { developer } from '../browser/site'
 import { toastSwipe } from './toastSwipe'
+
+// The first visible frame is already moving. One continuous spring
+// takes the notice from 41% to its small overshoot around 200 ms.
+const entrance = springEasing(0.3, 0.65, 0.4, 4)
 
 function EscapeGlyph() {
   return (
@@ -55,6 +60,7 @@ export function Toast({
   const bar = !little && page && !state.peek && developer(page, state) ? 40 : usesToolbar(state) ? 32 : 0
   const reminder = !!(note.fullscreenWindow || note.fullscreenPage)
   const top = note.fullscreenWindow ? 4 : little || state.mediaFullscreen ? 8 : 18 + bar
+  const style = { top, '--toast': rgb, '--toast-spring': entrance } as CSSProperties
   const exit = note.swiped ? ' leaving swiped' : note.leaving ? ' leaving' : ''
   useLayoutEffect(() => {
     const el = ref.current
@@ -96,11 +102,12 @@ export function Toast({
     )
       bump = el?.animate(
         [
-          { transform: 'scale(1)' },
-          { transform: 'scale(1.044)', offset: 0.2 },
+          { transform: 'scale(1)', easing: 'cubic-bezier(.33,.8,.67,1)' },
+          { transform: 'scale(1.044)', offset: 0.2, easing: 'cubic-bezier(.2,0,.35,1)' },
           { transform: 'scale(1)' },
         ],
-        { duration: 200 },
+        // A second copy can arrive before the first spring has settled.
+        { duration: 200, composite: 'add' },
       )
     first.current = false
     return () => bump?.cancel()
@@ -132,7 +139,7 @@ export function Toast({
           exit
         }
         aria-label={note.retry.exitFullscreen ? 'Escape again to exit fullscreen' : undefined}
-        style={{ top, '--toast': rgb } as CSSProperties}
+        style={style}
       >
         <kbd>
           {note.retry.exitFullscreen ? (
@@ -165,7 +172,7 @@ export function Toast({
         (shareURL ? ' copied' : '')
       }
       aria-label={reminder ? note.message : undefined}
-      style={{ top, '--toast': rgb } as CSSProperties}
+      style={style}
     >
       {note.sidebarKey ? (
         <span>

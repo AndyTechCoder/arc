@@ -33,9 +33,10 @@ export function spring(response: number, damping: number, from = 0, to = 1, velo
 
 // Sample once so the compositor can advance related properties on the
 // same timeline. Use a fixed endpoint after the last sampled frame.
-export function springEasing(period: number, damping: number, duration: number) {
+// Initial velocity is in multiples of the total travel per second.
+export function springEasing(period: number, damping: number, duration: number, velocity = 0) {
   const count = Math.ceil(duration * 60)
-  const sample = spring(period, damping)
+  const sample = spring(period, damping, 0, 1, velocity)
   const values = Array.from({ length: count }, (_, i) =>
     Number(sample((i * duration * 1000) / count)[0].toFixed(5)),
   )

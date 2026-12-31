@@ -1,6 +1,8 @@
-import { readFile } from 'node:fs/promises'
-import { test, expect, primary } from './browser'
-
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { emptyTheme } from '../../src/shared/themes'
+import { createWorkspace } from '../../src/shared/workspace'
+import { test, expect, primary, type Desktop } from './browser'
 import { buildFixture } from './macFixture'
 import { focusNativeWindow } from './nativeMenu'
 import { windowPixel } from './windowCapture'
@@ -501,15 +503,7 @@ test('a transient compositor loss and an empty frame recover before the live Pee
   }
 })
 
-test('Find takes input over a live document before the first overlay frame arrives', async ({
-  desktop: d,
-}, info) => {
-  await d.skip()
-  await d.open()
-  await d.ready('Hotel de Russie')
-  const view = d.page.locator('.page-frame.active webview')
-  const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
-  await d.guest('document.body.style.background="#19b74a"')
+async function delayFirstFrame(d: Desktop, id: number) {
   // Hold both providers. This isolates the first layout without relying
   // on how quickly the host can capture a page or decode a video frame.
   await d.page.evaluate(() => {
@@ -519,7 +513,7 @@ test('Find takes input over a live document before the first overlay frame arriv
       return this.classList.contains('page-layer') ? 0 : request.call(this, callback)
     }
   })
-  const gate = await d.app.evaluateHandle(({ webContents }, id) => {
+  return d.app.evaluateHandle(({ webContents }, id) => {
     const page = webContents.fromId(id)!
     const capture = page.capturePage.bind(page)
     let resume!: () => void
@@ -533,6 +527,18 @@ test('Find takes input over a live document before the first overlay frame arriv
       resume()
     }
   }, id)
+}
+
+test('Find takes input over a live document before the first overlay frame arrives', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const view = d.page.locator('.page-frame.active webview')
+  const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  await d.guest('document.body.style.background="#19b74a"')
+  const gate = await delayFirstFrame(d, id)
   const bar = d.page.getByRole('search', { name: 'Find in page' })
   const field = bar.getByRole('textbox')
   try {
@@ -681,4 +687,100 @@ test('a late final frame reaches the scaled page even if its presentation callba
   await expect.poll(color).toBeGreaterThan(70)
   await d.page.getByLabel('Close Peek').click()
   await expect(owner.locator('video,canvas.page-layer')).toHaveCount(0)
+})
+
+test('the background tab notice uses the active Space over the page', async ({ desktop: d }, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.spaces[0].theme = { ...emptyTheme, colors: ['#1a1a1a'] }
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(() => window.arc.request('command', { id: 'devMode' }))
+  await expect(p.locator('.dev-toolbar')).toHaveCount(0)
+  await d.guest(
+    "document.body.style.backgroundColor=document.documentElement.style.backgroundColor='#222'",
+  )
+  const view = p.locator('.page-frame.active webview')
+  await d.guestKey('S', [primary])
+  await expect.poll(() => view.evaluate((el) => el.clientWidth)).toBeGreaterThan(950)
+  await expect(view.locator('.page-layer')).toHaveCount(0)
+  const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  const gate = await delayFirstFrame(d, id)
+  const note = p.locator('.toast')
+  const button = note.getByRole('button', { name: 'New Tab Created' })
+  try {
+    await d.guestClick('#link', [primary])
+    await expect(button).toBeVisible()
+    const file = info.outputPath('space-notice.png')
+    await d.snap(file)
+    const rect = (await note.boundingBox())!
+    const width = await p.evaluate(() => innerWidth)
+    expect(rect.y).toBe(18)
+    expect(rect.height).toBe(42)
+    expect(rect.x + rect.width).toBe(width - 19)
+    // The top strip is still the actual site. Sample the gradient on
+    // both sides of the white lettering while the first frame is held.
+    const [top, bottom] = await d.app.evaluate(
+      ({ nativeImage }, { file, rect, width }) => {
+        const image = nativeImage.createFromPath(file)
+        const w = image.getSize().width
+        const scale = w / width
+        const rgba = image.toBitmap()
+        const x = Math.floor((rect.x + rect.width / 2) * scale)
+        return [5, rect.height - 5].map((y) => rgba[4 * (Math.floor((rect.y + y) * scale) * w + x) + 1])
+      },
+      { file, rect, width },
+    )
+    expect(top).toBeLessThan(30)
+    expect(top).toBeGreaterThan(18)
+    expect(bottom).toBeLessThan(top)
+    expect(bottom).toBeGreaterThan(13)
+    await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(button).toHaveCSS('box-shadow', 'none')
+    await expect(view.locator('.page-layer.painted')).toHaveCount(0)
+    await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+  } finally {
+    await gate.evaluate((release) => release())
+    await gate.dispose()
+  }
+  await expect(view.locator('img.still')).toBeVisible()
+  await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+  await button.click()
+  await d.ready('Italian Gardens')
+})
+
+test('a corner notice leaves native input and frames in the other split pane alone', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const command = (id: string) => p.evaluate((id) => window.arc.request('command', { id }), id)
+  await command('devMode')
+  await command('splitRight')
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const panes = p.locator('.page-frame.visible.split')
+  await expect(panes).toHaveCount(2)
+  await expect(panes.locator('.page-layer')).toHaveCount(0)
+  await d.guestKey('C', [primary, 'shift'])
+  await expect(p.locator('.toast')).toHaveText('Copied Current URL')
+  await expect(panes.last().locator('.page-layer.painted').first()).toBeVisible()
+  await expect(panes.first().locator('.page-layer')).toHaveCount(0)
+  const left = '.page-frame.split:not(.active) webview'
+  const box = (await p.locator(left).boundingBox())!
+  const input = await d.guest<{ x: number; y: number }>(
+    'document.querySelector("input").getBoundingClientRect().toJSON()',
+    left,
+  )
+  await p.mouse.click(box.x + input.x + 12, box.y + input.y + 10)
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest('document.activeElement?.name')).toBe('notes')
 })
