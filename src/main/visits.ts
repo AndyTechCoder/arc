@@ -2,6 +2,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import {
   visitCode,
   type ImportedVisit,
+  type VisitReferral,
   type VisitKind,
   type VisitAttribution,
 } from '../shared/historyImport'
@@ -25,7 +26,11 @@ export class VisitLog {
   private days: VisitDays
   private scores: VisitScores
   private adjustment: StatementSync
-  constructor(private db: DatabaseSync) {
+  private referral: StatementSync
+  constructor(
+    private db: DatabaseSync,
+    private changed: (profile: ID, removed: boolean) => void,
+  ) {
     db.exec('PRAGMA foreign_keys=ON')
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='visitLog'").get()) {
       this.transaction(() =>
@@ -56,6 +61,19 @@ export class VisitLog {
         PRIMARY KEY (profile,url,visited),
         FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS visitReferrals(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        fromURL TEXT NOT NULL, fromTime INTEGER NOT NULL CHECK(fromTime<visited),
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE,
+        FOREIGN KEY (profile,fromURL,fromTime) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS visit_referral_source ON visitReferrals(profile,fromURL,fromTime);
+      CREATE TABLE IF NOT EXISTS remoteVisits(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS visitAdjustments(
         profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
         delta INTEGER NOT NULL CHECK(delta IN (-1,0,1)),
@@ -70,6 +88,13 @@ export class VisitLog {
       CREATE INDEX IF NOT EXISTS typed_visits ON visitTypes(profile,url) WHERE kind=1;
       CREATE INDEX IF NOT EXISTS top_visits ON visitTypes(profile,visited DESC) WHERE kind IN (1,2);
       CREATE INDEX IF NOT EXISTS reload_visits ON visitTypes(profile,url,visited) WHERE kind=8;
+    `)
+    this.referral = db.prepare(`
+      INSERT INTO visitReferrals(profile,url,visited,fromURL,fromTime)
+      SELECT v.profile,v.url,v.visited,f.url,f.visited
+      FROM visitLog v JOIN visitLog f ON f.profile=v.profile
+      WHERE v.profile=? AND v.url=? AND v.visited=? AND f.url=? AND f.visited=? AND f.visited<v.visited
+      ON CONFLICT(profile,url,visited) DO NOTHING
     `)
     this.adjustment = db.prepare('INSERT INTO visitAdjustments VALUES(?,?,?,?,?)')
     this.scores = new VisitScores(db)
@@ -106,6 +131,7 @@ export class VisitLog {
     transition?: VisitKind,
     failed = false,
     attribution?: VisitAttribution,
+    referral?: VisitReferral,
   ) {
     if (!webURL(page.url)) return
     this.transaction(() => {
@@ -128,6 +154,7 @@ export class VisitLog {
         `,
           )
           .run(profile, page.url, now, page.title)
+        if (referral) this.referral.run(profile, page.url, now, referral.fromURL, referral.fromTime)
         // Count only the failed part of a millisecond bucket. Deleting
         // a visit or a whole Profile removes the matching weight too.
         if (failed)
@@ -164,6 +191,7 @@ export class VisitLog {
       }
       this.days.update(profile, page.url, page.title, count, now)
     })
+    this.changed(profile, false)
     // Only committed, counted navigations emit a visit. Retitling a page,
     // resuming a tab and importing an old library don't replay activity.
     const notify = count && this.listeners.get(profile)
@@ -200,6 +228,7 @@ export class VisitLog {
     )
     const type = this.db.prepare('INSERT INTO visitTypes VALUES(?,?,?,?)')
     const failure = this.db.prepare('INSERT INTO visitFailures VALUES(?,?,?,1)')
+    const remote = this.db.prepare('INSERT INTO remoteVisits VALUES(?,?,?)')
     let added = 0
     this.transaction(() => {
       // The exact visit key decides whether this row is new. Defer the
@@ -227,6 +256,7 @@ export class VisitLog {
         const { url, title, time, favicon, transition, failed } = row
         if (!log.run(profile, url, time, title).changes) continue
         if (failed) failure.run(profile, url, time)
+        if (row.remote) remote.run(profile, url, time)
         else if (row.siteScore) this.scores.restore(profile, url, time, row.siteScore)
         const kind = visitCode(transition)
         if (kind) type.run(profile, url, time, kind)
@@ -252,6 +282,19 @@ export class VisitLog {
       }
       flush()
     })
+    if (added) this.changed(profile, false)
+    return added
+  }
+
+  // Both ends must still exist in this Profile. This also handles a
+  // deletion made between batches of a standalone History import.
+  mergeReferrals(profile: ID, pairs: VisitReferral[]) {
+    let added = 0
+    this.transaction(() => {
+      for (const { url, time, fromURL, fromTime } of pairs)
+        added += Number(this.referral.run(profile, url, time, fromURL, fromTime).changes)
+    })
+    if (added) this.changed(profile, false)
     return added
   }
 
@@ -319,6 +362,7 @@ export class VisitLog {
       deleted = this.refresh(profile, urls)
       this.forgetSuggestions(profile, urls)
     })
+    if (urls.size) this.changed(profile, true)
     this.removed(profile, deleted)
     return urls
   }
@@ -340,6 +384,7 @@ export class VisitLog {
       deleted = this.refresh(profile, urls)
       this.forgetSuggestions(profile, urls)
     })
+    if (urls.size) this.changed(profile, true)
     this.removed(profile, deleted)
     return urls
   }
@@ -390,6 +435,7 @@ export class VisitLog {
       this.db.prepare('DELETE FROM actionUsage WHERE profile=? AND touched>=?').run(profile, since)
       this.db.prepare('DELETE FROM navigation WHERE profile=? AND touched>=?').run(profile, since)
     })
+    this.changed(profile, true)
     this.removed(profile, deleted, !url && since <= 0)
   }
 }

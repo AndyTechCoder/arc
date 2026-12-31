@@ -436,3 +436,57 @@ test('double-clicking a split Favorite returns only the chosen pane to its saved
   await panes.last().dblclick()
   await d.ready('Italian Gardens')
 })
+
+test('a blank Favorite opens alongside a new page and survives a restart without the old document', async ({
+  desktop: d,
+}) => {
+  const blank = async () => {
+    await expect.poll(() => d.guest('location.href').catch(() => '')).toBe('about:blank')
+    await d.readyForPageInput()
+  }
+  await d.skip()
+  await d.open('about:blank')
+  await blank()
+  await d.guest("document.body.textContent='unsaved'")
+  await command(d, 'favorite')
+  const tile = () => d.page.locator('.favorite')
+  await expect(tile()).toHaveClass(/current/)
+  const id = (await d.snapshot()).profiles[0].favorites[0]
+  await d.guestKey('T', [primary])
+  await d.enter(d.url)
+  await d.ready('Hotel de Russie')
+  await expect(d.page.locator('.today .side-row.current')).toContainText('Hotel de Russie')
+  await expect(tile()).not.toHaveClass(/current/)
+  await tile().click()
+  await blank()
+  expect(await d.guest('document.body.textContent')).toBe('unsaved')
+  await d.restart()
+  await expect(tile()).toHaveClass(/current/)
+  await blank()
+  expect(await d.guest('document.body.textContent')).toBe('')
+  const data = await d.snapshot()
+  expect(data.profiles[0].favorites).toEqual([id])
+  const tab = data.items[id]
+  expect(tab.kind === 'tab' && tab.pages[0].home?.url).toBe('about:blank')
+  expect(data.spaces[0].today).toHaveLength(1)
+})
+
+test('entering about:blank over a saved web page leaves the Favorite in place', async ({
+  desktop: d,
+}) => {
+  const tile = await favorite(d)
+  const before = (await d.snapshot()).profiles[0].favorites[0]
+  await d.guest("document.querySelector('input').value = 'Unfinished'")
+  await d.guestKey('L', [primary])
+  const field = d.page.locator('.command').getByRole('combobox', { name: 'Developer URL' })
+  await field.fill('about:blank')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect.poll(() => d.guest('location.href').catch(() => '')).toBe('about:blank')
+  await expect(d.page.locator('.today .side-row.current')).toContainText('about:blank')
+  await expect(tile).not.toHaveClass(/current/)
+  await tile.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Unfinished')
+  expect((await d.snapshot()).profiles[0].favorites).toEqual([before])
+})

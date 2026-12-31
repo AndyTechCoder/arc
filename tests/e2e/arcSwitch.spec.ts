@@ -3568,6 +3568,21 @@ test('Back and Forward from an Arc switch work on the page and across restart', 
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   await expect(dialog).toHaveCount(0)
+  // Two visits to this address started from the same first page (one
+  // was Back). Destination visit IDs are independent of Arc's row IDs.
+  const storedHistory = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  try {
+    const result = storedHistory
+      .prepare('SELECT url,fromURL FROM visitReferrals WHERE url=? OR url=? ORDER BY visited')
+      .all(d.url, d.url + 'feed')
+    expect(result).toEqual([
+      { url: d.url, fromURL: d.url + 'fr' },
+      { url: d.url + 'feed', fromURL: d.url },
+      { url: d.url, fromURL: d.url + 'fr' },
+    ])
+  } finally {
+    storedHistory.close()
+  }
   await d.page.locator('.today .side-row.tab').filter({ hasText: 'Journal parent' }).click()
   await d.ready('Hotel de Russie')
   const go = (name: string) => d.page.getByRole('button', { name, exact: true }).first()
@@ -8400,4 +8415,51 @@ test('Switch restores site scores with History, keeps them private to the matchi
   expect(scores()).toEqual([])
   expect(await readFile(history)).toEqual(original)
   expect(await readFile(settings, 'utf8')).toBe(text)
+})
+
+test('Switch keeps an intentional blank Favorite and closed tab without reopening contents or changing Arc', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const sidebar = join(root, 'StorableSidebar.json')
+  const archive = join(root, 'StorableArchiveItems.json')
+  const source = JSON.parse(await readFile(sidebar, 'utf8'))
+  const closed = JSON.parse(await readFile(archive, 'utf8'))
+  const favorite = source.sidebar.containers[1].items.favorite.data.tab
+  for (const tab of [favorite, closed.items[0].sidebarItem.data.tab]) {
+    tab.savedURL = 'about:blank'
+    tab.content = 'discard transient page'
+  }
+  await writeFile(sidebar, JSON.stringify(source))
+  await writeFile(archive, JSON.stringify(closed))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const [home, studio] = data.profiles
+  const id = home.favorites[0]
+  expect(data.items[id]).toMatchObject({
+    sleeping: true,
+    pages: [{ url: 'about:blank', home: { url: 'about:blank' } }],
+  })
+  expect(JSON.stringify(data.items[studio.favorites[0]])).not.toContain('about:blank')
+  expect(JSON.stringify(data)).not.toContain('discard transient page')
+  const blanks = data.archive.filter((e) => e.tab.pages[0].url === 'about:blank')
+  expect(blanks).toHaveLength(1)
+  expect(blanks[0].profileId).toBe(home.id)
+  const space = d.page.getByRole('button', { name: 'Switch to Fieldwork', exact: true })
+  if ((await space.getAttribute('aria-pressed')) !== 'true') await space.click()
+  await d.page.locator('.favorite[data-item="' + id + '"]').click()
+  await expect
+    .poll(() => d.guest('[location.href,document.body.textContent]').catch(() => null))
+    .toEqual(['about:blank', ''])
+  expect(await readFile(sidebar, 'utf8')).toBe(JSON.stringify(source))
+  expect(await readFile(archive, 'utf8')).toBe(JSON.stringify(closed))
 })

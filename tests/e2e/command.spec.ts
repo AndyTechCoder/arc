@@ -391,3 +391,127 @@ test('a late native page press dismisses the Command Bar without activating the 
   await expect.poll(() => d.guest('hits')).toEqual([])
   expect(await press('mouseDown', 'mouseUp')).toEqual(['pointerdown', 'pointerup', 'click'])
 })
+
+test('clicking the New Tab row a second time cancels the Command Bar and restores the page selection', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const row = p.locator('.sidebar .side-row.new-tab')
+  const field = p.locator('.command input')
+  const before = (await d.snapshot()).spaces[0]
+  await d.guestClick('input')
+  await d.guest(
+    "document.activeElement.value='send a postcard';document.activeElement.setSelectionRange(7,15);true",
+  )
+  for (const query of ['', 'unsent search']) {
+    await row.locator('.new-tab-label').click()
+    await expect(field).toBeFocused()
+    await expect(row).toHaveAttribute('aria-pressed', 'true')
+    if (query) await field.fill(query)
+    await row.locator('.row-icon').click()
+    await expect(field).toHaveCount(0)
+    await expect(row).toHaveAttribute('aria-pressed', 'false')
+    await expect
+      .poll(() =>
+        d.guest(
+          'document.hasFocus() && [document.activeElement.value,document.activeElement.selectionStart,document.activeElement.selectionEnd]',
+        ),
+      )
+      .toEqual(['send a postcard', 7, 15])
+  }
+  expect((await d.snapshot()).spaces[0]).toMatchObject({
+    today: before.today,
+    activeId: before.activeId,
+  })
+})
+
+test('the New Tab row switches from the address editor and can cancel on an empty Space', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const row = p.locator('.sidebar .side-row.new-tab')
+  const field = p.locator('.command input')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('L', [primary])
+  await expect(field).toHaveValue(d.url)
+  await row.click()
+  await expect(field).toHaveValue('')
+  await expect(field).toBeFocused()
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  await row.click()
+  await expect(field).toHaveCount(0)
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  const empty = p.locator('.empty-page')
+  await expect(empty).toBeVisible()
+  await expect(p.locator('.theme-transition')).toHaveCount(0)
+  await row.dblclick()
+  await expect(field).toHaveCount(0)
+  await expect(row).toHaveAttribute('aria-pressed', 'false')
+  await expect(empty).toBeVisible()
+  expect((await d.snapshot()).spaces[1].today).toEqual([])
+})
+
+test('sliding off New Tab before release keeps the same search and highlighted text', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const row = p.locator('.sidebar .side-row.new-tab')
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('unfinished search')
+  await field.evaluate((input: HTMLInputElement) => input.setSelectionRange(3, 10))
+  const bounds = (await row.boundingBox())!
+  const x = bounds.x + bounds.width / 2
+  await p.mouse.move(x, bounds.y + bounds.height / 2)
+  await p.mouse.down()
+  try {
+    await expect(field).toBeFocused()
+    await p.mouse.move(x, bounds.y - 12, { steps: 5 })
+  } finally {
+    await p.mouse.up()
+  }
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('unfinished search')
+  expect(
+    await field.evaluate((input: HTMLInputElement) => [input.selectionStart, input.selectionEnd]),
+  ).toEqual([3, 10])
+  await row.click()
+  await expect(field).toHaveCount(0)
+})
+
+test('New Tab and the open tab exchange the selection fill in one frame', async ({ desktop: d }) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const result = await p.evaluateHandle(async () => {
+    const page = document.querySelector<HTMLElement>('.sidebar .side-row.tab.current')!
+    const add = document.querySelector<HTMLElement>('.sidebar .side-row.new-tab')!
+    const rows = [page, add]
+    const paint = () =>
+      rows.map((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).boxShadow])
+    const frames: string[][][] = []
+    await Promise.allSettled(rows.flatMap((el) => el.getAnimations().map((anim) => anim.finished)))
+    const base = paint()
+    const changed = new MutationObserver(() => {
+      // Measuring here forces a style update before the next paint.
+      frames.push(paint())
+    })
+    for (const row of rows) changed.observe(row, { attributes: true, attributeFilter: ['aria-pressed'] })
+    return { measure: () => ({ base, frames }), stop: () => changed.disconnect() }
+  })
+  await p.keyboard.press(mod + '+t')
+  await expect(p.locator('.new-tab.current')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.command input')).toHaveCount(0)
+  const { base, frames } = await result.evaluate((h) => h.measure())
+  await result.evaluate((h) => h.stop())
+  await result.dispose()
+  expect(base[0]).not.toEqual(base[1])
+  expect(frames).toEqual([[base[1], base[0]], base])
+})

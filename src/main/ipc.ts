@@ -33,6 +33,8 @@ import { extensionMembershipChanged, extensionSelectionChanged } from './extensi
 import { commandPages, manageBookmarks } from './bookmarkManager'
 import { bookmarkPNG } from '../shared/bookmarks'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
+import { launches } from './guestInfo'
+import { recordVisitPosition } from './visitReferrer'
 import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
 import { importSettings, cancelSettings } from './preferenceImport'
@@ -770,14 +772,21 @@ export function serveIPC(
     history: (ctx, { profileId, query, limit, offset, ranked }) =>
       ctx.library.search(ctx.window.id, { profileId, query, limit, offset, ranked }),
     visit: (ctx, arg) => {
+      const now = Date.now()
+      const guest = arg.count && arg.guestId ? guestIfOwned(ctx, arg.guestId) : undefined
+      const referral =
+        guest && launches.get(guest)?.profileId === arg.profileId
+          ? recordVisitPosition(guest, arg.profileId, arg.page.url, now)
+          : undefined
       ctx.library.visit(
         arg.profileId,
         arg.page,
         arg.count,
-        Date.now(),
+        now,
         arg.transition,
         arg.failed,
         arg.attribution,
+        referral,
       )
       broadcast(ctx.store, 'visitRecorded', arg.profileId)
     },

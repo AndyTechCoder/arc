@@ -845,3 +845,44 @@ test('Copy URL as Markdown handles unmatched brackets and a trailing backslash w
     })
   }
 })
+
+test('an empty Favorite remains a fresh blank document from the owning Arc Profile', () => {
+  const profile = { default: true }
+  const sidebar = {
+    spaces: [{ id: 's', title: 'Reading', profile }],
+    items: {
+      apps: {
+        data: { itemContainer: { containerType: { topApps: { _0: profile } } } },
+        childrenIds: ['blank', 'other', 'fragment'],
+      },
+      blank: {
+        data: { tab: { savedURL: 'about:blank', savedTitle: 'Pause', content: 'must not transfer' } },
+      },
+      other: { data: { tab: { savedURL: 'about:srcdoc' } } },
+      fragment: { data: { tab: { savedURL: 'about:blank#opaque' } } },
+    },
+  }
+  for (const plan of [
+    parseImport(JSON.stringify(sidebar)),
+    readSidebar(sidebar, {
+      spaceForFavorites: () => undefined,
+      readIcon: () => undefined,
+      excludeWindow: () => false,
+    }),
+  ]) {
+    assert.equal(plan.skipped, 2)
+    assert.doesNotMatch(JSON.stringify(plan), /must not transfer|opaque|srcdoc/)
+    const data = createWorkspace()
+    const { imported } = importPlan(data, plan, data.profiles[0].id, [0])
+    assert.equal(imported, 1)
+    validateWorkspace(data)
+    const tile = tabById(data, data.profiles[0].favorites[0])!
+    assert.equal(tile.pages[0].url, 'about:blank')
+    assert.equal(tile.pages[0].home?.url, 'about:blank')
+    assert.equal(tile.pages[0].title, 'Pause')
+  }
+  const html = parseImport(
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><A HREF="about:blank">Blank</A><DT><A HREF="https://site.test/">Website</A></DL>',
+  )
+  assert.equal(counts(html.spaces[0]).links, 1)
+})

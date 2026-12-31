@@ -1,10 +1,14 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import type { HistoryPreview, ImportedVisit } from '../shared/historyImport'
+import type { HistoryPreview, ImportedVisit, VisitReferral } from '../shared/historyImport'
 import { importedSites } from './importedSites'
 import { historyFailure, readHistorySource } from './historySource'
 
 export type HistoryMessage =
-  { preview: HistoryPreview } | { rows: ImportedVisit[]; suggestedSites?: string[] } | { error: string }
+  | { preview: HistoryPreview }
+  | { rows: ImportedVisit[] }
+  | { referrals: VisitReferral[] }
+  | { done: true; suggestedSites: string[] }
+  | { error: string }
 
 const port = parentPort!
 const post = (message: HistoryMessage) => port.postMessage(message)
@@ -12,7 +16,7 @@ try {
   const data = readHistorySource(workerData)
   const rows = data.rows()
   const sites = importedSites()
-  let remaining = data.preview.visits
+  const referrals = data.referrals()
   // The main process asks for another batch only after committing the
   // preceding one. Keep one batch in flight regardless of database size.
   port.on('message', () => {
@@ -25,8 +29,10 @@ try {
       if (!next.value.failed) sites.add(next.value)
       chars += next.value.url.length + next.value.title.length
     }
-    remaining -= batch.length
-    post({ rows: batch, suggestedSites: remaining ? undefined : sites.suggestions() })
+    if (batch.length) return post({ rows: batch })
+    const next = referrals.next()
+    if (!next.done) return post({ referrals: next.value })
+    post({ done: true, suggestedSites: sites.suggestions() })
   })
   post({ preview: data.preview })
 } catch (error) {

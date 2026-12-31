@@ -571,6 +571,7 @@ export interface Requests {
       profileId: ID
       page: Bookmark
       count: boolean
+      guestId?: number
       transition?: import('./historyImport').VisitKind
       attribution?: import('./historyImport').VisitAttribution
       failed?: boolean

@@ -28,6 +28,14 @@ export function sourceURL(input: string) {
   return page ? new URL('view-source:' + page.href) : null
 }
 
+// Literal documents accepted by both the Command Bar and Arc sidebar import.
+// Reopening a blank tab creates a fresh document. A fragment or query can
+// identify a transient opener-owned page, so never accept one as a blank.
+export function addressDocumentURL(input: string) {
+  if (/^about:blank$/i.test(input)) return new URL('about:blank')
+  return webURL(input) ?? sourceURL(input)
+}
+
 export function documentURL(input: string) {
   // An ordinary window.open() can start synchronously with a blank
   // document, then receive content or a destination from its opener.
@@ -140,7 +148,7 @@ export function asAddress(input: string): string | null {
   const page = webUIEntry(value.replace(/^chrome:\/\//i, 'arc://'))
   if (page) return page.url
   if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
-  const absolute = webURL(value) ?? sourceURL(value)
+  const absolute = addressDocumentURL(value)
   if (absolute) return absolute.href
   if (reservedScheme.test(value) || appAddress(value)) return null
   const [rawHost] = value.split(/[/?#]/, 1)

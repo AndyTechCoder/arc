@@ -681,7 +681,7 @@ export function openURL(
   const replacePinned =
     page?.home &&
     ((nextHost && nextHost !== webURL(page.url)?.hostname) ||
-      ((localFile(url) || sourceURL(url)) && url !== page.url))
+      ((localFile(url) || sourceURL(url) || url === 'about:blank') && url !== page.url))
   if (options.replace && !options.background && page && !replacePinned) {
     replacePage(page.id, url, options.title, options.transition)
     return
@@ -1785,6 +1785,7 @@ export async function restoreEntry(entryId?: ID, requested?: 'little') {
       if (window === null) return toast('Unable to restore this tab.')
       showToast({
         message: 'Tab restored to Little Arc. Click to view.',
+        waitForFocus: true,
         action: () => {
           void request('focusRestoredLittle', window)
             .then((focused) => {

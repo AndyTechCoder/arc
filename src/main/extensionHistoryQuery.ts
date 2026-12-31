@@ -5,7 +5,7 @@ import { visitKind } from '../shared/historyImport'
 import { webURL } from '../shared/webURL'
 
 type HistoryItem = chrome.history.HistoryItem
-type VisitItem = chrome.history.VisitItem & { isLocal: boolean }
+export type VisitItem = chrome.history.VisitItem & { isLocal: boolean }
 export type HistoryAnswer = HistoryItem[] | VisitItem[]
 export type HistoryRequest = { profile: string } & (
   | { op: 'search'; words: string[]; start: number; end?: number; limit: number }
@@ -107,18 +107,23 @@ export function historyAnswer(db: DatabaseSync, args: HistoryRequest): HistoryAn
     const result: VisitItem[] = []
     // Only one timestamp survived in legacy per-URL rows. Do not invent
     // extra times or a referring page that the browser didn't record.
-    const visits = db.prepare(`SELECT l.visited, t.kind
+    const visits = db.prepare(`SELECT l.visited, t.kind, r.visited AS remote, f.fromURL, f.fromTime
       FROM visitLog l LEFT JOIN visitTypes t USING(profile,url,visited)
+      LEFT JOIN remoteVisits r USING(profile,url,visited)
+      LEFT JOIN visitReferrals f USING(profile,url,visited)
       WHERE l.profile=? AND l.url=? ORDER BY l.visited LIMIT 50000`)
-    for (const { visited, kind } of visits.iterate(profile, args.url)) {
+    for (const { visited, kind, remote, fromURL, fromTime } of visits.iterate(profile, args.url)) {
       const visitTime = Number(visited)
       result.push({
         id,
         visitId: decimalId(id + ':' + visitTime),
         visitTime,
         transition: visitKind(kind) ?? 'link',
-        referringVisitId: '0',
-        isLocal: true,
+        referringVisitId:
+          typeof fromURL === 'string' && typeof fromTime === 'number'
+            ? decimalId(pageId(profile, fromURL) + ':' + fromTime)
+            : '0',
+        isLocal: remote === null,
       })
     }
     return result

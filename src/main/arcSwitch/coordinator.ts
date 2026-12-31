@@ -410,6 +410,13 @@ class Job {
         label =
           'Copying visits from ' +
           this.tx.bundle.report.profiles.find((p) => p.id === message.profile)?.name
+      } else if ('referrals' in message) {
+        this.tx.stageReferrals(message.profile, message.referrals)
+        await library.afterHistoryBatch()
+        if (!this.live()) return
+        label =
+          'Connecting visits in ' +
+          this.tx.bundle.report.profiles.find((p) => p.id === message.profile)?.name
       } else if ('picture' in message) {
         const image = nativeImage.createFromBuffer(Buffer.from(message.bytes))
         if (image.isEmpty())

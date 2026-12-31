@@ -208,8 +208,11 @@ test('switching to a lower pin puts it ahead of an equally named match, without 
   const p = d.page
   const rows = p.locator('.side-row').filter({ hasText: 'Catalog Alps' })
   await expect(rows).toHaveCount(2)
-  const names = await rows.locator('.row-title').allTextContents()
-  expect(names).toHaveLength(2)
+  // Loopback pins show the host under the title. Only the name is
+  // bold in the Command Bar. Check both texts in their own surface.
+  const names = ['Catalog Alps', 'Catalog Alps Two']
+  const labels = names.map((name) => name + new URL(d.url).host)
+  await expect(rows.locator('.row-title')).toHaveText(labels)
   await p.keyboard.press(mod + '+t')
   await p.locator('.command input').fill('Catalog')
   await expect(p.locator('.result.selected strong').first()).toHaveText(names[0])
@@ -221,7 +224,7 @@ test('switching to a lower pin puts it ahead of an equally named match, without 
   await p.evaluate(() => window.arc.request('command', { id: 'newTab' }))
   await p.locator('.command input').fill('Catalog')
   await expect(p.locator('.result.selected strong').first()).toHaveText(names[1])
-  await expect(rows.locator('.row-title')).toHaveText(names)
+  await expect(rows.locator('.row-title')).toHaveText(labels)
 })
 
 test('Pin to scrolls through every folder and a transposed word moves the live page to its nested destination', async ({

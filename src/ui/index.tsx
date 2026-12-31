@@ -1058,6 +1058,10 @@ async function start() {
         e.preventDefault()
         return
       }
+      // Let the New Tab row toggle the open search on click, just like
+      // its shortcut. Closing on press would reopen it on release.
+      if (e.button === 0 && state.panel.mode === 'new' && target.closest('.sidebar .side-row.new-tab'))
+        return
       if (e.button === 0 && target.closest('.space-dot') && followsSpace(state)) return
       dismissBarOutside(!!target.closest('.sidebar'))
     },

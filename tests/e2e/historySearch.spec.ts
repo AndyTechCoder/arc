@@ -468,3 +468,66 @@ test('History uses known site order only for close matches and yields to a typed
   await expect(matches).toHaveCount(2)
   await expect(matches.last()).toContainText(pages[1].title)
 })
+
+test('forgetting an address before a ranking reaches the Command Bar discards that reply', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  const site = { url: 'https://guide.test/retired', title: 'Retired' }
+  const keep = { url: 'https://guide.test/current', title: 'Current' }
+  await p.evaluate(
+    async ({ profileId, pages }) => {
+      for (const page of pages)
+        await window.arc.request('visit', { profileId, page, count: true, transition: 'typed' })
+    },
+    { profileId, pages: [site, keep] },
+  )
+
+  // Let the real worker finish its SQL before deletion. Hold only the
+  // reply, as if Chromium were busy dispatching input from another window.
+  const gate = await d.app.evaluateHandle((_, url) => {
+    const { Worker } = process.getBuiltinModule('node:worker_threads')!
+    const emit = Worker.prototype.emit
+    let release: (() => void) | undefined
+    Object.assign(Worker.prototype, {
+      emit(this: InstanceType<typeof Worker>, name: string | symbol, ...args: unknown[]) {
+        const send = () => Reflect.apply(emit, this, [name, ...args])
+        if (name === 'message' && !release) {
+          const reply = args[0] as { api?: boolean; entries?: { url: string }[] } | undefined
+          if (
+            reply?.api &&
+            Array.isArray(reply.entries) &&
+            reply.entries.some((entry) => entry.url === url)
+          ) {
+            release = send
+            return true
+          }
+        }
+        return send()
+      },
+    })
+    return {
+      ready: () => !!release,
+      resume: () => {
+        Worker.prototype.emit = emit
+        release?.()
+      },
+    }
+  }, site.url)
+  const read = () => p.evaluate((id) => window.arc.request('commandSites', id), profileId)
+  const before = read()
+  try {
+    await expect.poll(() => gate.evaluate((g) => g.ready())).toBe(true)
+    await p.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+      profileId,
+      url: site.url,
+    })
+  } finally {
+    await gate.evaluate((g) => g.resume())
+    await gate.dispose()
+  }
+  expect(await before).toEqual([])
+  expect(await read()).toEqual([keep.url])
+})

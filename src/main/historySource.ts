@@ -9,6 +9,7 @@ import {
   type SiteScore,
 } from '../shared/historyImport'
 import { scoreLifetime } from './visitScores'
+import { HistoryReferrals } from './historyReferrals'
 
 const maxFile = 1024 ** 3
 const maxVisits = 1_000_000
@@ -36,7 +37,15 @@ function permits(
     column &&
     ((table === 'urls' && ['id', 'url', 'title', 'hidden'].includes(column)) ||
       (table === 'visits' &&
-        ['id', 'url', 'visit_time', 'transition', 'incremented_omnibox_typed_score'].includes(column)) ||
+        [
+          'id',
+          'url',
+          'visit_time',
+          'transition',
+          'incremented_omnibox_typed_score',
+          'originator_cache_guid',
+          'from_visit',
+        ].includes(column)) ||
       (table === 'context_annotations' && ['visit_id', 'response_code'].includes(column)))
   )
     return SQLITE_OK
@@ -47,7 +56,7 @@ function permits(
 // milliseconds *in SQLite*, before the value reaches a JS number.
 // Skip subframes and intermediate redirects, retaining CHAIN_END, Back,
 // Forward, reloads and legacy rows without any redirect-chain qualifiers.
-const query = (responses: boolean, credit: boolean) => `
+const query = (responses: boolean, credit: boolean, locality: boolean, referrals: boolean) => `
   SELECT substr(u.url,1,16385) AS address, substr(u.title,1,1024) AS title,
          v.visit_time/1000 - 11644473600000 AS stamp, (v.transition & 4294967295) AS flags,
          ${
@@ -57,13 +66,22 @@ const query = (responses: boolean, credit: boolean) => `
               THEN v.incremented_omnibox_typed_score END`
              : 'NULL'
          } AS credit,
-         ${responses ? 'a.response_code BETWEEN 400 AND 599' : '0'} AS failed
+         ${
+           referrals
+             ? `CASE WHEN v.id BETWEEN 1 AND 9007199254740991 THEN v.id END AS entry,
+            CASE WHEN typeof(v.from_visit)='integer' AND v.from_visit BETWEEN 1 AND 9007199254740991
+              THEN v.from_visit END AS previous,`
+             : ''
+         }
+         ${responses ? 'a.response_code BETWEEN 400 AND 599' : '0'} AS failed,
+         ${locality ? "typeof(v.originator_cache_guid)='text' AND v.originator_cache_guid COLLATE BINARY <> ''" : '0'} AS remote
   FROM main.visits AS v NOT INDEXED CROSS JOIN main.urls AS u NOT INDEXED
   ${responses ? 'LEFT JOIN main.context_annotations AS a NOT INDEXED ON a.visit_id=v.id' : ''}
   WHERE u.id=v.url AND u.hidden=0 AND typeof(u.url)='text' AND typeof(v.visit_time)='integer'
     ${responses ? 'AND a.response_code IS NOT 404' : ''}
     AND (v.transition & 255) NOT IN (3,4)
     AND ((v.transition & 536870912)!=0 OR (v.transition & 4026531840)=0)
+  ${referrals ? 'ORDER BY v.id' : ''}
   LIMIT ${maxScanned + 1}
 `
 
@@ -72,6 +90,7 @@ const query = (responses: boolean, credit: boolean) => `
 // both facts in one small number per visit while the preview is open.
 const typedBit = 1 << 8
 const indirectBit = 1 << 9
+const remoteBit = 1 << 10
 function sourceKind(flags: unknown, credit: unknown) {
   const transition = typeof flags === 'number' ? flags : 0
   const core = transition & 255
@@ -83,11 +102,12 @@ function sourceKind(flags: unknown, credit: unknown) {
     credit === 0 || credit === 1
       ? credit === 1
       : !forwardBack && ((core === 1 && !redirect) || core === 10)
-  const indirect = (core === 1 || core === 2) && (forwardBack || redirect)
+  const indirect = redirect || ((core === 1 || core === 2) && forwardBack)
   return core | (counted ? typedBit : 0) | (indirect ? indirectBit : 0)
 }
 
 type Page = {
+  url: string
   title: string
   times: number | Map<number, number>
   initial: number
@@ -96,7 +116,7 @@ type Page = {
 
 // INTEGER PRIMARY KEY must be the row identifier, not one column of
 // a composite or descending key. NOT INDEXED still uses the row ID.
-function rowKey(db: DatabaseSync, table: 'urls' | 'context_annotations') {
+function rowKey(db: DatabaseSync, table: 'urls' | 'visits' | 'context_annotations') {
   return !db
     .prepare('PRAGMA main.index_list(' + table + ')')
     .all()
@@ -139,6 +159,7 @@ export function readHistorySource(
     enableDoubleQuotedStringLiterals: false,
   })
   const pages = new Map<string, Page>()
+  const referrals = new HistoryReferrals()
   const latest = new Map<string, { url: string; time: number; score: SiteScore }>()
   let bytes = 0,
     visits = 0,
@@ -162,10 +183,19 @@ export function readHistorySource(
     // visit. Do not allow a fabricated table to turn it into a cartesian scan.
     let identified = false
     let hasCredit = false
+    let hasLocality = false
+    let hasReferrals = false
     for (const table of ['urls', 'visits']) {
       const columns = db.prepare('PRAGMA main.table_xinfo(' + table + ')').all()
       if (table === 'visits') {
         identified = columns.some((c) => c.name === 'id' && c.type === 'INTEGER')
+        // Chromium reports isLocal by testing whether this column is
+        // empty. Let SQLite return a bit. Never read a device identifier.
+        hasLocality = columns.some((c) => c.name === 'originator_cache_guid' && c.type === 'TEXT')
+        hasReferrals =
+          columns.some((c) => c.name === 'id' && c.type === 'INTEGER' && c.pk === 1) &&
+          columns.some((c) => c.name === 'from_visit' && c.type === 'INTEGER') &&
+          rowKey(db, table)
         hasCredit = columns.some(
           (c) =>
             c.name === 'incremented_omnibox_typed_score' &&
@@ -180,9 +210,11 @@ export function readHistorySource(
       )
         throw new HistoryFileError(wrongFile)
     }
-    const sql = query(identified && hasResponses(db), hasCredit)
+    const sql = query(identified && hasResponses(db), hasCredit, hasLocality, hasReferrals)
     db.setAuthorizer(permits)
-    for (const { address, title, stamp, flags, credit, failed } of db.prepare(sql).iterate()) {
+    for (const { address, title, stamp, flags, credit, failed, remote, entry, previous } of db
+      .prepare(sql)
+      .iterate()) {
       if (++scanned > maxScanned)
         throw new HistoryFileError('This file has more than two million entries.')
       if (
@@ -200,11 +232,11 @@ export function readHistorySource(
       if (!site || site.href.length > 16384) continue
       const url = site.href
       const existing = pages.get(url)
-      const kind = sourceKind(flags, credit)
+      const kind = sourceKind(flags, credit) | (remote === 1 ? remoteBit : 0)
       if (!existing) {
         const clean = typeof title === 'string' ? title.replace(/[\x00-\x1f\x7f]/g, ' ').trim() : ''
         bytes += (url.length + clean.length) * 2
-        pages.set(url, { title: clean || site.hostname, times: stamp, initial: kind })
+        pages.set(url, { url, title: clean || site.hostname, times: stamp, initial: kind })
       } else if (typeof existing.times === 'number') {
         if (existing.times === stamp) continue
         existing.times = new Map([
@@ -215,6 +247,7 @@ export function readHistorySource(
         if (existing.times.has(stamp)) continue
         existing.times.set(stamp, kind)
       }
+      if (hasReferrals) referrals.add(entry, previous, existing?.url ?? url, stamp)
       if (failed === 1) (pages.get(url)!.failed ??= new Set()).add(stamp)
       else if (scores?.size && stamp >= now - scoreLifetime) {
         const score = scores.get(site.origin)
@@ -232,6 +265,7 @@ export function readHistorySource(
   } finally {
     db.close()
   }
+  referrals.finish()
   const preview: HistoryPreview = { visits, pages: pages.size, first: visits ? first : 0, last }
   // Bind an aggregate only to its newest successful visit. No matching
   // visit means there is no record to transfer, even for an open tab.
@@ -250,6 +284,7 @@ export function readHistorySource(
         if (signal?.time === time) input.siteScore = signal.score
         if (credited !== (transition === 'typed')) input.typedCredit = credited
         if (kind & indirectBit) input.indirect = true
+        if (kind & remoteBit) input.remote = true
         if (failed?.has(time)) input.failed = true
         if (favicon) input.favicon = favicon
         if (transition && transition !== 'link') input.transition = transition
@@ -269,7 +304,13 @@ export function readHistorySource(
     const { times, title } = page
     return (typeof times === 'number' ? times === time : times.has(time)) ? title : undefined
   }
-  return { preview, rows, hasPage: (url: string) => pages.has(url), visitTitle }
+  return {
+    preview,
+    rows,
+    referrals: () => referrals.batches(),
+    hasPage: (url: string) => pages.has(url),
+    visitTitle,
+  }
 }
 
 export function historyFailure(error: unknown) {

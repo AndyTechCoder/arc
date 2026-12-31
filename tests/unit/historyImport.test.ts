@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync, symlinkS
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
-import { historyAnswer } from '../../src/main/extensionHistoryQuery'
+import { historyAnswer, type VisitItem } from '../../src/main/extensionHistoryQuery'
 import { historyFailure, readHistorySource } from '../../src/main/historySource'
 import { LibraryDB } from '../../src/main/storage'
 import { garden, base, last, createHistoryFile, chromiumTime } from '../chromiumHistory'
@@ -401,4 +401,130 @@ test('paged ranked searches keep tied addresses in the same order as the first p
     assert.equal(all.length, 24)
     assert.deepEqual(paged, all)
   }
+})
+
+test('synced visits retain their locality through a merge and restart without carrying source device identifiers', (t) => {
+  const { dir, path } = fixture(t)
+  const marker = 'synthetic-device-tag'
+  const source = new DatabaseSync(path)
+  try {
+    source.exec('ALTER TABLE visits ADD COLUMN originator_cache_guid TEXT')
+    const update = source.prepare('UPDATE visits SET originator_cache_guid = ? WHERE visit_time = ?')
+    update.run(marker, chromiumTime(last))
+    update.run('', chromiumTime(base))
+  } finally {
+    source.close()
+  }
+  const before = readFileSync(path)
+  const data = readHistorySource(path)
+  const rows = [...data.rows()]
+  assert.ok(!JSON.stringify(rows).includes(marker))
+  const first = new LibraryDB(dir)
+  try {
+    assert.equal(first.visits.merge('main', rows), 4)
+    assert.equal(first.visits.merge('main', rows), 0)
+    first.visit('work', { url: garden, title: 'Local' }, true, last)
+    first.visit('main', { url: garden, title: 'Retitled' }, false, last + 1)
+  } finally {
+    first.close()
+  }
+  const db = new LibraryDB(dir)
+  t.after(() => db.close())
+  const persisted = new DatabaseSync(join(dir, 'Library.sqlite'), { readOnly: true })
+  t.after(() => persisted.close())
+  assert.equal(readFileSync(join(dir, 'Library.sqlite')).includes(marker), false)
+  const local = (profile: string) => {
+    const visits = historyAnswer(persisted, {
+      op: 'visits',
+      profile,
+      url: garden,
+    }) as VisitItem[]
+    return visits.map((v) => [v.visitTime, v.isLocal])
+  }
+  assert.deepEqual(local('main'), [
+    [base, true],
+    [last, false],
+  ])
+  assert.deepEqual(local('work'), [[last, true]])
+  db.visits.forget('main', [{ url: garden, firstVisit: last, lastVisit: last }])
+  db.visit('main', { url: garden, title: 'Fresh visit' }, true, last)
+  assert.deepEqual(local('main'), [
+    [base, true],
+    [last, true],
+  ])
+  assert.deepEqual(before, readFileSync(path))
+})
+
+test('History connects only accepted earlier visits, across URL batches, within one Profile, and forgets either end', async (t) => {
+  const { path } = fixture(t)
+  const file = new DatabaseSync(path)
+  try {
+    file.exec(`
+      ALTER TABLE visits ADD COLUMN from_visit INTEGER;
+      UPDATE visits SET from_visit=1 WHERE id=5;
+      UPDATE visits SET from_visit=5 WHERE id=6;
+      UPDATE visits SET from_visit=2 WHERE id=1;
+    `)
+    const enter = file.prepare(
+      'INSERT INTO visits(url,visit_time,transition,from_visit) VALUES (?,?,0,?)',
+    )
+    let time = base + 100
+    // Redirect, hidden, local file, credentials, subframe, later timestamp,
+    // a missing parent and integers outside JavaScript’s exact range.
+    for (const parent of [4, 7, 8, 9, 10, 3, 0, 'not a number', 2n ** 57n])
+      enter.run(1, chromiumTime(time++), parent)
+    const previous = enter.run(1, chromiumTime(time), 6).lastInsertRowid
+    enter.run(2, chromiumTime(time), previous)
+    enter.run(2, chromiumTime(time + 1), Number(previous) + 2)
+    enter.run(1, chromiumTime(time + 2), 0)
+  } finally {
+    file.close()
+  }
+  const before = readFileSync(path)
+  const data = readHistorySource(path)
+  const rows = [...data.rows()]
+  const pairs = [...data.referrals()].flat()
+  const rome = 'https://journals.example/rome'
+  assert.deepEqual(pairs, [
+    { url: rome, time: base + 20, fromURL: garden, fromTime: base },
+    { url: rome, time: base + 40, fromURL: rome, fromTime: base + 20 },
+    { url: garden, time: base + 109, fromURL: rome, fromTime: base + 40 },
+  ])
+  assert.deepEqual([...data.referrals()].flat(), pairs)
+  assert.deepEqual(readFileSync(path), before)
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  for (const scope of ['a', 'b']) {
+    db.visits.merge(
+      scope,
+      rows.filter((v) => v.url === garden),
+    )
+    // Both visits must exist in the exact receiving Profile.
+    assert.equal(db.visits.mergeReferrals(scope, pairs), 0)
+    db.visits.merge(
+      scope,
+      rows.filter((v) => v.url === rome),
+    )
+    assert.equal(db.visits.mergeReferrals(scope, pairs), 3)
+    assert.equal(db.visits.mergeReferrals(scope, pairs), 0)
+  }
+  const list = (profile: string, url: string) =>
+    db.queryHistory({ op: 'visits', profile, url }) as Promise<VisitItem[]>
+  const start = (await list('a', garden))[0]
+  const end = (await list('a', garden)).find((v) => v.visitTime === base + 109)!
+  const [first, second, tie, forward] = await list('a', rome)
+  assert.equal(first.referringVisitId, start.visitId)
+  assert.equal(second.referringVisitId, first.visitId)
+  assert.equal(end.referringVisitId, second.visitId)
+  assert.equal(tie.referringVisitId, '0')
+  assert.equal(forward.referringVisitId, '0')
+  const bStart = (await list('b', garden))[0]
+  assert.notEqual(start.visitId, bStart.visitId)
+  assert.equal((await list('b', rome))[0].referringVisitId, bStart.visitId)
+  db.visits.forget('a', [{ url: rome, firstVisit: base + 20, lastVisit: base + 20 }])
+  assert.equal((await list('a', rome))[0].referringVisitId, '0')
+  db.visit('a', { url: rome, title: 'Fresh' }, true, base + 20)
+  assert.equal((await list('a', rome))[0].referringVisitId, '0')
+  assert.equal((await list('a', rome))[1].referringVisitId, '0')
+  assert.equal((await list('b', rome))[0].referringVisitId, bStart.visitId)
 })

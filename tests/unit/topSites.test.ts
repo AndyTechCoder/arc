@@ -167,3 +167,70 @@ test('most visited addresses break close ties without giving the whole host a bo
     newer.url,
   )
 })
+
+test('Top Sites credits a chain of visits to its starting page without exposing the destinations', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const other = { url: 'https://near.test/read', title: 'Other' }
+  const c = { url: 'https://third.test/link?priv=1', title: 'Private' }
+  const d = { url: 'https://third.test/note?priv=2', title: 'Another' }
+  const root = { url: 'https://m.journal.example/rome?start=1', title: 'First' }
+  const at = (days: number, hour: number) => {
+    const date = new Date(current)
+    date.setDate(date.getDate() - days)
+    date.setHours(hour, 0, 0, 0)
+    return date.getTime()
+  }
+  const trail = [
+    { url: c.url, time: at(3, 13), fromURL: root.url, fromTime: at(3, 12) },
+    { url: d.url, time: at(1, 9), fromURL: c.url, fromTime: at(3, 13) },
+  ]
+  for (const id of [profile, 'Studio']) {
+    db.visit(id, root, true, at(3, 12), 'typed')
+    db.visit(id, c, true, at(3, 13), 'link')
+    db.visit(id, d, true, at(1, 9), 'link')
+    db.visit(id, other, true, at(2, 9), 'auto_bookmark')
+    db.visit(id, other, true, at(1, 16), 'typed')
+    assert.deepEqual(await db.queryTopSites(id), [other, root])
+  }
+  db.visits.mergeReferrals(profile, trail)
+  assert.deepEqual(await db.queryTopSites(profile), [root, other])
+  assert.deepEqual(await db.queryTopSites('Studio'), [other, root])
+  assert.deepEqual(await db.commandSites(profile), [root.url, other.url])
+  db.visit(profile, page, true, at(2, 12), 'typed')
+  assert.deepEqual(await db.queryTopSites(profile), [page, other])
+  db.removeHistory(profile, c.url)
+  assert.deepEqual(await db.queryTopSites(profile), [other, page])
+  db.removeHistory(profile, root.url)
+  assert.deepEqual(await db.queryTopSites(profile), [other, page])
+})
+
+test('redirects, error pages, new direct visits and synced visits do not promote the referring page', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const other = { url: 'https://near.test/read', title: 'Other' }
+  const base = current - 100
+  db.visit(profile, page, true, base, 'typed')
+  db.visit(profile, other, true, base + 1, 'typed')
+  const rows = [
+    { url: 'https://test.site/a', title: 'Redirect', time: base + 2, indirect: true },
+    { url: 'https://test.site/b', title: 'Error', time: base + 3, failed: true },
+    { url: 'https://test.site/c', title: 'Synced', time: base + 4, remote: true },
+    {
+      url: 'https://test.site/d',
+      title: 'Typed elsewhere',
+      time: base + 5,
+      remote: true,
+      transition: 'typed',
+    },
+    { ...other, time: base + 6, transition: 'typed' },
+  ] as const
+  db.visits.merge(profile, [...rows])
+  db.visits.mergeReferrals(
+    profile,
+    rows.map(({ url, time }) => ({ url, time, fromURL: page.url, fromTime: base })),
+  )
+  assert.deepEqual(await db.queryTopSites(profile), [other, page])
+  db.removeHistory(profile, other.url)
+  assert.deepEqual(await db.queryTopSites(profile), [page])
+})

@@ -1,7 +1,11 @@
 import type { Page } from 'playwright'
+import { DatabaseSync } from 'node:sqlite'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { base, createHistoryFile, garden } from '../chromiumHistory'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { focusNativeWindow } from './nativeMenu'
 import { addStudioProfile } from './studio'
 
@@ -121,14 +125,18 @@ test('a history extension needs a separate grant and sees only its own Profile, 
   expect(await checkVisits(options, d.url)).toMatchObject([{ id: first[0].id, transition: 'typed' }])
   await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   await d.ready('Hotel de Russie')
-  await p.keyboard.press(mod + '+r')
+  // Send the key to the focused page in both native and embedded modes.
+  await d.guestKey('R', [primary])
   await expect
     .poll(() => checkVisits(options, d.url))
     .toMatchObject([{ transition: 'typed' }, { transition: 'reload' }])
   await d.ready('Hotel de Russie')
   await d.guestClick('#link')
   await d.ready('Italian Gardens')
-  expect(await checkVisits(options, d.url + 'next')).toMatchObject([{ transition: 'link' }])
+  const reload = (await checkVisits(options, d.url))[1]
+  expect(await checkVisits(options, d.url + 'next')).toMatchObject([
+    { transition: 'link', referringVisitId: reload.visitId, isLocal: true },
+  ])
   await d.restart()
   const restored = await settings(d, personal.id, id)
   expect((await search(restored)).find((row) => row.url === d.url)).toMatchObject({
@@ -401,4 +409,146 @@ test('an extension declaring only topSites has no full history and loses access 
   const reinstalled = await reviewer(d, profileId, false, false, true)
   expect(reinstalled.id).toBe(id)
   await expect(reinstalled.options.evaluate(() => chrome.topSites.get())).rejects.toThrow()
+})
+
+test('approved extension history preserves referring visits and locality after importing several batches', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const path = join(d.profile, 'Synthetic History')
+  createHistoryFile(path, 512)
+  const file = new DatabaseSync(path)
+  try {
+    file.exec(`
+      ALTER TABLE visits ADD COLUMN from_visit INTEGER;
+      ALTER TABLE visits ADD COLUMN originator_cache_guid TEXT;
+      UPDATE visits SET from_visit=1 WHERE id=5;
+      UPDATE visits SET from_visit=5, originator_cache_guid='synthetic-device-tag' WHERE id=6;
+      UPDATE visits SET from_visit=6 WHERE id>13;
+    `)
+  } finally {
+    file.close()
+  }
+  await d.app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, path)
+  const count = await d.page.evaluate(async (profileId) => {
+    const ticket = crypto.randomUUID()
+    await window.arc.request('chooseHistory', ticket)
+    return window.arc.request('importHistory', { ticket, profileId })
+  }, profileId)
+  expect(count).toMatchObject({ stopped: false, processed: 516, added: 516 })
+  await d.restart()
+  const { id, options } = await reviewer(d, profileId)
+  expect(await denied(options)).toBe(true)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  const rome = 'https://journals.example/rome'
+  const gardens = await checkVisits(options, garden)
+  const [first, second] = await checkVisits(options, rome)
+  const start = gardens.find((v) => v.visitTime === base)!
+  expect(first).toMatchObject({ referringVisitId: start.visitId, isLocal: true })
+  expect(second).toMatchObject({ referringVisitId: first.visitId, isLocal: false })
+  expect(gardens.filter((v) => v.referringVisitId === second.visitId)).toHaveLength(512)
+  await d.page.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId,
+    url: rome,
+  })
+  expect(await checkVisits(options, rome)).toEqual([])
+  expect((await checkVisits(options, garden)).every((v) => v.referringVisitId === '0')).toBe(true)
+})
+
+test('History does not invent a referring visit for a link with no referrer or a typed destination', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const { id, options } = await reviewer(d, profileId)
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { op: 'grantHistory', profileId, id }),
+    { profileId, id },
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('#link').rel='noreferrer'")
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.referrer')).toBe('')
+  await expect
+    .poll(() => checkVisits(options, d.url + 'next'))
+    .toMatchObject([{ referringVisitId: '0' }])
+  await d.guestKey('L', [primary])
+  const bar = d.page.locator('.command input')
+  await bar.fill(d.url + 'elsewhere')
+  await bar.press('Enter')
+  await d.ready('Around Rome')
+  await expect
+    .poll(() => checkVisits(options, d.url + 'elsewhere'))
+    .toMatchObject([{ referringVisitId: '0', transition: 'typed' }])
+})
+
+test('a visit from a typed page changes its rank without adding the link or a redirect to Top Sites', async ({
+  desktop: d,
+}) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/jump') {
+      res.writeHead(302, { Location: '/arrived' })
+      res.end()
+      return
+    }
+    const title = req.url?.slice(1) || 'Home'
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(
+      '<!doctype html><title>' +
+        title +
+        '</title><a id="via" href="/jump">via redirect</a><a id="link" href="/detail">read</a>',
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  try {
+    await d.skip()
+    const profileId = (await d.snapshot()).profiles[0].id
+    const { id, options } = await reviewer(d, profileId, true, false, true)
+    await d.page.evaluate(
+      ({ profileId, id }) => window.arc.request('extensions', { op: 'grantTopSites', profileId, id }),
+      { profileId, id },
+    )
+    const bar = () =>
+      d.page.evaluate((profileId) => window.arc.request('commandSites', profileId), profileId)
+    const sites = () =>
+      options.evaluate(async () => (await chrome.topSites.get()).map((page) => page.url))
+    const row = (name: string) => d.page.locator('.today .side-row.tab').filter({ hasText: name })
+    for (const name of ['Coast', 'City', 'Hills']) {
+      await d.open(origin + '/' + name)
+      await d.ready(name)
+    }
+    const initial = ['Hills', 'City', 'Coast'].map((name) => origin + '/' + name)
+    await expect.poll(bar).toEqual(initial)
+    await row('City').click()
+    await d.ready('City')
+    await d.guestClick('#via')
+    await d.ready('arrived')
+    expect(await sites()).toEqual(initial)
+    await row('Coast').click()
+    await d.ready('Coast')
+    await d.guestClick('#link')
+    await d.ready('detail')
+    const after = [initial[2], initial[0], initial[1]]
+    await expect.poll(bar).toEqual(after)
+    expect(await sites()).toEqual(after)
+    expect(await denied(options)).toBe(true)
+    await d.page.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+      profileId,
+      url: origin + '/detail',
+    })
+    await expect.poll(sites).toEqual(initial)
+    expect(await bar()).toEqual(initial)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })

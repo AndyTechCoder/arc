@@ -419,6 +419,7 @@ test('an Archive Restore into Little Arc retains Back history and its notice tar
   await d.guestKey('W', [primary])
   await expect.poll(async () => (await d.snapshot()).archive.length).toBe(5)
   const { archive } = await d.snapshot()
+  await main.clock.install()
   await main.getByLabel('Library', { exact: true }).click()
   const arriving = d.app.waitForEvent('window')
   const row = main.locator('.library-row').first()
@@ -431,6 +432,11 @@ test('an Archive Restore into Little Arc retains Back history and its notice tar
   expect(info.options.mode).toBe('little')
   expect(info.restoredPageId).toBe(archive[0].tab.pages[0].id)
   await expect(main.getByLabel('Search Archive')).toBeVisible()
+  // Reading for longer than a normal notice lasts in the newly focused
+  // window must still allow returning to the Archive and using its action.
+  await d.waitForWindowFocus(little)
+  await expect(main.locator('.app')).toHaveClass(/inactive/)
+  await main.clock.fastForward(6500)
   await focusNativeWindow(d, main)
   await main.getByRole('button', { name: 'Tab restored to Little Arc. Click to view.' }).click()
   await d.waitForWindowFocus(little)
@@ -494,4 +500,35 @@ test('deleting a Space leaves Clear Archive and its contents only in the owning 
   await sheet.getByRole('button', { name: 'Clear Archive', exact: true }).click()
   await expect.poll(enabled).toBe(false)
   await expect.poll(async () => (await d.snapshot()).archive.length).toBe(0)
+})
+
+test('a Little Arc restore notice expires during a long absence and leaves a new restore alone', async ({
+  desktop: d,
+}) => {
+  await archives(d, true)
+  const main = d.page
+  await main.clock.install()
+  await main.getByLabel('Library', { exact: true }).click()
+  const restore = async (title: string) => {
+    const row = main.locator('.library-row').filter({ hasText: title })
+    await row.hover()
+    await row.getByRole('button', { name: 'Restore Tab' }).click()
+  }
+  const arriving = d.app.waitForEvent('window')
+  await restore('Little')
+  const little = await arriving
+  await d.waitForWindowFocus(little)
+  const old = main.getByRole('button', { name: 'Tab restored to Little Arc. Click to view.' })
+  await expect(old).toBeVisible()
+  await expect(main.locator('.app')).toHaveClass(/inactive/)
+  await main.clock.fastForward(31_500)
+  await expect(old).toHaveCount(0)
+  await focusNativeWindow(d, main)
+  await restore('Rome')
+  const next = main.getByRole('button', { name: 'Tab restored to Work. Click to view.' })
+  await expect(next).toBeVisible()
+  await main.clock.fastForward(5600)
+  await expect(next).toHaveCount(0)
+  await expect(old).toHaveCount(0)
+  await expect(main.getByLabel('Search Archive')).toBeVisible()
 })

@@ -15,7 +15,7 @@ import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
 import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
-import type { VisitKind, VisitAttribution } from '../shared/historyImport'
+import type { VisitKind, VisitAttribution, VisitReferral } from '../shared/historyImport'
 import { VisitLog } from './visits'
 import { forgetSaveDirectory } from './saveDirectory'
 import { BookmarkStore } from './bookmarks'
@@ -31,7 +31,8 @@ import {
 } from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
-import { hasSiteVisits, topSites, type TopSitesAnswer } from './topSites'
+import { hasSiteVisits, topSites } from './topSites'
+import { TopSitesReader } from './topSitesReader'
 import { HistoryCheckpoint } from './historyCheckpoint'
 import { atomicWrite, atomicWriteInParts } from './atomic'
 import { forgetSwitch } from './arcSwitch/receipts'
@@ -346,9 +347,7 @@ const clearable = `profile=? AND started>=? AND ${finished}
 export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
-  private topReader?: HistoryReader
-  private topIdle?: NodeJS.Timeout
-  private topRead?: { profile: ID; rev: number; until: number; sites: Promise<TopSitesAnswer> }
+  private topReader?: TopSitesReader
   private checkpoint?: HistoryCheckpoint
   private readonly transfers = new Map<ID, (before?: Download, after?: Download) => void>()
   private file?: string
@@ -406,7 +405,7 @@ export class LibraryDB {
     prepareSearch(this.db)
     prepareActions(this.db)
     this.offers = new SearchOffers(this.db)
-    this.visits = new VisitLog(this.db)
+    this.visits = new VisitLog(this.db, (id, removed) => this.topReader?.changed(id, removed))
     this.bookmarks = new BookmarkStore(this.db)
     this.readingList = new ReadingLists(this.db)
     const largeShelf =
@@ -520,9 +519,11 @@ export class LibraryDB {
     transition?: VisitKind,
     failed = false,
     attribution?: VisitAttribution,
+    referral?: VisitReferral,
   ) {
     // A final title or location can arrive after will-quit closed SQLite.
-    if (this.db.isOpen) this.visits.record(profile, page, count, now, transition, failed, attribution)
+    if (this.db.isOpen)
+      this.visits.record(profile, page, count, now, transition, failed, attribution, referral)
   }
 
   // A custom engine need not have been used for a search yet. Sample a
@@ -659,31 +660,9 @@ export class LibraryDB {
   // keystroke. Start an independent read-only connection only on demand.
   queryTopSites(profile: ID) {
     if (!this.file) return topSites(this.db, profile)
-    const rev = Number(this.db.prepare('SELECT total_changes() AS n').get()?.n)
-    const cached = this.topRead
-    if (cached?.profile === profile && cached.rev === rev && cached.until > Date.now())
-      return cached.sites
-    this.topReader ??= new HistoryReader(this.file, (q) => searchPages(this.db, q))
-    const sites = this.topReader.extension({ op: 'topSites', profile })
-    const until = Math.min(Date.now() + 30000, new Date().setHours(24, 0, 0, 0))
-    clearTimeout(this.topIdle)
-    this.topRead = { profile, rev, until, sites }
-    void sites.then(
-      () => {
-        if (this.topRead?.sites === sites)
-          this.topIdle = setTimeout(() => this.closeTopSites(), 30000).unref()
-      },
-      () => {
-        if (this.topRead?.sites === sites) this.closeTopSites()
-      },
-    )
-    return sites
-  }
-  private closeTopSites() {
-    clearTimeout(this.topIdle)
-    this.topReader?.close()
-    this.topReader = undefined
-    this.topRead = undefined
+    const path = this.file
+    this.topReader ??= new TopSitesReader(() => new HistoryReader(path, (q) => searchPages(this.db, q)))
+    return this.topReader.query(profile)
   }
 
   saveNavigation(profile: ID, page: ID, url: string, stack: SavedNavigation, now = Date.now()) {
@@ -771,7 +750,6 @@ export class LibraryDB {
   removeHistory(profile: ID, url?: string, since = 0) {
     this.visits.clear(profile, url, since)
     this.offers.forget(profile, url ? [url] : undefined, since)
-    if (this.topRead?.profile === profile) this.topRead.until = 0
   }
 
   get askLittleProfile() {
@@ -831,6 +809,7 @@ export class LibraryDB {
           (SELECT ${key} FROM ${table} WHERE profile=? ORDER BY url LIMIT 384)
       `)
       while (unowned() && remove.run(id).changes) {
+        this.topReader?.changed(id, true)
         await this.afterHistoryBatch()
         await new Promise<void>((ready) => setImmediate(ready))
       }
@@ -1160,7 +1139,7 @@ export class LibraryDB {
   close() {
     this.checkpoint?.close()
     this.reader?.close()
-    this.closeTopSites()
+    this.topReader?.close()
     this.db.close()
   }
 }

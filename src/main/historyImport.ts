@@ -88,13 +88,18 @@ class HistoryJob {
       return
     }
     const id = this.profileId
-    if (!id || !validProfile(this.ctx, id) || !message.rows.length || !this.count)
-      return this.end(true, failed)
+    if (!id || !validProfile(this.ctx, id) || !this.count) return this.end(true, failed)
     try {
-      this.progress.added += this.ctx.library.visits.merge(id, message.rows)
-      this.progress.processed += message.rows.length
-      if (this.progress.processed >= this.count)
-        return this.end(false, undefined, message.suggestedSites)
+      if ('rows' in message) {
+        if (!message.rows.length || this.progress.processed + message.rows.length > this.count)
+          return this.end(true, failed)
+        this.progress.added += this.ctx.library.visits.merge(id, message.rows)
+        this.progress.processed += message.rows.length
+      } else {
+        if (this.progress.processed !== this.count) return this.end(true, failed)
+        if ('done' in message) return this.end(false, undefined, message.suggestedSites)
+        this.ctx.library.visits.mergeReferrals(id, message.referrals)
+      }
       if (performance.now() - this.lastProgress > 100) {
         send(this.ctx, 'historyImportProgress', this.progress)
         this.lastProgress = performance.now()
