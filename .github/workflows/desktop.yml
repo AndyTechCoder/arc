@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify fill restrictions on Mac and measure the native hover after Peek
+      - name: Measure Mac Retina title tracking and developer labels and confirm native overlay cleanup
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test nativePages.spec.ts savedData.spec.ts extensionPrivacy.spec.ts --repeat-each=2 -g 'a transient compositor loss|locking a fill chooser|restriction received during address review|extension autofill limits update|earlier privacy approvals' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test retinaTitle5062.spec.ts nativePages.spec.ts sidebarDetails.spec.ts -g 'measure Retina navigation and developer title samples|a transient compositor loss|scaled page behind Peek|a pinned tab marks navigation' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
