@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
-import { virtualDisplay } from './windowCapture'
+import { virtualDisplay, windowPixel } from './windowCapture'
 import { searchAction } from './searchActions'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
@@ -305,6 +305,19 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
   )
   if (process.platform === 'darwin') {
     await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
+    await expect(keycap('Next Tab')).toHaveText('⌥⌘↓')
+    if (await p.evaluate(() => devicePixelRatio === 1)) {
+      // Measure the snapped edges. The right edge stays fixed as a
+      // second modifier adds room to the left of the shortcut.
+      const bounds = await Promise.all(
+        ['Close Tab', 'Next Tab'].map(async (name) => {
+          const { x, width } = (await keycap(name).boundingBox())!
+          return [Math.round(x + width), Math.round(x + width) - Math.round(x)]
+        }),
+      )
+      expect(bounds[1][0]).toBe(bounds[0][0])
+      expect(bounds.map(([, width]) => width)).toEqual([38, 51])
+    }
     await expect(keycap('New Folder…')).toHaveCount(0)
     await expect(keycap('Reveal Current Tab')).toHaveText('⌃␣')
     await expect(keycap('Reveal Current Tab')).toHaveAttribute('aria-label', '⌃Space')
@@ -384,6 +397,19 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
       'Toggle Developer Mode': 'commandHammer',
     })
   }
+  // On macOS, WindowServer can still be displaying the unscoped New
+  // Tab frame here. Wait for the brown Actions pill to reach the screen.
+  const pill = (await p.locator('.scope[data-actions]').boundingBox())!
+  await expect
+    .poll(async () => {
+      const [red, , blue] = await windowPixel(
+        d,
+        Math.round(pill.x + 5),
+        Math.round(pill.y + pill.height / 2),
+      )
+      return red - blue
+    })
+    .toBeGreaterThan(12)
   await d.snap(info.outputPath('actions-pinned.png'))
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
   await expect(rows.nth(5)).toBeInViewport({ ratio: 1 })

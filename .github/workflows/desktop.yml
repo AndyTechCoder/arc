@@ -135,8 +135,8 @@ jobs:
           ARC_TEST_VIRTUAL_SCREEN: '1'
         run: |
           xvfb-run -a -s '-screen 0 3200x2000x24' node_modules/.bin/playwright test \
-            toolbarColor.spec.ts favoriteTint.spec.ts emptyCard.spec.ts peek.spec.ts \
-            -g 'the toolbar centers|the bar waits for load|selected Favorites borrow their rim|Easels and Notes let the Space|Peek follows the measured' \
+            toolbarColor.spec.ts favoriteTint.spec.ts emptyCard.spec.ts peek.spec.ts switcher.spec.ts \
+            -g 'the toolbar centers|the bar waits for load|selected Favorites borrow their rim|Easels and Notes let the Space|Peek follows the measured|two Recent Tabs use the neutral' \
             --reporter=list --output=test-windows/scaled
       # Only the shards that exercise translation need the two real packs.
       # Use the same assignment as the browser run even when files move.

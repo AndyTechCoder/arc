@@ -4942,3 +4942,9 @@ The [picker and palette](../src/shared/colors.ts) reproduced 216 reported extend
 In light appearance, the field selection, current command and pointer highlight use 40%, 50% and 20% of the deepest tone over white. In dark appearance, the current command uses 65% of that tone over 45% white. Hover uses 35% over 20% white. The two layers have a combined opacity of 80.75% and 48%, respectively. An explicit saved color still takes priority.
 
 The [browser test](../tests/e2e/gamut.spec.ts) starts from a single gold stop without a primary or semantic palette and paints the computed selection, row and Developer toolbar colors on a canvas. The first two follow appearance. The Developer toolbar keeps the dark focus over black in both cases.
+
+### 0.110.0 · Recent Tabs and shortcut widths
+
+The [two-tab reference](https://github.com/crabrowser/cra/issues/1526) has a 791 px frame at 2×. The test originally checked a 2× viewport on a 1× desktop. Running it with the whole browser at 2× showed a 790 px frame. The dark backing layer now starts at a whole 396 pt before scaling to its final width. Both paths show the same outer pixel, inset line, 315 px first thumbnail and 316 px second thumbnail. The [double-scale job](../.github/workflows/desktop.yml) includes this [test](../tests/e2e/switcher.spec.ts).
+
+I measured [Close Tab and Next Tab in Actions](https://github.com/crabrowser/cra/issues/3208) against [seven variations on an Intel Mac](https://github.com/AndyTechCoder/arc/actions/runs/52921989263). At 1×, ⌘W and ⌘D were about one pixel too far right and ⌥⌘↓ about two. The [shortcut style](../src/ui/command/command.css) now uses the regular Mac padding with additional letter spacing for a second modifier. The two longer keycaps span 38 and 51 pixels and share their right edge. The [test](../tests/e2e/commandActions.spec.ts) also checks that the Actions pill has reached the screen before taking the sample.

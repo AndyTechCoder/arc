@@ -24,7 +24,13 @@ import {
   Star,
   X,
 } from 'lucide-react'
-import { actionBinding, commandsById, isDocumentEdit, keyFor, shortcutText } from '../../shared/commands'
+import {
+  actionBinding,
+  commandsById,
+  isDocumentEdit,
+  keyFor,
+  shortcutParts,
+} from '../../shared/commands'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { semanticColor } from '../../shared/gamut'
@@ -166,10 +172,16 @@ function ActionKeys({ id }: { id: string }) {
     (isDocumentEdit(id) && id !== 'pasteMatch') || id === 'undo' || id === 'redo'
       ? (commandsById.get(id)?.key ?? '')
       : keyFor(binding, keys, isMac())
-  const text = shortcutText(stroke, isMac())
-  if (isMac() && stroke.endsWith('+Space'))
-    return <kbd aria-label={text}>{text.replace(/Space$/, '␣')}</kbd>
-  return text ? <kbd>{text}</kbd> : null
+  const mac = isMac()
+  const parts = shortcutParts(stroke, mac)
+  if (!parts.length) return null
+  const text = parts.join(mac ? '' : '+')
+  const space = mac && stroke.endsWith('+Space')
+  return (
+    <kbd data-chord={(mac && parts.length > 2) || undefined} aria-label={space ? text : undefined}>
+      {space ? text.replace(/Space$/, '␣') : text}
+    </kbd>
+  )
 }
 
 function identity(result: Result) {
