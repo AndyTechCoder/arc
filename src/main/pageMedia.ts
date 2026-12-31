@@ -437,9 +437,15 @@ export function picture(
   }
   const prior = operations.get(guest)
   if (action === 'return' && !prior) return Promise.resolve(false)
-  const next = (prior ?? Promise.resolve(false))
+  const next: Promise<boolean> = (prior ?? Promise.resolve(false))
     .then(async (active) => {
-      if (action === 'leave' && (!(await run('eligible')) || (covered && !covered()))) return false
+      if (action === 'leave') {
+        // The user can return to this tab while its renderer is still
+        // answering, or while a previous change is finishing. A newer
+        // intent owns the player. Never activate a page on a stale reply.
+        if (operations.get(guest) !== next || !(await run('eligible'))) return false
+        if (operations.get(guest) !== next || (covered && !covered())) return false
+      }
       if (action === 'return' && !active) return false
       return run(action)
     })

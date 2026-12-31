@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify sidebar controls, native window action targets and Finder reference drops on Mac
+      - name: Verify delayed automatic playback requests and measure floating controls on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test corners.spec.ts dock.spec.ts tooltip.spec.ts sidebarScroll.spec.ts switcher.spec.ts refresh.spec.ts musicFavorite.spec.ts externalDrop.spec.ts media.spec.ts -g 'the header, dock and tab|sidebar and Library curves|the address and selected row|holding the Library|Space’s hover|Developer Mode matches|native window buttons return|a split speaker|split audio|Finder file references|Tab exposes the close action|a tab title tip stays put|Archive and Library tips|the AppKit video controls pinch' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test pipSpeed5449.spec.ts media.spec.ts corners.spec.ts dock.spec.ts -g 'measure video and control presentation|returning before a video|window Picture in Picture follows a hidden video|automatic picture in picture follows the visible video|automatic video return on|the AppKit video controls receive native clicks|the AppKit video controls can pause without|the AppKit video controls stay attached|the AppKit video controls pinch|the AppKit video controls track a lower left|sidebar and Library curves|holding the Library|the header, dock and tab' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
