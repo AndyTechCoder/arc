@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac link formats and new Profile names throughout a switch
+      - name: Verify grouped Mac site settings and in-page provider menus
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts commandEditing.spec.ts pasteAndGo.spec.ts -g 'Switch distinguishes matching|Switch keeps a renamed copy|Switch from Arc during setup|the switch receipt opens only|Copy URL|Paste URL as New Tab|Paste and Go on Mac' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test siteControls.spec.ts siteDetails.spec.ts allSites.spec.ts browserSettings.spec.ts thirdPartyCookies.spec.ts pageZoom.spec.ts pdfDocuments.spec.ts protocolHandlers.spec.ts siteLists.spec.ts siteExceptions.spec.ts -g 'All sites|a site pattern blocks|cookie explanations|site details uses the Chromium|All Site Settings opens|an empty usage count|Site Details can measure quota|Site Details respects|Zoom levels and PDF|Protocol handlers use|site actions menu follows|a host shares zoom|web calendar providers|Download PDFs survives|incoming mail asks|Incognito cannot read' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

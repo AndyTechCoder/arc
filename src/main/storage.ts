@@ -559,6 +559,28 @@ export class LibraryDB {
     return result
   }
 
+  // Local candidates for All sites. Read only the leading part of each
+  // address in recency order. No titles, favicons, paths or query strings
+  // are sent to Settings.
+  siteActivity(profile: ID) {
+    const activity = new Map<string, number>()
+    const rows = this.db
+      .prepare(
+        `
+      SELECT substr(url, 1, 512) AS address, visits
+      FROM history WHERE profile=? ORDER BY lastVisit DESC LIMIT 2048
+    `,
+      )
+      .iterate(profile)
+    for (const { address, visits } of rows) {
+      if (typeof address !== 'string' || (address.length >= 512 && address.indexOf('/', 8) < 0)) continue
+      const origin = webURL(address)?.origin
+      if (origin && typeof visits === 'number' && visits > 0)
+        activity.set(origin, (activity.get(origin) ?? 0) + visits)
+    }
+    return activity
+  }
+
   history(profile: ID, query = '', limit = 100, offset = 0, ranked = false): HistoryEntry[] {
     return historySearch(this.db, { profileId: profile, query, limit, offset, ranked })
   }

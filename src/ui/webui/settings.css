@@ -387,10 +387,16 @@
   transform: translate(calc(var(--ws-travel) + var(--ws-center)), -50%);
   background: var(--ws-bg);
 }
+/* The subpage fills the scroll area below the header. Its footer
+   belongs inside the surface, even when only one setting is visible. */
+.ws-column:has(> .ws-subpage) {
+  height: 100%;
+  padding-bottom: 0;
+}
 .ws-subpage {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  padding-bottom: 20px;
+  min-height: 100%;
+  border-radius: 0;
+  padding-bottom: 60px;
 }
 .ws-row.ws-toprow {
   min-height: 56px;
@@ -664,7 +670,7 @@
 .ws-site-details .ws-row:has(.ws-detail) {
   padding-block: 12px;
 }
-.ws-site-details .ws-row select {
+:is(.ws-site-details .ws-row, .ws-site-sort) select {
   appearance: none;
   width: 200px;
   color: var(--ws-site-ink);
@@ -676,10 +682,10 @@
   height: 36px;
   flex: none;
 }
-.web-settings[data-dark='true'] .ws-site-details select {
+.web-settings[data-dark='true'] :is(.ws-site-details, .ws-site-sort) select {
   border-color: #757575;
 }
-.ws-site-details .ws-row:has(select)::after {
+:is(.ws-site-details .ws-row:has(select), .ws-site-sort)::after {
   content: '';
   position: absolute;
   right: 10px;
@@ -691,25 +697,25 @@
   clip-path: polygon(0 0, 100% 0, 50% 100%);
   pointer-events: none;
 }
-.web-settings[data-dark='true'] .ws-site-details .ws-row:has(select)::after {
+.web-settings[data-dark='true'] :is(.ws-site-details .ws-row:has(select), .ws-site-sort)::after {
   background: #9aa0a6;
 }
 .ws-site-details select:disabled,
 .ws-site-details .ws-row:has(select:disabled)::after {
   opacity: 0.6;
 }
-.ws-site-details .ws-row select option {
+:is(.ws-site-details .ws-row, .ws-site-sort) select option {
   color: var(--ws-site-ink);
   background: var(--ws-card);
 }
-.ws-site-details .ws-row select:enabled:hover {
+:is(.ws-site-details .ws-row, .ws-site-sort) select:enabled:hover {
   background-color: var(--ws-hover);
 }
 @media (forced-colors: active) {
-  .ws-site-details .ws-row select {
+  :is(.ws-site-details .ws-row, .ws-site-sort) select {
     appearance: auto;
   }
-  .ws-site-details .ws-row:has(select)::after {
+  :is(.ws-site-details .ws-row:has(select), .ws-site-sort)::after {
     display: none;
   }
 }
@@ -829,7 +835,7 @@
     padding-left: 0;
     gap: 10px;
   }
-  .ws-site-details .ws-row select {
+  :is(.ws-site-details .ws-row, .ws-site-sort) select {
     max-width: 48%;
     padding-left: 6px;
   }
@@ -2418,5 +2424,244 @@
   }
   .ws-exception-icon {
     margin-right: 8px;
+  }
+}
+
+/* Chromium All sites. Inset the list by 40 points and add one more
+   indent for the individual origins in an expanded domain. */
+.ws-all-sites {
+  color: var(--ws-site-ink);
+  padding: 0 40px;
+  min-width: 0;
+}
+.ws-site-sort,
+.ws-stored-total {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -4px;
+  min-height: 36px;
+}
+.ws-site-sort {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.web-settings .ws-site-sort select {
+  max-width: min(200px, 100cqw - 156px);
+  min-width: 88px;
+}
+.ws-stored-total {
+  margin-top: 22px;
+  margin-bottom: 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ws-stored-total > span {
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.ws-stored-total > button {
+  flex: none;
+}
+.ws-stored-empty {
+  padding: 16px 20px;
+  color: var(--ws-site-label);
+}
+.ws-stored-group {
+  content-visibility: auto;
+  /* The separator is outside the content box. A taller placeholder
+     shifts Back navigation by one point per unrendered row. */
+  contain-intrinsic-block-size: auto 57px;
+}
+.ws-stored-group:has(.ws-stored-row[data-nested]) {
+  content-visibility: visible;
+}
+.ws-stored-group + .ws-stored-group,
+.ws-stored-row + .ws-stored-row {
+  border-top: 1px solid var(--ws-line);
+}
+.ws-stored-row {
+  min-height: 57px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ws-stored-row[data-nested] {
+  margin-left: 60px;
+  min-height: 49px;
+}
+.ws-stored-site {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 16px;
+  text-align: left;
+  min-height: inherit;
+  color: inherit;
+}
+.web-settings .ws-stored-site:disabled {
+  /* Cookie-only scopes have no settings link. Their counts and names
+     are data and need the same contrast as the other rows. */
+  opacity: 1;
+  cursor: default;
+}
+.ws-stored-site .ws-exception-icon {
+  margin-right: 0;
+}
+.ws-stored-site::after {
+  content: '';
+  flex: 0 0 1px;
+  height: 32px;
+  background: var(--ws-line);
+}
+.ws-stored-site > svg {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 50%;
+}
+.ws-stored-site[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.ws-stored-site:enabled:hover > svg {
+  background: var(--ws-hover);
+}
+.ws-stored-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 21px;
+}
+.ws-stored-info {
+  color: var(--ws-site-label);
+}
+.ws-stored-row[data-nested] .ws-stored-text {
+  display: flex;
+  gap: 8px;
+}
+.ws-stored-row[data-nested] .ws-stored-info {
+  flex: none;
+}
+.ws-stored-row .ws-remove-site > svg {
+  color: var(--ws-site-ink);
+  width: 20px;
+  height: 20px;
+}
+.ws-all-sites > .ws-site-list,
+.ws-all-sites > h3 {
+  margin-inline: -20px;
+}
+.web-settings .ws-all-sites > h3 {
+  margin: 20px 0 8px;
+}
+.ws-remove-sites p[role='alert'] {
+  padding-top: 16px;
+}
+.web-settings .ws-remove-sites h2 {
+  overflow-wrap: anywhere;
+  line-height: 20px;
+}
+.ws-remove-sites p {
+  line-height: 20px;
+  padding-bottom: 4px;
+}
+.ws-remove-sites ul {
+  padding-top: 8px;
+}
+@container web-settings (max-width:620px) {
+  .ws-all-sites {
+    padding-inline: 20px;
+  }
+  .ws-stored-row[data-nested] {
+    margin-left: 24px;
+    min-height: 57px;
+  }
+  .ws-stored-row[data-nested] .ws-stored-text {
+    display: grid;
+    gap: 0;
+  }
+  .ws-stored-site {
+    gap: 8px;
+  }
+  .ws-stored-row {
+    gap: 4px;
+  }
+}
+@container web-settings (max-width:360px) {
+  .ws-stored-row[data-nested] {
+    margin-left: 12px;
+  }
+  .ws-stored-row[data-nested] .ws-exception-icon {
+    display: none;
+  }
+}
+
+/* Short site-settings lists use Chromium's list-frame inset. Place
+   the values and the action in separate columns, including at 2x. */
+.ws-saved-sites {
+  margin: 0 20px 0 60px;
+  min-width: 0;
+  color: var(--ws-site-ink);
+}
+.ws-saved-sites > .ws-row {
+  min-height: 48px;
+  padding: 0;
+  line-height: 20px;
+}
+.ws-saved-sites > .ws-row + .ws-row {
+  border-top: 1px solid var(--ws-line);
+  min-height: 49px;
+}
+.ws-saved-sites .ws-row:has(.ws-detail) {
+  padding-block: 8px;
+}
+.ws-saved-sites .ws-name {
+  min-width: 0;
+}
+.ws-saved-sites .ws-name bdi {
+  display: block;
+}
+.ws-saved-sites .ws-exception-icon {
+  margin-right: 0;
+}
+.web-settings:is([data-route='content/pdfDocuments'], [data-route='handlers'])
+  .ws-subpage[data-permission-page]
+  > .ws-explanation:has(+ .ws-radios),
+.ws-subpage[data-permission-page] > .ws-explanation:has(+ .ws-zoom-levels) {
+  padding-bottom: 0;
+}
+.ws-zoom-value {
+  margin-right: 16px;
+  color: var(--ws-second);
+}
+.ws-zoom-empty {
+  display: block;
+  padding-top: 15px;
+}
+.ws-handler-group {
+  margin-top: 15px;
+}
+.web-settings .ws-subpage[data-permission-page] .ws-handler-group h3 {
+  color: var(--ws-second);
+  font-weight: 400;
+  margin-bottom: 15px;
+}
+@container web-settings (max-width:490px) {
+  .ws-saved-sites {
+    margin-left: 20px;
+  }
+  .ws-zoom-value {
+    margin-right: 0;
+  }
+}
+@container web-settings (max-width:340px) {
+  .ws-saved-sites .ws-row {
+    gap: 8px;
+  }
+  .ws-saved-sites .ws-exception-icon {
+    display: none;
   }
 }

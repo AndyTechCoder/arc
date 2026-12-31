@@ -261,7 +261,8 @@ test('cookie explanations fold independently of saved choices and filtering stay
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await container.getByRole('button', { name: 'See all site data and permissions' }).click()
-  await expect(container.getByRole('textbox', { name: 'Search sites' })).toBeVisible()
+  await expect(container).toHaveAttribute('data-route', 'content/all')
+  await expect(container.getByRole('searchbox', { name: 'Filter sites on page' })).toBeVisible()
 })
 
 for (const cancel of [true, false]) {

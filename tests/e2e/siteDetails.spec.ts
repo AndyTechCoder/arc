@@ -450,7 +450,7 @@ test('a site pattern blocks an entire host family and an exact site can opt back
   await form.getByRole('button', { name: 'Cancel' }).click()
   await d.snap(info.outputPath('site-pattern.png'))
   await d.open('arc://settings/content/all')
-  await web.getByLabel('Search sites').fill('localhost')
+  await web.getByRole('searchbox', { name: 'Filter sites on page' }).fill('localhost')
   await web.getByRole('button', { name: pattern, exact: true }).click()
   await expect(web.getByRole('button', { name: 'Remove block for JavaScript' })).toBeVisible()
   const check = async (target: string, allowed: boolean) => {
