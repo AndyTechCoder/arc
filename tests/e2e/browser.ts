@@ -300,7 +300,10 @@ export class Desktop {
     return this.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).data)
   }
   async open(url = this.url) {
-    await this.page.locator('button.new-tab,.side-row.new-tab').first().click()
+    // Opening the Command Bar doesn't navigate the test window. A
+    // startup navigation can still be pending in a guest. Wait for the
+    // actual combobox in enter() instead of that unrelated document.
+    await this.page.locator('button.new-tab,.side-row.new-tab').first().click({ noWaitAfter: true })
     await this.enter(url)
   }
   async enter(value: string) {
