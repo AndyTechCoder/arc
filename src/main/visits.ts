@@ -27,7 +27,10 @@ export class VisitLog {
   private scores: VisitScores
   private adjustment: StatementSync
   private referral: StatementSync
-  constructor(private db: DatabaseSync) {
+  constructor(
+    private db: DatabaseSync,
+    private changed: (profile: ID, removed: boolean) => void,
+  ) {
     db.exec('PRAGMA foreign_keys=ON')
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='visitLog'").get()) {
       this.transaction(() =>
@@ -188,6 +191,7 @@ export class VisitLog {
       }
       this.days.update(profile, page.url, page.title, count, now)
     })
+    this.changed(profile, false)
     // Only committed, counted navigations emit a visit. Retitling a page,
     // resuming a tab and importing an old library don't replay activity.
     const notify = count && this.listeners.get(profile)
@@ -278,6 +282,7 @@ export class VisitLog {
       }
       flush()
     })
+    if (added) this.changed(profile, false)
     return added
   }
 
@@ -289,6 +294,7 @@ export class VisitLog {
       for (const { url, time, fromURL, fromTime } of pairs)
         added += Number(this.referral.run(profile, url, time, fromURL, fromTime).changes)
     })
+    if (added) this.changed(profile, false)
     return added
   }
 
@@ -356,6 +362,7 @@ export class VisitLog {
       deleted = this.refresh(profile, urls)
       this.forgetSuggestions(profile, urls)
     })
+    if (urls.size) this.changed(profile, true)
     this.removed(profile, deleted)
     return urls
   }
@@ -377,6 +384,7 @@ export class VisitLog {
       deleted = this.refresh(profile, urls)
       this.forgetSuggestions(profile, urls)
     })
+    if (urls.size) this.changed(profile, true)
     this.removed(profile, deleted)
     return urls
   }
@@ -427,6 +435,7 @@ export class VisitLog {
       this.db.prepare('DELETE FROM actionUsage WHERE profile=? AND touched>=?').run(profile, since)
       this.db.prepare('DELETE FROM navigation WHERE profile=? AND touched>=?').run(profile, since)
     })
+    this.changed(profile, true)
     this.removed(profile, deleted, !url && since <= 0)
   }
 }
