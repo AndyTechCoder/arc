@@ -119,7 +119,7 @@ test('Profile Preferences selects the active Profile in a new and an existing Se
 }) => {
   await studio(d)
   const opened = d.app.waitForEvent('window')
-  await choose(d, 'Profile Preferences')
+  await choose(d, 'Open Profile Preferences')
   const settings = await opened
   const selected = settings.locator('.profile-list [aria-pressed=true]')
   await expect(selected).toHaveAttribute('aria-label', /^Studio /)
@@ -132,7 +132,7 @@ test('Profile Preferences selects the active Profile in a new and an existing Se
   })
   await main.dispose()
   await d.waitForWindowFocus(d.page)
-  await choose(d, 'Profile Preferences')
+  await choose(d, 'Open Profile Preferences')
   await expect(selected).toHaveAttribute('aria-label', /^Studio /)
 })
 
@@ -188,7 +188,7 @@ test('the Actions scope puts a more recent command first after reopening the bro
       }),
     profileId,
   )
-  await choose(d, 'View Downloads')
+  await choose(d, 'View Downloads…')
   await expect
     .poll(() =>
       d.page.evaluate(async (profileId) => {
@@ -201,7 +201,7 @@ test('the Actions scope puts a more recent command first after reopening the bro
   await d.page.keyboard.press(mod + '+t')
   await d.page.locator('.command input').press('Tab')
   await expect(d.page.locator('.command .scope')).toHaveText('Actions')
-  await expect(d.page.locator('.result.selected strong').first()).toHaveText('View Downloads')
+  await expect(d.page.locator('.result.selected strong').first()).toHaveText('View Downloads…')
   await expect(d.page.locator('.result-main strong').nth(1)).toHaveText('View History')
 })
 
@@ -228,7 +228,7 @@ test('Actions scrolls to the end of the command list and alternate menu names ru
   expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(1000)
   await field.fill('CLEAR TABS')
   const first = list.locator('.result.selected strong').first()
-  await expect(first).toHaveText('Clear Unpinned Tabs')
+  await expect(first).toHaveText('Clear Today')
   await expect(first).toBeInViewport()
   await field.fill('mini window')
   await expect(first).toHaveText('New Little Arc Window')
@@ -292,6 +292,13 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
     .poll(async () => (await box.locator('.result-main strong').allTextContents()).slice(0, 5))
     .toEqual(labels)
   await expect(p.locator('.command-leading')).toBeVisible()
+  const keycap = (name: string) =>
+    rows.filter({ has: p.getByText(name, { exact: true }) }).locator('kbd')
+  await expect(keycap('Settings')).toHaveCount(0)
+  await expect(keycap('Open General Preferences')).toHaveText(
+    process.platform === 'darwin' ? '⌘,' : 'Ctrl+,',
+  )
+  if (process.platform === 'darwin') await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
   await expect(box).toHaveCSS('height', '264px')
   await expect(rows.nth(4)).toBeInViewport({ ratio: 1 })
   await expect(rows.nth(5)).not.toBeInViewport({ ratio: 0.2 })

@@ -209,3 +209,35 @@ test('Reading List actions belong to regular and blank windows and saving needs 
       !entries(windowMode, true).some((k) => ['action:readingList', 'action:saveReading'].includes(k)),
     )
 })
+
+test('Actions uses the Command Bar titles while the old menu and editor terms stay searchable', () => {
+  const { data, space, run } = actions()
+  openTab(data, 'https://example.test/', { spaceId: space.id, zone: 'pinned' })
+  openTab(data, 'https://actions.example/', { spaceId: space.id, zone: 'today' })
+  const titles = new Map(run('').map((row) => [resultKey(row), row.title]))
+  for (const [id, title, alias] of [
+    ['settings:General', 'Open General Preferences', 'General Preferences'],
+    ['settings:Profiles', 'Open Profile Preferences', 'Profile Preferences'],
+    ['settings:Icon', 'Open App Icon', 'App Icon Preferences'],
+    ['settings:Advanced', 'Open Advanced Preferences', 'Advanced Preferences'],
+    ['create:Figma File', 'New Figma Document', 'New Figma File'],
+    ['save', 'Save Page As', 'Save Page As…'],
+    ['console', 'JavaScript Console', 'Toggle Console'],
+    ['network', 'Network Inspector', 'Toggle Network Panel'],
+    ['downloads', 'View Downloads…', 'View Downloads'],
+    ['clearToday', 'Clear Today', 'Clear Unpinned Tabs'],
+    ['collapsePins', 'Collapse Pinned Tabs', 'Collapse Pinned Section'],
+    ['shareArc', 'Share Arc', 'Gift Arc to a Friend'],
+    ['share', 'Share URL', 'Share…'],
+  ]) {
+    const key = 'action:' + id
+    assert.equal(titles.get(key), title, id)
+    assert.equal(resultKey(run(title)[0]), key, title)
+    assert.ok(
+      run(alias).some((row) => resultKey(row) === key),
+      alias,
+    )
+  }
+  assert.equal(shortcutIndex.get('clearToday')?.title, 'Clear Unpinned Tabs')
+  assert.equal(shortcutIndex.get('console')?.title, 'Toggle Console')
+})

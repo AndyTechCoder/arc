@@ -390,6 +390,30 @@ const splitRequired = new Set([
 ])
 const startingActions = ['close', 'closeWindow', 'sidebar', 'nextTab', 'reopen']
 const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBottom']
+// The same operation can have different names in the Command Bar,
+// app menu and shortcut editor. Keep the underlying action ID stable for
+// saved picks and custom bindings. Both spellings should find the row.
+const barTitles: Readonly<Record<string, string>> = {
+  'settings:Icon': 'Open App Icon',
+  'settings:General': 'Open General Preferences',
+  'settings:Advanced': 'Open Advanced Preferences',
+  'settings:Profiles': 'Open Profile Preferences',
+  'create:Figma File': 'New Figma Document',
+  console: 'JavaScript Console',
+  network: 'Network Inspector',
+  defaultBrowser: 'Set as Default Browser',
+  downloads: 'View Downloads…',
+  archive: 'View Archive…',
+  media: 'View Media…',
+  boosts: 'View Boosts…',
+  clearToday: 'Clear Today',
+  collapsePins: 'Collapse Pinned Tabs',
+  expandPins: 'Expand Pinned Tabs',
+  save: 'Save Page As',
+  routes: 'Air Traffic Control',
+  shareArc: 'Share Arc',
+  share: 'Share URL',
+}
 function actionTitle(args: Query, action: Command) {
   const { id } = action
   const tab = tabById(args.data, args.currentId)
@@ -492,7 +516,7 @@ function actionTitle(args: Query, action: Command) {
   }
   if (id === 'reset' && tab && !activePage(tab).home) return
   if (id === 'mute' && tab) return activePage(tab).muted ? 'Unmute Tab' : 'Mute Tab'
-  return action.title
+  return barTitles[id] ?? action.title
 }
 
 // An open tab can lead for a single word anywhere in its title, including
@@ -1065,6 +1089,7 @@ export function matches(args: Query): Result[] {
       let score = q
         ? Math.max(
             matchScore(q, title),
+            barTitles[action.id] ? matchScore(q, action.title) : 0,
             matchScore(q, aliases) * 0.9,
             phraseScore(action.id, phrase, actionsOnly),
           )
