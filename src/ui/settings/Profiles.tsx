@@ -9,6 +9,7 @@ import { defaultChoice, offersSuggestions, removeSearch, setSearchActive } from 
 import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
 import { setProfileEngine } from './searchEngine'
 import { archivePeriod, newProfile, removeDocument } from '../../shared/workspace'
+import { useSearchOffers } from './useSearchOffers'
 import { useSearchEditor } from './useSearchEditor'
 import type { Profile } from '../../shared/types'
 import {
@@ -35,6 +36,7 @@ function change(id: string, edit: (p: Profile) => void) {
 }
 
 function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
+  const { offers, review } = useSearchOffers(p)
   const { draft, edit, change: update, cancel, save, stale, error } = useSearchEditor(p)
   return (
     <Sheet
@@ -119,6 +121,31 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
                 </Row>
               ))}
             </Card>
+          )}
+          {!!offers.length && (
+            <>
+              <p>Inactive shortcuts</p>
+              <Card className="search-settings-list">
+                {offers.map((site) => (
+                  <Row key={site.id} label={site.name}>
+                    <kbd title={site.template}>{site.keyword}</kbd>
+                    <button
+                      className="pref-button"
+                      aria-label={'Activate ' + site.name + ' (' + site.keyword + ')'}
+                      onClick={() => void review(site, 'activate')}
+                    >
+                      Activate
+                    </button>
+                    <IconButton
+                      label={'Remove ' + site.name + ' (' + site.keyword + ')'}
+                      onClick={() => void review(site, 'dismiss')}
+                    >
+                      <Trash2 size={14} />
+                    </IconButton>
+                  </Row>
+                ))}
+              </Card>
+            </>
           )}
           <div className="actions">
             <button className="secondary" onClick={() => edit()}>

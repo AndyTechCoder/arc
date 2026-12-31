@@ -42,6 +42,21 @@ const engines = [
   ['open.spotify.com', 'Spotify', 'https://open.spotify.com/search/%s', '#13883e'],
 ] as const
 
+// A large Switch may have thousands of custom destinations. Build the
+// exclusion set once per list, including any renamed provider that
+// already uses a site's suggested results host.
+export function unclaimedSearches(saved: SiteSearch[], offers: SiteSearch[]) {
+  if (!offers.length) return offers
+  const keys = new Set<string>()
+  const ids = new Set<string>()
+  for (const item of saved) {
+    ids.add(item.id)
+    keys.add(item.keyword.toLowerCase())
+    keys.add(hostOf(item.template))
+  }
+  return offers.filter((site) => !ids.has(site.id) && !keys.has(site.keyword))
+}
+
 export function builtinSiteName(host: string) {
   return engines.find(([keyword]) => host === keyword)?.[1]
 }

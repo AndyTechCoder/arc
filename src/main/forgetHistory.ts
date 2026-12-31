@@ -23,6 +23,7 @@ export function forgetHistory(ctx: WindowContext, profile: string, request: Dele
     urls = ctx.library.visits.forget(profile, request.rows, request.searchesOnly)
   else if ('start' in request) urls = ctx.library.visits.forgetRange(profile, request.start, request.end)
   else ctx.library.removeHistory(profile, undefined, request.since)
+  if (urls && !('url' in request)) ctx.library.offers.forget(profile, urls)
   if (urls && !urls.size) return
   clearPreviews(ctx, profile, urls)
   clearNavigation(ctx, profile, urls)

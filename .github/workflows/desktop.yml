@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify reading positions and early interactions through relaunch and Back
+      - name: Verify inactive Site Search discovery and history deletion on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test scrollHistory.spec.ts --repeat-each=2 -g '.' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test searchDiscovery.spec.ts --repeat-each=2 -g '.' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

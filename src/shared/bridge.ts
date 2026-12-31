@@ -11,6 +11,7 @@ import type {
   Mode,
   Page,
   SearchEngine,
+  SiteSearch,
   Workspace,
   Zone,
 } from './types'
@@ -544,6 +545,8 @@ export interface Requests {
     import('./bookmarks').BookmarkReply,
   ]
   visits: [import('./visits').HistoryPageQuery, import('./visits').HistoryPageResults]
+  searchOffers: [{ profileId: ID }, SiteSearch[]]
+  reviewSearchOffer: [{ profileId: ID; id: ID; op: 'activate' | 'dismiss' }, boolean]
   forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[]; searchesOnly?: boolean }, void]
   history: [
     { profileId: ID; query?: string; limit?: number; offset?: number; ranked?: boolean },
@@ -856,6 +859,7 @@ export interface Events {
     window?: import('./arcSwitch').SwitchWindow
   }
   historyImportProgress: import('./historyImport').HistoryProgress
+  searchOffersChanged: ID
   historyChanged: ID
   pullCreated: { guestId: number; profileId: ID; url: string }
   visitRecorded: ID
