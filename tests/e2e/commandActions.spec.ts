@@ -233,6 +233,10 @@ test('Actions scrolls to the end of the command list and alternate menu names ru
   await expect(first).toBeInViewport()
   await field.fill('mini window')
   await expect(first).toHaveText('New Little Arc Window')
+  await field.fill('paste without formatting')
+  await expect(first).toHaveText('Paste and Match Style')
+  await field.fill('quit app')
+  await expect(first).toHaveText('Quit Arc')
   await field.fill('view spaces')
   await expect(first).toHaveText('Manage Spaces…')
   await d.snap(info.outputPath('actions-spaces.png'))
@@ -630,4 +634,26 @@ test('Actions cuts a selection and pastes rich text only into the captured edito
     .poll(() => d.guest('document.querySelector("section").shadowRoot.firstChild.innerText.trim()'))
     .toBe('')
   await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Formatted')
+})
+
+test('Back and Forward resolve to page navigation in Actions when a visit is available', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const field = d.page.locator('.command input')
+  const selected = d.page.locator('.result.selected strong').first()
+  const original = await d.guest('location.href')
+  await d.guest('history.pushState(null,"","#where")')
+  const travel = async (direction: 'Back' | 'Forward', expected: string) => {
+    await d.guestKey('T', [primary])
+    await field.fill('/ ' + direction)
+    await expect(selected).toHaveText('Go ' + direction)
+    await field.press('Enter')
+    await expect(field).toBeHidden()
+    await expect.poll(() => d.guest('location.href')).toBe(expected)
+  }
+  await travel('Back', String(original))
+  await travel('Forward', original + '#where')
 })

@@ -153,12 +153,25 @@ test('alternate menu names reach only available actions and keep ordinary one-wo
     ['Mini Window', 'little'],
     ['unload', 'close'],
     ['feature request', 'contact'],
+    ['Request', 'contact'],
+    ['Paste Without Formatting', 'pasteMatch'],
+    ['Quit App', 'quit'],
+    ['Toggle Hide Show Toolbar', 'toolbar'],
+    ['Back', 'back'],
+    ['Forward', 'forward'],
+    ['Backup', 'restoreData'],
+    ['Share', 'share'],
     ["what's new", 'releaseNotes'],
   ]) {
     assert.equal(keys(q)[0], 'action:' + id, q)
   }
-  for (const q of ['memory', 'unload', 'plugins', 'cpu'])
+  for (const q of ['memory', 'unload', 'plugins', 'cpu', 'request'])
     assert.equal(run(q, false)[0].kind, 'search', q)
+  for (const [q, key] of [
+    ['Quit App', 'action:quit'],
+    ['Paste Without Formatting', 'action:pasteMatch'],
+  ])
+    assert.ok(!run(q, false).map(resultKey).includes(key))
   assert.ok(!keys('close split view').includes('action:removePane'))
   const list = keys('')
   assert.ok(list.length > 70)
