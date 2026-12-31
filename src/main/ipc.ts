@@ -1,5 +1,6 @@
 import { authorizeDiscard } from './extensionDiscard'
-import { siteUsage } from './siteUsage'
+import { cookieCounts, siteInventory, siteUsage } from './siteUsage'
+import { permissionOrigins } from '../shared/siteInventory'
 import { fetchSuggestions } from './searchSuggestions'
 import { askApplication } from './browserQuestions'
 import { syncCommandScopes } from './extensionScope'
@@ -733,17 +734,19 @@ export function serveIPC(
         throw Error('Invalid site origin')
       return siteUsage(profileSession(ctx, profileId), site)
     },
-    siteCounts: async (ctx, profileId) => {
+    siteCounts: (ctx, profileId) => {
       if (ctx.options.mode !== 'browser') throw Error('Open Settings in a regular window.')
-      // Only counts by host cross the process boundary. Never return cookie
-      // names, values, paths, or expiration times to a page or the shell.
-      const counts = new Map<string, number>()
-      for (const cookie of await profileSession(ctx, profileId).cookies.get({})) {
-        const domain = cookie.domain?.replace(/^\./, '')
-        if (domain && webURL('https://' + domain)?.hostname === domain)
-          counts.set(domain, (counts.get(domain) ?? 0) + 1)
-      }
-      return Array.from(counts, ([domain, count]) => ({ domain, count }))
+      return cookieCounts(profileSession(ctx, profileId))
+    },
+    siteInventory: (ctx, profileId) => {
+      if (ctx.options.mode !== 'browser') throw Error('Open Settings in a regular window.')
+      const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
+      if (!profile) throw Error('Unknown Profile')
+      return siteInventory(
+        profileSession(ctx, profileId),
+        ctx.library.siteActivity(profileId),
+        permissionOrigins(profile),
+      )
     },
     browsingCounts: async (ctx, { profileId, since }) => {
       if (!Number.isSafeInteger(since) || since < 0) throw Error('Invalid time range')
@@ -793,6 +796,8 @@ export function serveIPC(
         kinds.some((key) => key === 'history' || key === 'downloads' || key === 'permissions')
       )
         throw Error('Choose a Profile to delete browsing data.')
+      if (!origin && (kinds.includes('siteStorage') || kinds.includes('cookiesOnly')))
+        throw Error('Choose a site to delete its data.')
       if (origin !== undefined && (!webURL(origin) || webURL(origin)?.origin !== origin))
         throw Error('Invalid site origin')
       const ses = profileSession(ctx, profileId)
@@ -810,7 +815,7 @@ export function serveIPC(
       }
       if (kinds.includes('history')) forgetHistory(ctx, profileId, { since })
       if (kinds.includes('downloads')) forgetDownloads(ctx, profileId, since)
-      if (kinds.includes('cookies')) {
+      if (kinds.includes('cookies') || kinds.includes('siteStorage')) {
         cancelSignIn(ses, origin)
         // clearAuthCache affects an entire partition, never use it to
         // clear a single site or the developer's cookies-only selection.
@@ -819,7 +824,9 @@ export function serveIPC(
         await ses.clearStorageData({
           origin,
           storages: [
-            'cookies',
+            // Multiple origins can share a host. Do not remove cookies
+            // listed outside the selected rows, even on the same host.
+            ...(kinds.includes('cookies') ? ['cookies' as const] : []),
             'localstorage',
             'indexdb',
             'serviceworkers',

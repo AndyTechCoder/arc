@@ -175,7 +175,8 @@ export type WindowOp =
   | 'copyInfo'
   | 'about'
   | 'startDrag'
-export type ClearKind = 'history' | 'downloads' | 'permissions' | 'cache' | 'cookies' | 'cookiesOnly'
+export type ClearKind =
+  'history' | 'downloads' | 'permissions' | 'cache' | 'cookies' | 'cookiesOnly' | 'siteStorage'
 export interface StoreUpdateStatus {
   automatic: boolean
   checked?: number
@@ -558,7 +559,8 @@ export interface Requests {
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]
   siteUsage: [{ profileId: ID; origin: string }, { cookies: number; bytes?: number }]
-  siteCounts: [ID, { domain: string; count: number }[]]
+  siteCounts: [ID, import('./siteInventory').SiteCounts]
+  siteInventory: [ID, import('./siteInventory').SiteInventory]
   browsingCounts: [
     { profileId: ID; since: number },
     { pages: number; downloads: number; cache?: number; hasResources?: boolean },

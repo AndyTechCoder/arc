@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useState } from 'react'
 import { BlockingControl, PictureControl } from './SiteControls'
-import { SlidersHorizontal, Download, PanelsTopLeft, X } from 'lucide-react'
+import { Download, PanelsTopLeft, X } from 'lucide-react'
 import { SiteIcon } from './SettingsIcons'
 import { SiteExceptionRow } from './SiteExceptionRow'
 import { SiteExceptionDialog, type ExceptionDraft } from './SiteExceptionDialog'
@@ -25,11 +25,10 @@ import {
   permissionDefault,
 } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
-import { activeSiteBlocks, matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
-import { webURL } from '../../shared/urls'
-import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
+import { activeSiteBlocks, matchingBlocks } from '../../shared/sitePatterns'
+import { patchWorkspace, useUI } from '../store'
 import { siteBlockDeadline, siteEdit, useSiteRestrictions } from '../settings/Permissions'
-import { editProfile, Jump, Row, type SectionProps } from './Rows'
+import { editProfile, Row, type SectionProps } from './Rows'
 
 function exceptions(p: Profile, key: string) {
   return Object.keys(p.sites)
@@ -326,181 +325,6 @@ export function SitePermissionRows({
   })
 }
 
-// List actual cookie domains alongside saved permission origins. Never infer
-// how much site storage exists from the number of cookies.
-export function AllSites({ profile: p, search }: SectionProps & { search?: string }) {
-  const [counts, setCounts] = useState<{ domain: string; count: number }[]>([])
-  const [localQuery, filter] = useState('')
-  const query = search ?? localQuery
-  const [active, select] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [confirm, ask] = useState(false)
-  const [revision, refresh] = useState(0)
-  const focused = useUI((s) => s.focused)
-  useEffect(() => {
-    if (!focused) return
-    let done = false
-    void request('siteCounts', p.id).then((list) => {
-      if (!done) setCounts(list)
-    }, notifyError)
-    return () => {
-      done = true
-    }
-  }, [p.id, focused, revision])
-  const map = new Map<string, number>()
-  for (const origin of Object.keys(p.sites)) if (webURL(origin)?.origin === origin) map.set(origin, 0)
-  for (const { domain, count } of counts) {
-    const origin = 'https://' + domain
-    map.set(origin, count)
-  }
-  const matches = (site: string) => site.toLowerCase().includes(query.trim().toLowerCase())
-  const blocks = activeSiteBlocks(p)
-  const patterns = Object.keys(blocks).filter(matches).sort()
-  const sites = Array.from(map.keys())
-    .filter(matches)
-    .sort((a, b) => new URL(a).host.localeCompare(new URL(b).host))
-  async function clear(site: string) {
-    setBusy(true)
-    try {
-      await request('clear', { profileId: p.id, origin: site, kinds: ['cookies'] })
-      refresh((n) => n + 1)
-      ask(false)
-      toast('Site data cleared')
-    } catch (e) {
-      notifyError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <>
-      {search === undefined && (
-        <div className="ws-site-search">
-          <input
-            aria-label="Search sites"
-            placeholder="Search sites"
-            value={query}
-            onChange={(e) => filter(e.target.value)}
-          />
-        </div>
-      )}
-      <span className="ws-explanation">
-        Sites with cookies or saved settings in {p.name}. Cookie counts are grouped by domain.
-      </span>
-      {!sites.length && !patterns.length && (
-        <Row label={query ? 'No results found' : 'No saved sites'} />
-      )}
-      {patterns.map((pattern) => {
-        const blockId = 'rule:' + pattern
-        const blocked = categories.filter(({ key }) => blocks[pattern].includes(key))
-        return (
-          <section key={blockId} className="ws-site-list">
-            <Jump
-              label={pattern}
-              icon={SlidersHorizontal}
-              detail={'Blocked · ' + blocked.map(({ route }) => settingsPages[route]).join(', ')}
-              action={() => {
-                select(blockId === active ? '' : blockId)
-                ask(false)
-              }}
-            />
-            {active === blockId && (
-              <div className="ws-expanded">
-                {blocked.map(({ key, route, icon }) => (
-                  <Row
-                    key={key}
-                    label={settingsPages[route]}
-                    icon={icon}
-                    detail={siteBlockDeadline(p, pattern, key)}
-                  >
-                    <button
-                      className="ws-button"
-                      aria-label={'Remove block for ' + settingsPages[route]}
-                      onClick={() => editProfile(p.id, (q) => setPatternBlock(q, pattern, key, false))}
-                    >
-                      Remove
-                    </button>
-                  </Row>
-                ))}
-              </div>
-            )}
-          </section>
-        )
-      })}
-      {sites.map((site) => {
-        const count = map.get(site)!
-        const saved = p.sites[site]
-        return (
-          <section key={site} className="ws-site-list">
-            <Jump
-              label={site}
-              icon={SlidersHorizontal}
-              detail={[
-                count ? count + (count === 1 ? ' cookie' : ' cookies') : '',
-                saved ? 'Saved settings' : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-              action={() => {
-                select(site === active ? '' : site)
-                ask(false)
-              }}
-            />
-            {active === site && (
-              <div className="ws-expanded">
-                <SitePermissionRows profile={p} origin={site} />
-                {confirm ? (
-                  <>
-                    <Row
-                      label="Delete site data?"
-                      detail={
-                        'You may be signed out of ' +
-                        new URL(site).hostname +
-                        ' and related sites. Local drafts may be lost.'
-                      }
-                    />
-                    <div className="ws-actions">
-                      <button disabled={busy} className="ws-button" onClick={() => ask(false)}>
-                        Cancel
-                      </button>
-                      <button
-                        disabled={busy}
-                        className="ws-button main"
-                        onClick={() => void clear(site)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="ws-actions">
-                    <button
-                      className="ws-button"
-                      disabled={!saved}
-                      onClick={() => {
-                        editProfile(p.id, (q) => {
-                          delete q.sites[site]
-                        })
-                        void request('forgetDevices', { profileId: p.id, origin: site }).catch(
-                          notifyError,
-                        )
-                      }}
-                    >
-                      Reset site settings
-                    </button>
-                    <button className="ws-button" onClick={() => ask(true)}>
-                      Delete data
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        )
-      })}
-    </>
-  )
-}
 function pdfLabel(download?: boolean) {
   return download ? 'Download PDFs' : 'Open PDFs in Arc'
 }
@@ -558,7 +382,6 @@ export function Permissions(props: SectionProps) {
     )
   const boosts = useUI((s) => (s.data.settings.boosts ? s.data.boosts : undefined))
   if (route === 'handlers') return <ProtocolHandlers {...props} />
-  if (route === 'content/all') return <AllSites {...props} />
   if (route === 'content/pdfDocuments') return <PDFDocuments {...props} />
   if (route === 'content/zoomLevels') {
     const sites = zoomExceptions(profile, boosts)

@@ -216,14 +216,18 @@ test('All sites displays only domain counts and requires confirmation before del
   expect(list).toEqual([{ domain: '127.0.0.1', count: 2 }])
   const web = p.locator('.web-settings')
   await expect(web).toContainText('2 cookies')
-  await web.getByRole('button', { name: 'https://127.0.0.1' }).click()
-  await web.getByRole('button', { name: 'Delete data' }).click()
+  const origin = new URL(d.url).origin
+  const site = web.getByRole('button', { name: origin, exact: true })
+  await expect(site).toBeVisible()
+  const remove = web.getByRole('button', { name: 'Delete data for ' + origin, exact: true })
+  await remove.click()
   await web.getByRole('button', { name: 'Cancel' }).click()
   expect(await d.guest('document.cookie', 'webview')).toContain('private=placeholder')
-  await web.getByRole('button', { name: 'Delete data' }).click()
+  await remove.click()
   await web.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect.poll(() => d.guest('document.cookie', 'webview')).toBe('')
-  await expect(web).toContainText('No saved sites')
+  await expect(web).toContainText('Sites you visit will appear here')
+  await expect(site).toHaveCount(0)
 })
 
 test('Incognito cannot read or change device DNS or language downloads and can open regular Settings', async ({
@@ -247,11 +251,12 @@ test('Incognito cannot read or change device DNS or language downloads and can o
         window.arc.request('secureDNS', { mode: 'off' }),
         window.arc.request('translationStorage', {}),
         window.arc.request('translationStorage', { clear: true }),
+        window.arc.request('siteInventory', profileId),
         window.arc.request('resetProfileSettings', { profileId, siteData: true }),
       ])
       return attempts.map((v) => v.status)
     }),
-  ).toEqual(['rejected', 'rejected', 'rejected', 'rejected', 'rejected'])
+  ).toEqual(['rejected', 'rejected', 'rejected', 'rejected', 'rejected', 'rejected'])
   await web.getByRole('button', { name: 'Open Settings' }).click()
   await expect(d.page.locator('.web-settings')).toHaveAttribute('data-route', '')
   expect(await d.page.evaluate(() => window.arc.request('secureDNS', undefined))).toEqual({

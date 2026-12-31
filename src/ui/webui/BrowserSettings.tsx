@@ -26,7 +26,7 @@ import { Dictionary } from './Dictionary'
 import { Other } from './Other'
 import { ProfileSettings } from './ProfileSettings'
 import { SearchEngineSection } from './Search'
-import { AllSites } from './Permissions'
+import { AllSites, type AllSitesReturn } from './AllSites'
 import { permissionCategory } from './SiteCategories'
 import { SiteIndex, type SiteReturn } from './SiteIndex'
 import { Privacy } from './Privacy'
@@ -173,6 +173,17 @@ export function BrowserSettings({
   })
   const origin = siteSettingsOrigin(page.url)
   const category = !origin && !!permissionCategory(route)
+  const allSites = !origin && route === 'content/all'
+  const [inventoryReturn, rememberInventory] = useState<
+    AllSitesReturn & { profile: string; page: string; route: SettingsRoute; reload: typeof reload }
+  >()
+  const backToSites =
+    inventoryReturn?.profile === profile.id &&
+    inventoryReturn.page === page.id &&
+    inventoryReturn.reload === reload &&
+    inventoryReturn.route === route
+      ? inventoryReturn
+      : undefined
   const fromRoute = origin && from ? settingsRoute(from) : undefined
   const fromPermission = fromRoute && permissionCategory(fromRoute)?.route
   const importing = route === 'importData'
@@ -186,7 +197,9 @@ export function BrowserSettings({
         : route === 'cookies' && from === settingsURL('content/storageAccess')
           ? 'content/storageAccess'
           : origin
-            ? fromPermission || 'content/all'
+            ? fromRoute === 'cookies'
+              ? 'cookies'
+              : fromPermission || 'content/all'
             : parent(route)
   const active =
     origin || route === 'cookies' || route === 'safetyCheck'
@@ -206,7 +219,8 @@ export function BrowserSettings({
   }
   useLayoutEffect(() => {
     if (!query) frame.collapseSearch()
-    filterSites('')
+    if (!origin && !allSites && route !== 'cookies') rememberInventory(undefined)
+    filterSites(allSites || route === 'cookies' ? (backToSites?.filter ?? '') : '')
     const restore = route === 'content' && previous
     content.current?.scrollTo(0, restore ? restore.scroll : 0)
     if (current().page?.id !== page.id || get().panel || !get().focused) return
@@ -292,21 +306,28 @@ export function BrowserSettings({
               {search ? (
                 <Results query={query} go={go} />
               ) : up !== undefined && !deleting && !resetting && !importing ? (
-                <article className="ws-card ws-subpage" data-permission-page={category || undefined}>
+                <article
+                  className="ws-card ws-subpage"
+                  data-permission-page={category || allSites || undefined}
+                >
                   <div className="ws-row ws-toprow">
                     <button
                       className="ws-round ws-up"
                       aria-label={'Back to ' + settingsPages[up]}
                       onClick={back}
                     >
-                      {origin || category || route === 'content' || route === 'safetyCheck' ? (
+                      {origin ||
+                      category ||
+                      allSites ||
+                      route === 'content' ||
+                      route === 'safetyCheck' ? (
                         <SiteIcon name="cr:arrow-back" />
                       ) : (
                         <ArrowLeft size={20} />
                       )}
                     </button>
                     <h2 title={origin}>{origin ? siteTitle(origin) : settingsPages[route]}</h2>
-                    {!origin && !category && (
+                    {!origin && !category && !allSites && (
                       <button
                         className="ws-round"
                         aria-label="Help"
@@ -319,9 +340,9 @@ export function BrowserSettings({
                         )}
                       </button>
                     )}
-                    {(route === 'cookies' || category) && (
+                    {(route === 'cookies' || category || allSites) && (
                       <label className="ws-cookie-filter">
-                        {category ? (
+                        {category || allSites ? (
                           <SiteIcon name="settings20:filter-list" />
                         ) : (
                           <ListFilter size={14} aria-hidden="true" />
@@ -368,13 +389,23 @@ export function BrowserSettings({
                         })
                       }
                     />
-                  ) : route === 'cookies' && sites.trim() ? (
+                  ) : allSites || (route === 'cookies' && sites.trim()) ? (
                     <AllSites
-                      key={profile.id + reload}
+                      key={route + profile.id + reload}
                       profile={profile}
-                      route={route}
-                      go={go}
-                      search={sites}
+                      visible={visible}
+                      filter={sites}
+                      previous={backToSites}
+                      details={(value) => {
+                        rememberInventory({
+                          ...value,
+                          profile: profile.id,
+                          page: page.id,
+                          route,
+                          reload,
+                        })
+                        openWebUI(page, siteSettingsEntry(value.origin).url)
+                      }}
                     />
                   ) : (
                     <Section
