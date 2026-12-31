@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac redirect counts, completed Switch, restart and Calendar shadow
+      - name: Verify Mac URL counts, extension events, worker search and switching with History
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts historyImport.spec.ts historySearch.spec.ts appPreview.spec.ts -g 'Switch from Arc during setup|historyImport.spec.ts|historySearch.spec.ts|three-column Calendar|Calendar grid, clock|mail requires consent' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts historyImport.spec.ts historySearch.spec.ts extensionHistory.spec.ts routing.spec.ts -g 'Switch from Arc during setup|historyImport.spec.ts|historySearch.spec.ts|extensionHistory.spec.ts|routed typed address' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

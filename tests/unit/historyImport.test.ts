@@ -341,3 +341,64 @@ test('old History files exclude typed redirects and Back or Forward from autocom
     [base + 400, base + 20],
   )
 })
+
+test('reloads stay in the log but cannot displace a repeat visit from the top of a ranked search', (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const one = { url: 'https://auto.example/', title: 'Botanical Études 1' }
+  const many = { url: 'https://manual.example/', title: 'Botanical Études 2' }
+  const third = { url: 'https://third.example/', title: 'Botanical Études 3' }
+  db.visits.merge('a', [
+    { ...one, time: last, transition: 'typed' },
+    ...Array.from({ length: 80 }, (_, i) => ({
+      ...one,
+      time: last + i + 1,
+      transition: 'reload' as const,
+    })),
+    { ...many, time: last + 10 },
+    { ...many, time: last + 18 },
+    { ...many, time: last + 23 },
+    { ...third, time: last + 30 },
+    { ...third, time: last + 31 },
+  ])
+  const ranked = (query: string, limit = 1, offset = 0) =>
+    db.history('a', query, limit, offset, true).map(({ url, visits }) => [url, visits])
+  for (const query of ['botanical', 'études', '']) {
+    assert.deepEqual(ranked(query), [[many.url, 3]])
+    assert.deepEqual(ranked(query, 2), [
+      [many.url, 3],
+      [third.url, 2],
+    ])
+    assert.deepEqual(ranked(query, 1, 1), [[third.url, 2]])
+    assert.deepEqual(ranked(query, 1, 2), [[one.url, 1]])
+    assert.deepEqual(ranked(query, 0), [])
+  }
+  assert.equal(db.history('a', 'auto')[0].visits, 81)
+  assert.equal(db.visits.list({ profileId: 'a', query: 'auto' }).entries[0].visits, 81)
+  db.visits.forget('a', [{ url: one.url, firstVisit: last, lastVisit: last }])
+  assert.deepEqual(ranked('auto'), [[one.url, 1]])
+  db.visit('a', one, true, last + 105)
+  assert.deepEqual(ranked('auto'), [[one.url, 2]])
+  db.visits.forget('a', [{ url: one.url, firstVisit: last + 1, lastVisit: last + 80 }])
+  assert.deepEqual(ranked('auto'), [[one.url, 1]])
+})
+
+test('paged ranked searches keep tied addresses in the same order as the first page', (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  for (let i = 24; i > 0; i--) {
+    const page = {
+      title: 'Botanical Études ' + String(i).padStart(2, '0'),
+      url: 'https://auto.example/' + (25 - i),
+    }
+    db.visit('a', page, true, base)
+    if (i % 2 === 0) db.visit('a', page, true, base + 4, 'reload')
+    if (i % 3 === 0) db.visit('a', page, true, base + 10, 'reload')
+  }
+  for (const q of ['auto', 'études']) {
+    const all = db.history('a', q, 24, 0, true)
+    const paged = Array.from({ length: 5 }, (_, i) => db.history('a', q, 5, i * 5, true)).flat()
+    assert.equal(all.length, 24)
+    assert.deepEqual(paged, all)
+  }
+})

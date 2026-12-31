@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { typedCountSQL } from './visitCounts'
+import { typedCountSQL, urlCountSQL } from './visitCounts'
 import { visitKind } from '../shared/historyImport'
 import { webURL } from '../shared/webURL'
 
@@ -76,7 +76,8 @@ function pageId(profile: string, url: string) {
   return decimalId(JSON.stringify([profile, url]))
 }
 
-const fields = `h.url, coalesce(h.title,'') title, h.lastVisit lastVisitTime, h.visits visitCount,
+const fields = `h.url, coalesce(h.title,'') title, h.lastVisit lastVisitTime,
+  ${urlCountSQL('h')} visitCount,
   ${typedCountSQL('h')} typedCount`
 
 function item(profile: string, row: Record<string, unknown>): HistoryItem | undefined {

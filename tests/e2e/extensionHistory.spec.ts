@@ -133,6 +133,7 @@ test('a history extension needs a separate grant and sees only its own Profile, 
   const restored = await settings(d, personal.id, id)
   expect((await search(restored)).find((row) => row.url === d.url)).toMatchObject({
     id: first[0].id,
+    visitCount: 1,
     typedCount: 1,
   })
   await d.open('arc://extensions/?id=' + id)
