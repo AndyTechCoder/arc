@@ -30,7 +30,7 @@
   background: rgb(255 255 255 / var(--empty-veil, 0.73));
   overflow: hidden;
 }
-.dark .empty-page {
+:is([data-appearance='dark'], .private-palette) .empty-page {
   background: rgb(255 255 255 / 0.1);
 }
 /* Add 20 to each channel inside the same material as the window. Adding
@@ -85,7 +85,13 @@
   font-weight: 600;
   app-region: no-drag;
 }
-.dark .empty-toolbar .toolbar-url {
+/* A light card needs dark controls even on a navy Space. A dark card
+   lifts the existing gradient and keeps the Space's contrast choice. */
+[data-appearance='light']:not(.private-palette) .empty-toolbar {
+  --rgb: 0 0 0;
+  color: #000;
+}
+:is([data-appearance='dark'], .private-palette) .empty-toolbar .toolbar-url {
   color: rgb(var(--rgb) / 0.75);
 }
 .empty-toolbar .icon-btn:disabled {
