@@ -385,8 +385,8 @@ test('folder-only imports keep empty nested folders through JSON, HTML, and the 
   )
 })
 
-test('HTML saves just embedded bookmark PNGs, scopes them by address and never exposes them to extension reads', (t) => {
-  const { book, second } = shelf(t)
+test('HTML saves just embedded bookmark PNGs, scopes them by address and keeps them out of extension bookmark trees', (t) => {
+  const { db, book, second } = shelf(t)
   const png =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lGIASUVORK5CYII='
   const files = [
@@ -406,6 +406,9 @@ test('HTML saves just embedded bookmark PNGs, scopes them by address and never e
   book.import(plan.spaces[0].pinned)
   assert.deepEqual(book.images(), new Map([['https://a.test/0', png]]))
   assert.deepEqual(book.images(['https://a.test/1']), new Map())
+  assert.equal(db.cachedPageIcon('a', 'https://a.test/0'), png)
+  assert.equal(db.cachedPageIcon('a', 'https://a.test/1'), undefined)
+  assert.equal(db.cachedPageIcon('b', 'https://a.test/0'), undefined)
   assert.deepEqual(second.images(), new Map())
   assert.equal(JSON.stringify(book.read('getTree')).includes('data:image/'), false)
   const out = exportBookmarkTree(book.snapshot().root, book.images())
@@ -415,6 +418,8 @@ test('HTML saves just embedded bookmark PNGs, scopes them by address and never e
   const id = book.read('search', { url: 'https://a.test/0' })[0].id
   book.edit({ kind: 'update', id, changes: { url: 'https://a.test/new' } })
   assert.deepEqual(book.images(), new Map())
+  assert.equal(db.cachedPageIcon('a', 'https://a.test/0'), undefined)
+  assert.equal(db.cachedPageIcon('b', 'https://a.test/0'), png)
   assert.equal(second.images().size, 1)
   second.edit({ kind: 'remove', id })
   assert.deepEqual(second.images(), new Map())

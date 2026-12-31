@@ -1,8 +1,8 @@
 import { nativeImage, type NativeImage } from 'electron'
 
 // Center a trusted image without stretching a narrow mark to the full width.
-export function squareIcon(icon: NativeImage, size: 16 | 32) {
-  if (icon.isEmpty()) return
+export function squareIcon(icon: NativeImage, size: number) {
+  if (icon.isEmpty() || !Number.isInteger(size) || size < 1 || size > 256) return
   const { width, height } = icon.getSize()
   const image = icon.resize(width > height ? { width: size } : { height: size })
   const { width: w, height: h } = image.getSize()

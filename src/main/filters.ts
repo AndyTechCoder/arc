@@ -173,7 +173,12 @@ function active(store: WorkspaceStore, profileId: string, origin?: string) {
   return lists
 }
 
-export function installBlocker(ses: Session, store: WorkspaceStore, profileId: string) {
+export function installBlocker(
+  ses: Session,
+  store: WorkspaceStore,
+  profileId: string,
+  favicon?: (request: Electron.OnBeforeRequestListenerDetails) => string | undefined,
+) {
   // Add a separate, restrictive policy to page responses. Keep the
   // server's own directives and policy reports intact. An image or
   // script preference takes effect at the next document navigation.
@@ -235,8 +240,13 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
     )
   })
   ses.webRequest.onBeforeRequest(
-    { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
+    { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'chrome-extension://*/_favicon*'] },
     (request, callback) => {
+      if (request.url.startsWith('chrome-extension:')) {
+        if (!/^chrome-extension:\/\/[^/]+\/_favicon\/?(?:[?#]|$)/.test(request.url)) return callback({})
+        const redirectURL = favicon?.(request)
+        return callback(redirectURL ? { redirectURL } : { cancel: true })
+      }
       if (blocksDownloadRedirect(request.webContents, request.url)) return callback({ cancel: true })
       if (request.resourceType === 'mainFrame') {
         if (request.webContents) mainRequest(request.webContents, request.method)

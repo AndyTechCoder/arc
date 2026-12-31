@@ -5086,3 +5086,15 @@ The destination controls now follow their category in visual and keyboard order.
 A switch with three Spaces called Fieldwork in two Profiles called Home used to show identical choices. The [switch test](../tests/e2e/arcSwitch.spec.ts) saw three bare names. It now checks the preview, the destination of a Little Arc item, and the “Open sites in Space” picker before restarting. The item stayed in the second Space of the first Profile, all three original names survived, and the source file remained byte-for-byte identical.
 
 [Display labels](../src/shared/reviewNames.ts) compare normalized names and show a position within the list or the original Profile directory where needed. A literal name like “Notes (1)” can collide with a generated label. In that case the whole list gets positions. The choices use the original IDs. The same rule applies in the separate file importers and Air Traffic Control destination lists.
+
+### 0.124.0 · Stationary pointer in the Mac connection check
+
+The [Mac input comparison](https://github.com/AndyTechCoder/arc/actions/runs/52956288087) recorded a move to (70, 270) over the private DNS test link. After 67 ms, with no second move, the page reported leaving that link and entering a different one at (56, 216). Cancelling the first connection hint was correct. The [fixture](../tests/e2e/preloading.spec.ts) now lays out the links in three columns so both positions land on the same link. The test checks the status pill before each lookup. It still crosses a link quickly, rejects private endpoints, checks socket reuse and verifies the absence of page requests before navigation.
+
+### 0.124.0 · Site icons for extension pages and workers
+
+In the [extension test](../tests/e2e/extensionFavicon.spec.ts), a request to the extension’s own `/_favicon/` URL hung both with and without permission. [Chromium 156](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/favicon/favicon_util.cc) checks Manifest V3 and the `favicon` grant, looks up the page, optionally falls back to the host and uses a default bitmap in the current appearance. The local implementation supports HTTP and HTTPS pages. It limits fallback to the same scheme, host and port. Access is for the extension’s own context. Ordinary sites and content scripts cannot request images through this path.
+
+The Profile checks a single address in History and its imported bookmark images. A [short-lived request](../src/main/extensionFavicon.ts) holds the address on the browser side. The response checks permission again and contains only a static PNG. The Chromium 32 px defaults matched the existing 2× images byte for byte. The two 64 px defaults are from the same revision.
+
+The tests compare the center pixel in an extension document and a worker, load a regular image, check a different Profile, deny another extension, return optional permission and undo a bookmark import. An extension that can read icons may infer whether an address has a saved icon. This is separate from sharing a bookmark tree or a list of visits.

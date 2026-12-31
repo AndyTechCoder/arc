@@ -49,7 +49,8 @@ export function hasOptional(ses: Session, ext: Identity, permission: string) {
   return controls.get(ses)?.read(ext).includes(permission) ?? false
 }
 
-type Tracked = 'downloads' | 'downloads.open' | 'tts' | 'tabGroups' | 'browsingData' | 'pageCapture'
+type Tracked =
+  'favicon' | 'downloads' | 'downloads.open' | 'tts' | 'tabGroups' | 'browsingData' | 'pageCapture'
 const invalidations = new WeakMap<Session, Map<string, (id: string) => void>>()
 
 export function hasExtensionPermission(
