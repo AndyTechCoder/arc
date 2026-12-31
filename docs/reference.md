@@ -5074,3 +5074,9 @@ In a [second window](../tests/e2e/handoff.spec.ts) the native surface travels wi
 In a Mac test the native mouse move reached the host 133 ms after a link target update. The [connection hint](../src/main/linkPreloading.ts) now accepts either order. If the target comes first, it expires in 200 ms without any movement. Following movement, the browser waits for the pointer to settle and asks an isolated world whether the hovered HTML link still has the expected origin. The answer is a boolean. A cross-frame or ambiguous match in that order skips the hint.
 
 The [local fixture](../tests/e2e/preloading.spec.ts) changes a link under a stationary pointer, replays a stale target and checks a valid move with the target delivered first. The [Mac Copy URL check](../tests/e2e/commandEditing.spec.ts) now checks the default clipboard setting and explicitly turns on the optional hint before requesting Paste and Go.
+
+### 0.123.0 · Destinations in the switch review
+
+In the two-Profile [setup test](../tests/e2e/arcSwitch.spec.ts), **Archived tabs** showed **2 of 3** and the Little Arc destination was several screens below it. Tabbing from the checked row skipped that decision. The Profile picker for Captures had the same problem.
+
+The destination controls now follow their category in visual and keyboard order. Each Archive group keeps its own paged review. The totals, the default assignments and the checks on Profile changes are unchanged. Both keyboard tests failed on the previous layout, then passed at 1× and 2×. The tests also cover an older Archive, missing destinations, changes of Profile, Find and the saved result after restart.

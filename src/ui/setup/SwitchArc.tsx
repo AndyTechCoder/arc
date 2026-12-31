@@ -601,6 +601,82 @@ function Options({
                   </>
                 }
               />
+              {id === 'archive' &&
+                preview.archiveGroups.length > 0 &&
+                choice.categories.includes(id) && (
+                  <div className="switch-destinations" role="group" aria-label="Archive destinations">
+                    <p className="switch-fine">
+                      {preview.archiveBackup ? (
+                        <>
+                          Archive from {preview.archiveBackup.date}. Space names are hints from your
+                          selected sidebar. Choose a destination for each group or leave it out.
+                        </>
+                      ) : (
+                        'Choose a Space for each group or leave it out.'
+                      )}
+                    </p>
+                    {preview.archiveGroups.map((group, i) => (
+                      <Fragment key={group.index}>
+                        <label className="switch-select">
+                          <span>
+                            <bdi>{group.label}</bdi> ·{' '}
+                            {[
+                              group.count !== group.folders &&
+                                quantity(group.count - (group.folders ?? 0), 'tab'),
+                              group.folders && quantity(group.folders, 'folder'),
+                              group.documents &&
+                                quantity(group.documents, 'link to reconnect', 'links to reconnect'),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                          <select
+                            aria-label={'Archive destination for ' + group.label}
+                            value={choice.archiveTargets?.[i] ?? ''}
+                            onChange={(e) => {
+                              const archiveTargets = preview.archiveGroups.map((_, n) =>
+                                n === i ? e.target.value || null : (choice.archiveTargets?.[n] ?? null),
+                              )
+                              update({ ...choice, archiveTargets })
+                            }}
+                          >
+                            <option value="">Leave out</option>
+                            {selected.map((p) => (
+                              <optgroup label={p.name + ' · ' + p.directory} key={p.id}>
+                                {p.spaces.map((s) => (
+                                  <option key={s.id} value={s.id}>
+                                    {s.name} · {p.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </label>
+                        <ReviewArchive group={group} ticket={preview.ticket} reveal={revealNotes} />
+                      </Fragment>
+                    ))}
+                  </div>
+                )}
+              {id === 'media' && !!preview.counts.media && choice.categories.includes(id) && (
+                <div className="switch-destinations" role="group" aria-label="Capture destination">
+                  <p className="switch-fine">Choose a Profile for Captures saved without one.</p>
+                  <label className="switch-select">
+                    <span>{quantity(preview.counts.media, 'Capture')}</span>
+                    <select
+                      aria-label="Profile for Captures"
+                      value={captureDestination(preview, choice) ?? ''}
+                      onChange={(e) => update({ ...choice, captureTarget: e.target.value || null })}
+                    >
+                      <option value="">Leave out</option>
+                      {selected.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {p.directory}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
               {(id === 'boostScripts' || id === 'boostCSS') &&
                 choice.categories.includes(id) &&
                 draftGroups(id).map((group) => {
@@ -694,28 +770,6 @@ function Options({
             </Fragment>
           ))}
         </section>
-      )}
-      {!!preview.counts.media && choice.categories.includes('media') && (
-        <>
-          <p className="switch-fine">
-            Arc saved these Captures without a Profile. Choose where to keep them in the Library.
-          </p>
-          <label className="switch-select">
-            <span>{quantity(preview.counts.media, 'Capture')}</span>
-            <select
-              aria-label="Profile for Captures"
-              value={captureDestination(preview, choice) ?? ''}
-              onChange={(e) => update({ ...choice, captureTarget: e.target.value || null })}
-            >
-              <option value="">Leave out</option>
-              {selected.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {p.directory}
-                </option>
-              ))}
-            </select>
-          </label>
-        </>
       )}
       {(!!sharedDesigns || sharedDrafts) && (
         <>
@@ -937,59 +991,6 @@ function Options({
       )}
       {choice.categories.includes('preferences') && (
         <Notes items={preview.settings} summary="Arc preferences to apply" />
-      )}
-      {preview.archiveGroups.length > 0 && choice.categories.includes('archive') && (
-        <>
-          <p className="switch-fine">
-            {preview.archiveBackup ? (
-              <>
-                Archive from {preview.archiveBackup.date}. Space names are hints from your selected
-                sidebar. Choose a destination for each group or leave it out.
-              </>
-            ) : (
-              'Choose where to put these Archive items or leave them out.'
-            )}
-          </p>
-          {preview.archiveGroups.map((group, i) => (
-            <Fragment key={group.index}>
-              <label className="switch-select">
-                <span>
-                  <bdi>{group.label}</bdi> ·{' '}
-                  {[
-                    group.count !== group.folders && quantity(group.count - (group.folders ?? 0), 'tab'),
-                    group.folders && quantity(group.folders, 'folder'),
-                    group.documents &&
-                      quantity(group.documents, 'link to reconnect', 'links to reconnect'),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                <select
-                  aria-label={'Archive destination for ' + group.label}
-                  value={choice.archiveTargets?.[i] ?? ''}
-                  onChange={(e) => {
-                    const archiveTargets = preview.archiveGroups.map((_, n) =>
-                      n === i ? e.target.value || null : (choice.archiveTargets?.[n] ?? null),
-                    )
-                    update({ ...choice, archiveTargets })
-                  }}
-                >
-                  <option value="">Leave out</option>
-                  {selected.map((p) => (
-                    <optgroup label={p.name + ' · ' + p.directory} key={p.id}>
-                      {p.spaces.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} · {p.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-              <ReviewArchive group={group} ticket={preview.ticket} reveal={revealNotes} />
-            </Fragment>
-          ))}
-        </>
       )}
       <section className="switch-card switch-list">
         {preview.otherWindows > 0 && choice.categories.includes('layout') && (

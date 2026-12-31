@@ -182,7 +182,7 @@ If your Arc folder contains dated Archive files, **Archive version** lists up to
 3. Choose a destination Space for each group you want to bring over. The names beside Space IDs come from your selected sidebar and may have changed since that backup. **Leave out** skips a group.
 4. Check the count before clicking **Start Switch**. The switch uses the selected Archive alone. It leaves the original and the other copies in place. Look for the backup date in the receipt. Reconnect any Notes, Easels or local files from there.
 
-When you choose a destination for Archive items or Captures, the count updates. **2 of 3** means two items have a destination. The remaining item will stay in Arc.
+Look directly under **Archived tabs** or **Captures** for items that need a destination. With the category checked, press **Tab** from its checkbox to reach the first picker. Choose a Space for an Archive group or a Profile for Captures. **2 of 3** means two items have a destination. The count updates as you choose. Anything marked **Leave out** stays in Arc.
 
 ### Finish setting up
 

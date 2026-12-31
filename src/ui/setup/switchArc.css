@@ -487,6 +487,19 @@
 .switch-list > .switch-notes {
   margin: -5px 13px 8px 19px;
 }
+.switch-destinations {
+  padding: 0 13px 10px 37px;
+}
+.switch-destinations .switch-fine {
+  margin: 0 0 5px;
+}
+.switch-destinations .switch-select {
+  margin: 5px 0 0;
+}
+.switch-destinations .switch-archive-review {
+  margin: 1px 0 0 -7px;
+}
+.switch-list > .switch-destinations + .checkbox,
 .switch-list > .switch-notes + .checkbox,
 .switch-list > .checkbox + .checkbox,
 .switch-follow > * + *,
