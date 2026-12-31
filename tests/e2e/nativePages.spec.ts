@@ -517,3 +517,56 @@ test('Find stays above the document when a delayed page frame is replaced during
     await win.dispose()
   }
 })
+
+test('a late final frame reaches the scaled page even if its presentation callback is missed', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const software = await d.app.evaluate(({ app }) =>
+    app.getGPUFeatureStatus().gpu_compositing?.endsWith('_software'),
+  )
+  test.skip(!software, 'Only the software path overlays a color-corrected canvas.')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const owner = d.page.locator('.page-frame.visible:not(.peek) webview')
+  await d.guest('document.body.style.background="#19b74a"')
+  await d.page.evaluate(() => {
+    const request = HTMLVideoElement.prototype.requestVideoFrameCallback
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      if (!this.classList.contains('page-layer')) return request.call(this, callback)
+      return request.call(this, (time, meta) => {
+        if (this.dataset.hold) {
+          this.dataset.dropped = 'true'
+          return
+        }
+        callback(time, meta)
+      })
+    }
+  })
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const video = owner.locator('video.page-layer.painted')
+  const canvas = owner.locator('canvas.page-layer.painted')
+  await expect(video).toBeVisible()
+  const color = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const [, g, b] = el.getContext('2d')!.getImageData(20, 70, 1, 1).data
+      return g - b
+    })
+  await expect.poll(color).toBeGreaterThan(70)
+  // The capture stream remains active. With no more changes to the site,
+  // there might never be another requestVideoFrameCallback notification.
+  await video.evaluate((v) => v.setAttribute('data-hold', 'true'))
+  await owner.evaluate((v: Electron.WebviewTag) =>
+    v.executeJavaScript('document.body.style.background="#3155ff"'),
+  )
+  await expect.poll(color).toBeLessThan(-110)
+  await expect(video).toHaveAttribute('data-dropped', 'true')
+  await video.evaluate((v) => v.removeAttribute('data-hold'))
+  await owner.evaluate((v: Electron.WebviewTag) =>
+    v.executeJavaScript('document.body.style.background="#19b74a"'),
+  )
+  await expect.poll(color).toBeGreaterThan(70)
+  await d.page.getByLabel('Close Peek').click()
+  await expect(owner.locator('video,canvas.page-layer')).toHaveCount(0)
+})

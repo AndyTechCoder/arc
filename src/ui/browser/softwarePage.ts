@@ -37,6 +37,7 @@ export function softwarePage(
   let pending: number | undefined
   function stop() {
     if (pending !== undefined) video.cancelVideoFrameCallback(pending)
+    video.removeEventListener('timeupdate', catchUp)
     canvas.remove()
     storage = undefined
     signal.removeEventListener('abort', stop)
@@ -50,6 +51,7 @@ export function softwarePage(
       // Listen before copying. A newer frame can arrive while copyTo is
       // reading the shared buffer and be the final one on a static page.
       pending = video.requestVideoFrameCallback(draw)
+      seen = video.getVideoPlaybackQuality().totalVideoFrames
       const frame = new VideoFrame(video)
       try {
         const { format, visibleRect, colorSpace, timestamp } = frame
@@ -100,6 +102,17 @@ export function softwarePage(
     // now, without racing two conversions or queuing intermediate ones.
     if (pending === undefined) void draw()
   }
+  // A single change to an otherwise static tab can be its last frame.
+  // If Chromium skipped its presentation callback, timeupdate can still
+  // tell us the video advanced. Avoid copying unchanged pixels or starting
+  // a second callback chain while catching up.
+  let seen = -1
+  function catchUp() {
+    if (copying || signal.aborted || seen === video.getVideoPlaybackQuality().totalVideoFrames) return
+    if (pending !== undefined) video.cancelVideoFrameCallback(pending)
+    void draw()
+  }
+  video.addEventListener('timeupdate', catchUp)
   signal.addEventListener('abort', stop, { once: true })
   void draw()
 }

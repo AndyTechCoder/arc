@@ -985,6 +985,41 @@ test('the native page stays clipped to an unfinished Peek even when the spring i
       },
       { file, width },
     )
+    if (!small && !ink[1]) {
+      const probe = await card.evaluate((frame) =>
+        [...frame.querySelectorAll('img,canvas,video')].map((n) => {
+          const draw = document.createElement('canvas').getContext('2d')!
+          const o: any = { type: n.nodeName, cls: n.className }
+          try {
+            if (n instanceof HTMLVideoElement) {
+              const tr = (n.srcObject as MediaStream)?.getVideoTracks()[0]
+              Object.assign(o, {
+                ready: n.readyState,
+                sec: n.currentTime,
+                paused: n.paused,
+                frames: n.getVideoPlaybackQuality().totalVideoFrames,
+                muted: tr?.muted,
+                life: tr?.readyState,
+              })
+            }
+            draw.drawImage(n as CanvasImageSource, 0, 0, 100, 100)
+            o.rgb = [...draw.getImageData(80, 40, 1, 1).data]
+          } catch {}
+          return o
+        }),
+      )
+      const guest = await d.guest(
+        '[document.title,document.body.style.background,document.visibilityState,performance.now()]',
+      )
+      const id = await card
+        .locator('webview')
+        .evaluate((w) => (w as Electron.WebviewTag).getWebContentsId())
+      const host = await d.app.evaluate(({ webContents }, id) => {
+        const g = webContents.fromId(id)!
+        return [g.getTitle(), g.isBeingCaptured(), g.isFocused()]
+      }, id)
+      console.log('stalled', JSON.stringify({ probe, guest, host }))
+    }
     expect(ink).toEqual([!small, true, !small])
   }
   await expect(() => capture(false)).toPass({ timeout: 8000 })

@@ -10,6 +10,32 @@ async function choose(d: Desktop, target: string, ...path: string[]) {
   await pick(d, () => d.guestClick(target, [], undefined, 'right'), path)
 }
 
+async function menuWindow(d: Desktop, before: Desktop['page'][]) {
+  // A new shell target can commit its URL before React has mounted or
+  // AppKit has ordered the window on screen. Check the same target for
+  // both, including when a guest target is announced first.
+  const shell = d.page.url()
+  let shown: Desktop['page'] | undefined
+  await expect
+    .poll(
+      async () => {
+        const candidate = d.app.windows().find((w) => !before.includes(w) && w.url() === shell)
+        if (!candidate || !(await candidate.locator('.app').isVisible())) return false
+        const window = await d.app.browserWindow(candidate)
+        try {
+          if (!(await window.evaluate((w) => !w.isDestroyed() && w.isVisible()))) return false
+          shown = candidate
+          return true
+        } finally {
+          await window.dispose()
+        }
+      },
+      { timeout: 12_000, message: 'Waiting for the new browser window to appear' },
+    )
+    .toBe(true)
+  return shown!
+}
+
 test('real guest link menus open a background tab and a separate private session', async ({
   desktop: d,
 }) => {
@@ -26,11 +52,7 @@ test('real guest link menus open a background tab and a separate private session
   await expect(d.page.locator('.side-row').filter({ hasText: 'Italian Gardens' })).toHaveCount(1)
   const before = d.app.windows()
   await choose(d, '#new', 'Open Link in Incognito Window')
-  // Playwright announces a new target before the shell is necessarily
-  // attached. Keep following that target while it navigates and mounts.
-  const opened = () => d.app.windows().find((w) => !before.includes(w) && w.url() === d.page.url())
-  await expect.poll(() => !!opened(), { timeout: 12000 }).toBe(true)
-  const win = opened()!
+  const win = await menuWindow(d, before)
   await expect(win.locator('.private-badge')).toHaveText('Incognito')
   expect(
     await win.evaluate(async () => (await window.arc.request('bootstrap', undefined)).options.mode),
@@ -382,9 +404,7 @@ test('Little Arc sends a menu link to a background tab without replacing its own
   const windows = d.app.windows()
   await d.guest("document.querySelector('#link').referrerPolicy='origin'")
   await choose(d, '#link', 'Open Link in Little Arc')
-  const shell = () => d.app.windows().find((w) => !windows.includes(w) && w.url() === main.url())
-  await expect.poll(() => !!shell()).toBe(true)
-  const little = (d.page = shell()!)
+  const little = (d.page = await menuWindow(d, windows))
   await expect(little.locator('.little-toolbar')).toBeVisible()
   await d.ready('Italian Gardens')
   if (process.env.ARC_NATIVE_PAGES !== '0')
@@ -405,9 +425,7 @@ test('Little Arc sends a menu link to a background tab without replacing its own
   await d.guest("document.querySelector('#new').rel='noreferrer'")
   const before = d.app.windows()
   await choose(d, '#new', 'Open Link in New Window')
-  const regular = () => d.app.windows().find((w) => !before.includes(w) && w.url() === main.url())
-  await expect.poll(() => !!regular()).toBe(true)
-  d.page = regular()!
+  d.page = await menuWindow(d, before)
   await expect(d.page.locator('.sidebar')).toBeVisible()
   await d.ready('Around Rome')
   expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
@@ -481,9 +499,7 @@ test('Little Arc can send a new tab after the last regular window has closed', a
   const little = d.page
   const before = d.app.windows()
   await choose(d, '#link', 'Open Link in New Tab')
-  const shell = () => d.app.windows().find((w) => !before.includes(w) && w.url() === little.url())
-  await expect.poll(() => !!shell()).toBe(true)
-  d.page = shell()!
+  d.page = await menuWindow(d, before)
   await expect(d.page.locator('.sidebar')).toBeVisible()
   await d.ready('Italian Gardens')
   if (process.env.ARC_NATIVE_PAGES !== '0')

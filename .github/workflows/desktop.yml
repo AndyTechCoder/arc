@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify extension Options pins and list spacing on Mac
+      - name: Verify live Peek frames and new windows across three Mac launches
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts extensionManager.spec.ts extensionViews.spec.ts -g 'right extension details after|publisher-matched store package|Options pin stays inert|Developer cards|Chromium Extensions manager|Inspect views follows|toolbar popup can inspect' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test peek.spec.ts nativePages.spec.ts pageMenu.spec.ts --repeat-each=3 -g 'unfinished Peek|late final frame|scaled page behind Peek|Little Arc sends|real guest link menus|Little Arc can send a new' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
