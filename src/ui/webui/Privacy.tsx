@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cookie, ChevronsRight, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Cookie, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { execute } from '../browser/actions'
 import { patchWorkspace, useUI } from '../store'
 import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
@@ -22,7 +22,7 @@ function Protection({ name, label, detail }: { name: BlockingSwitch; label: stri
   )
 }
 
-function DoNotTrack({ profile }: SectionProps) {
+function SiteRequests({ profile }: SectionProps) {
   const [confirming, confirm] = useState(false)
   const set = (enabled: boolean) => {
     confirm(false)
@@ -34,10 +34,22 @@ function DoNotTrack({ profile }: SectionProps) {
     <>
       <Switch
         label={'Send a "Do Not Track" request with your browsing traffic'}
-        icon={ChevronsRight}
-        detail="Sites use their discretion when responding to this request"
+        icon="settings:forward"
+        detail="Sites, including Google, use their discretion when responding to this request"
         value={profile.doNotTrack === true}
         change={(enabled) => (enabled ? confirm(true) : set(false))}
+      />
+      <Switch
+        label="Send an opt-out request to sites regarding use of your data"
+        icon="settings20:front-hand"
+        learnMore={{ label: 'Learn more', topic: 'opt_out_request' }}
+        detail="The sites you visit, including Google, are responsible for determining how they respond to this request. Depending on the laws in your region, sites may respond by limiting the sale and sharing of your data or its use for personalized ads."
+        value={profile.globalPrivacyControl === true}
+        change={(on) =>
+          editProfile(profile.id, (p) => {
+            p.globalPrivacyControl = on
+          })
+        }
       />
       {confirming && !profile.doNotTrack && (
         <SettingsDialog className="ws-site-confirm" title="Do Not Track" close={() => confirm(false)}>
@@ -127,8 +139,8 @@ export function Privacy(props: SectionProps) {
     return (
       <>
         <ThirdPartyCookies />
-        <h3 className="ws-cookie-advanced">Advanced</h3>
-        <DoNotTrack key={props.profile.id} {...props} />
+        <h3 className="ws-cookie-advanced">Site requests</h3>
+        <SiteRequests key={props.profile.id} {...props} />
         <Jump label="See all site data and permissions" action={() => go('content/all')} />
       </>
     )
@@ -169,7 +181,7 @@ export function Privacy(props: SectionProps) {
           />
         </Group>
         <Group>
-          <DoNotTrack key={props.profile.id} {...props} />
+          <SiteRequests key={props.profile.id} {...props} />
           <Protection
             label="Block cookie banners"
             name="blockCookieBanners"

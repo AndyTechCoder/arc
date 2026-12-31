@@ -631,6 +631,12 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes.doNotTrack = true
     count++
   }
+  // An eligibility bit may be set after checking the device region. It is
+  // not a request from the user. Bring over only the explicit opt-out.
+  if (dict(prefs.universal_optout).enabled === true) {
+    changes.globalPrivacyControl = true
+    count++
+  }
   // Match the source Profile’s cleanup switch without bringing over
   // grants or allowing its list of removed permissions to be restored.
   const removeUnused = dict(dict(prefs.safety_hub).unused_site_permissions_revocation).enabled

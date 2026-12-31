@@ -294,6 +294,8 @@ Under **You and Google → Google services**, **Improve search suggestions** con
 
 To limit cookies shared across websites, visit `arc://settings/cookies`, choose **Block third-party cookies**, then click **Relaunch**. This control affects all Profiles on this computer.
 
+Under **Site requests**, enable **Send an opt-out request to sites regarding use of your data** to send Global Privacy Control. **Do Not Track** is a separate choice. Each Profile has its own switches. [How sites receive these requests](docs/privacy.md#global-privacy-control)
+
 Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. Under **Search engine → Manage search engines and site search** choose **Tab** or **Space or Tab** for site shortcuts. Try typing `youtube.com` in the Command Bar, then press the shortcut and type a query. To use a custom site for ordinary searches, choose **⋮ → Make default** next to its address. **Deactivate** keeps a shortcut in **Inactive shortcuts** until you activate it again. The default engine belongs to the Profile. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.
 
 Choose **Site settings → View permissions and data stored across sites** or enter `arc://settings/content/all`. Sort by visits, storage or name. Expand a domain to see individual origins, including separate ports. Opening a site and going back keeps your filter and place in the list. [What the storage numbers include](docs/privacy.md#stored-site-data) explains the limits and which settings each delete action affects.

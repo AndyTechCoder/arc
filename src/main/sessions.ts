@@ -1,4 +1,5 @@
 import { askApplication } from './browserQuestions'
+import { siteRequests } from './siteRequests'
 import { optionalPermissions } from './extensionPermissions'
 import { commandScopes } from './extensionScope'
 import { networkLanguages } from '../shared/webLanguages'
@@ -228,31 +229,11 @@ export function refreshLanguages(ctx: WindowContext, index: number) {
     ses.setUserAgent(ses.getUserAgent(), networkLanguages(profile.webLanguages) ?? app.getLocale())
 }
 
-// Electron has one before-send listener per partition. Only install it for
-// profiles that opted in. Leave all other request headers to Chromium.
-const sendsDoNotTrack = new WeakSet<Session>()
-function doNotTrack(ses: Session, enabled: boolean) {
-  if (enabled === sendsDoNotTrack.has(ses)) return
-  if (!enabled) {
-    ses.webRequest.onBeforeSendHeaders(null)
-    sendsDoNotTrack.delete(ses)
-    return
-  }
-  ses.webRequest.onBeforeSendHeaders(
-    { urls: ['http://*/*', 'https://*/*'] },
-    ({ requestHeaders }, done) => {
-      requestHeaders.DNT = '1'
-      done({ requestHeaders })
-    },
-  )
-  sendsDoNotTrack.add(ses)
-}
-
-export function refreshDoNotTrack(ctx: WindowContext, index: number) {
+export function refreshSiteRequests(ctx: WindowContext, index: number) {
   const profile = ctx.store.data.profiles[index]
   if (!profile) return
   const ses = session.fromPartition(partition(profile.id, ctx.options.mode === 'incognito'))
-  if (initialized.has(ses)) doNotTrack(ses, profile.doNotTrack === true)
+  if (initialized.has(ses)) siteRequests(ses, profile)
 }
 
 export function refreshSpelling(ctx: WindowContext, index: number) {
@@ -275,7 +256,7 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
     if (languages) ses.setUserAgent(agent, languages)
     else ses.setUserAgent(agent)
     ses.setSpellCheckerEnabled(profile.spellcheck ?? ctx.store.data.settings.spellcheck)
-    doNotTrack(ses, profile.doNotTrack === true)
+    siteRequests(ses, profile)
     setupPermissions(ses, ctx, profileId)
     listenForDownloads(ses, profileId, (owner, guest, origin, answer) =>
       requestSitePermission(owner, profileId, guest, origin, [multipleFiles], answer),

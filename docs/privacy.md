@@ -278,7 +278,15 @@ This build can’t offer Apple Passwords, iCloud Keychain or Touch ID as a passk
 
 In **More Settings → Privacy and security**, confirm **Send a "Do Not Track" request with your browsing traffic** to send `DNT: 1` on HTTP and HTTPS requests from that Profile. New Incognito windows inherit the choice. Switching it off stops sending the header on the next request, including requests from pages that are already open.
 
-This is a voluntary signal. Sites can still track you. The switch leaves the separate ad and tracker filters unchanged. Electron controls the JavaScript value of `navigator.doNotTrack`, so a site that checks only that value may miss the request.
+This is a voluntary signal. Sites can still track you. The switch leaves the separate ad and tracker filters unchanged. With the switch on, newly loaded top-level web pages can also read `navigator.doNotTrack` as `"1"`.
+
+## Global Privacy Control
+
+In **More Settings → Privacy and security**, turn on **Send an opt-out request to sites regarding use of your data**. This sends `Sec-GPC: 1` on HTTP and HTTPS requests from the Profile, including requests from embedded frames. Sites may respond by limiting the sale or sharing of your information or its use for personalized advertising. How they respond depends on the site and the laws that apply. This signal is independent of Do Not Track, third-party cookie blocking and tracker blocking.
+
+This starts off. New Incognito windows inherit the choice from the current Profile. Switch from Arc keeps explicit opt-outs when you include Profile preferences. It ignores regional eligibility information.
+
+Changing either request switch affects subsequent network requests without reloading open pages. New top-level web documents and new service workers can read `navigator.globalPrivacyControl` as `true` when you opt out. Already running scripts may still see the choice from when they loaded. Embedded frames and other kinds of worker may only receive the HTTP signal. Arc Rebuilt keeps Node and the shell bridge out of these frames.
 
 ## Third-party cookies
 

@@ -76,6 +76,7 @@ export function separateWorkspace(
     profile.askDownload = parent.askDownload
     profile.downloadPDFs = parent.downloadPDFs
     profile.doNotTrack = parent.doNotTrack
+    profile.globalPrivacyControl = parent.globalPrivacyControl
     profile.jsonDisplay = parent.jsonDisplay
     profile.suggest = false
     // Don't advertise saving Favorites in the temporary workspace.

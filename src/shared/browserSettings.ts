@@ -11,7 +11,7 @@ export const settingsPages = {
   addresses: 'Addresses and more',
   privacy: 'Privacy and security',
   safetyCheck: 'Safety Check',
-  cookies: 'Third-party cookies',
+  cookies: 'Third-party cookies & site data',
   security: 'Security',
   content: 'Site settings',
   handlers: 'Protocol handlers',

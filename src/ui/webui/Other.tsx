@@ -453,11 +453,19 @@ export function Other(props: SectionProps) {
             <Setting
               label="Performance issue alerts"
               name="performanceAlerts"
+              learnMore={{
+                label: 'Learn more about performance issue alerts',
+                topic: 'performance_personalization',
+              }}
               detail="Get notifications that suggest ways to improve detected performance issues."
             />
             <Setting
               label="Inactive tabs appearance"
               name="inactiveTabAppearance"
+              learnMore={{
+                label: 'Learn more about inactive tabs',
+                topic: 'performance_personalization',
+              }}
               detail="A dotted circle appears around site icons."
             />
             <ActiveSites profile={p} />
