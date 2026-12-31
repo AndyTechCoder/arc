@@ -656,7 +656,8 @@ test('Outlook reads visible unread inbox rows and ignores listbox actions, expli
    <div role="option" data-itemid="ex2" aria-label="Sender, Mark as unread"><span data-testid="Subject">Action</span></div>
    <div role="option" data-itemid="ex3" aria-label="Unseen previously"><button aria-label="Mark as unread"><i data-icon-name="MailUnread"></i></button><span data-testid="Subject">Flag</span></div>
    <div role="option" data-itemid="ex4" data-is-unread="true" style="visibility:hidden"><span data-testid="Subject">Hidden</span></div>
-   <div role="option" data-itemid="ex5" data-is-unread="true"><span data-testid="Sender">Marta</span><span data-testid="Subject">Welcome</span></div>
+   <div style="opacity:0"><div role="option" data-itemid="ex7" data-is-unread="true"><span data-testid="Subject">Transparent</span></div></div>
+   <div role="option" data-itemid="ex5" data-is-unread="true"><span data-testid="Sender">Marta</span><span data-testid="Subject" hidden>Stale subject</span><span data-testid="Subject">Welcome</span><span style="opacity:0" data-testid="Preview">Stale preview</span></div>
    <div role="option" data-itemid="ex6" aria-label="Unread, Info"><span data-testid="Sender">Aki</span><span data-testid="Subject">Info</span></div>
   </div>`
   const feeds = await fixture(d, messages)
@@ -665,10 +666,56 @@ test('Outlook reads visible unread inbox rows and ignores listbox actions, expli
   const card = d.page.getByRole('dialog', { name: 'Outlook Mail Preview' })
   await tile.hover()
   await expect(card).toContainText('Welcome')
+  await expect(card).not.toContainText('Stale')
   await expect(card).toContainText('Info')
   await expect(card.locator('.mail-letter')).toHaveCount(2)
   await d.guest("history.replaceState(null,'','/mail/1/drafts');true", '.page-frame.sleep webview')
   await expect(card.getByRole('button', { name: 'Open Outlook Mail' })).toBeVisible()
   await expect(card.locator('.mail-letter')).toHaveCount(0)
   expect(await feeds()).toEqual([])
+})
+
+test('Live Calendar ignores hidden calendars, event rows and meeting links until they are shown', async ({
+  desktop: d,
+}) => {
+  const now = Date.now()
+  const block = (name: string, extra = '', link = '') =>
+    `<div data-title="${name}" data-start="${now - 60_000}" data-end="${now + 50 * 60_000}" ${extra}>${name}
+      <span style="opacity:0">${meetingLink}</span><a ${link} href="${meetingLink}">Video</a></div>`
+  await fixture(
+    d,
+    `<main><div data-calendar-view>
+    <div style="visibility:hidden">${block('Dormant')}</div>
+    <div style="opacity:0">${block('Transparent')}</div>
+    ${block('Hidden', 'aria-hidden="true"')}
+    ${block('Pending', 'data-response-status="notResponded"')}
+    ${block('On site', 'id="visible"', 'style="visibility:hidden"')}
+  </div></main>`,
+  )
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  const p = d.page
+  const card = p.getByRole('dialog', { name: 'Google Calendar Preview' })
+  const join = p.getByRole('button', { name: 'Join Meeting', exact: true })
+  const refresh = () =>
+    pick(d, card.getByRole('button', { name: 'Calendar Settings' }), ['Refresh'], false, 'left')
+  await tile.hover()
+  await expect(card).toContainText('On site')
+  await expect(card).toContainText('Pending')
+  await expect(card.locator('.calendar-block')).toHaveCount(2)
+  await expect(card.getByRole('button', { name: 'Join On site' })).toHaveCount(0)
+  await expect(join).toHaveCount(0)
+  await d.guest(
+    "document.querySelector('#visible a').style.visibility='visible'",
+    '.page-frame.sleep webview',
+  )
+  await refresh()
+  await expect(join).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Join On site' })).toBeVisible()
+  await d.guest("document.querySelector('main').style.opacity='0'", '.page-frame.sleep webview')
+  await refresh()
+  await expect(card.getByRole('button', { name: 'Open Google Calendar' })).toBeVisible()
+  await expect(card.locator('.calendar-block')).toHaveCount(0)
+  await expect(join).toHaveCount(0)
+  await expect(tile.locator('.calendar-countdown')).toHaveCount(0)
 })

@@ -24,6 +24,16 @@ export async function recentPreview(ctx: WindowContext, query: RecentQuery) {
   return address === valid() ? rows : []
 }
 
+// These readers run in the loaded document. An account picker or view
+// transition can leave an entire previous inbox or grid in the layout.
+// A transparent ancestor still gives every descendant a client rectangle.
+function renderedPreviewElement(el: Element) {
+  return (
+    !el.closest('[hidden],[aria-hidden=true i]') &&
+    el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  )
+}
+
 export function previewContext(ctx: WindowContext, query: PreviewQuery) {
   function current() {
     if (ctx.options.mode !== 'browser' || ctx.window.isDestroyed()) return
@@ -52,14 +62,18 @@ export function previewContext(ctx: WindowContext, query: PreviewQuery) {
     if (loaded?.app !== source.app || loaded.base !== source.base) return
     return guest
   }
-  async function read<T>(inspect: () => T): Promise<T | undefined> {
+  async function read<T>(
+    inspect: (rendered: typeof renderedPreviewElement) => T,
+  ): Promise<T | undefined> {
     const guest = surface()
     if (!guest || guest.isLoadingMainFrame()) return
     const frame = guest.mainFrame
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const result = await Promise.race([
-        guest.executeJavaScriptInIsolatedWorld(410, [{ code: '(' + inspect.toString() + ')()' }]),
+        guest.executeJavaScriptInIsolatedWorld(410, [
+          { code: '(' + inspect.toString() + ')(' + renderedPreviewElement.toString() + ')' },
+        ]),
         new Promise<undefined>((resolve) => {
           timer = setTimeout(() => resolve(undefined), 1800)
         }),
@@ -78,7 +92,7 @@ export function previewContext(ctx: WindowContext, query: PreviewQuery) {
 // Runs only in a verified mail document, in its own isolated world.
 // Read the rows the service has rendered. Do not inspect its account
 // storage, read the message body or open messages to mark them as read.
-function readInbox(): MailSummary[] | undefined {
+function readInbox(rendered: typeof renderedPreviewElement): MailSummary[] | undefined {
   const gmail = location.hostname === 'mail.google.com'
   if (gmail) {
     if (location.hash && !/^#(?:inbox|category\/primary)(?:$|\/p\d+$)/.test(location.hash)) return
@@ -86,10 +100,6 @@ function readInbox(): MailSummary[] | undefined {
 
   // Outlook also uses listboxes for contacts and search suggestions.
   // Prefer a mail region. A generic list needs an actual message row.
-  const rendered = (el: Element) =>
-    !el.closest('[hidden],[aria-hidden=true]') &&
-    el.getClientRects().length > 0 &&
-    getComputedStyle(el).visibility === 'visible'
   const first = (selector: string, child?: string) =>
     Array.from(document.querySelectorAll(selector))
       .slice(0, 40)
@@ -120,16 +130,17 @@ function readInbox(): MailSummary[] | undefined {
           ) ||
             /(?:^|[,;])\s*unread\b/i.test(label)))
     if (!unread) continue
-    const text = (selector: string) =>
-      row.querySelector<HTMLElement>(selector)?.innerText?.trim().slice(0, 512)
-    const time = row.querySelector('time,[data-received],td.xW span[title],[data-testid="ReceivedTime"]')
+    const visible = <T extends HTMLElement = HTMLElement>(selector: string) =>
+      Array.from(row.querySelectorAll<T>(selector)).slice(0, 12).find(rendered)
+    const text = (selector: string) => visible(selector)?.innerText?.trim().slice(0, 512)
+    const time = visible('time,[data-received],td.xW span[title],[data-testid="ReceivedTime"]')
     const thread = row.querySelector('[data-legacy-thread-id],[data-thread-id]')
     const id =
       thread?.getAttribute('data-legacy-thread-id') ||
       thread?.getAttribute('data-thread-id') ||
       row.getAttribute('data-convid') ||
       row.getAttribute('data-itemid')
-    const href = row.querySelector<HTMLAnchorElement>('a[href]')?.href
+    const href = visible<HTMLAnchorElement>('a[href]')?.href
     const date =
       time?.getAttribute('datetime') ||
       time?.getAttribute('data-received') ||
@@ -186,19 +197,25 @@ export async function mailPreview(ctx: WindowContext, query: PreviewQuery): Prom
 
 // Rendered event blocks only. This code runs in the tab's isolated world,
 // without the site's JS globals, tokens, local storage or sign-in headers.
-function readCalendar(): CalendarRow[] | undefined {
+function readCalendar(rendered: typeof renderedPreviewElement): CalendarRow[] | undefined {
   const selectors =
     '[data-eventid],[data-event-id],[data-calendar-event],[data-itemid],[data-start][data-end],[data-start-time][data-end-time],[data-automationid="calendarEvent"],[role=button][aria-label]'
   const blocks = document.querySelectorAll<HTMLElement>(selectors)
-  const calendar = document.querySelector(
-    '[role=main] [role=grid],[role=grid][aria-label*="calendar" i],[data-calendar-view],[data-app-section="CalendarView"]',
+  const calendar = Array.from(
+    document.querySelectorAll(
+      '[role=main] [role=grid],[role=grid][aria-label*="calendar" i],[data-calendar-view],[data-app-section="CalendarView"]',
+    ),
   )
+    .slice(0, 40)
+    .some(rendered)
   const events: CalendarRow[] = []
   for (const el of Array.from(blocks).slice(0, 1500)) {
-    if (el.closest('[hidden],[aria-hidden=true]') || !el.getClientRects().length) continue
+    if (!rendered(el)) continue
+    const first = (selector: string) =>
+      Array.from(el.querySelectorAll<HTMLElement>(selector)).slice(0, 12).find(rendered)
     const aria =
       el.getAttribute('aria-label') ||
-      el.querySelector('[aria-label]')?.getAttribute('aria-label') ||
+      first('[aria-label]')?.getAttribute('aria-label') ||
       el.getAttribute('title')
     const label = aria?.slice(0, 1200) || el.innerText?.trim().slice(0, 1200)
     const ds = el.dataset
@@ -214,22 +231,32 @@ function readCalendar(): CalendarRow[] | undefined {
     const title =
       ds.title ||
       ds.subject ||
-      el.querySelector<HTMLElement>(
-        '[data-event-title],.event-title,[data-testid="Subject"],.Jcb6qd,.ynRLnc',
-      )?.innerText
+      first('[data-event-title],.event-title,[data-testid="Subject"],.Jcb6qd,.ynRLnc')?.innerText
     const links = [
       ds.meetingUrl,
       ds.joinUrl,
       ds.hangoutLink,
       ...Array.from(el.querySelectorAll<HTMLAnchorElement>('a[href]'))
+        .slice(0, 16)
+        .filter(rendered)
         .slice(0, 8)
         .map((a) => a.href),
     ]
     if (el instanceof HTMLAnchorElement) links.unshift(el.href)
-    const text = (label || '') + ' ' + (el.innerText || '').slice(0, 1200)
-    links.push(
-      ...(text.match(/https:\/\/[^\s<>"'()]+/gi) || []).map((url) => url.replace(/[.,;]+$/, '')),
-    )
+    // innerText includes text hidden by an ancestor's opacity. Only
+    // consider a plain URL from the accessible name or a visible node.
+    const addURLs = (text: string) => {
+      for (const url of text.slice(0, 1200).match(/https:\/\/[^\s<>"'()]+/gi) || [])
+        links.push(url.replace(/[.,;]+$/, ''))
+    }
+    if (aria) addURLs(aria)
+    if (/https:\/\//i.test(el.innerText?.slice(0, 1200) || '')) {
+      const nodes = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      for (let count = 0; count < 100 && nodes.nextNode(); count++) {
+        const node = nodes.currentNode
+        if (node.parentElement && rendered(node.parentElement)) addURLs(node.nodeValue || '')
+      }
+    }
     const bg =
       el.style.backgroundColor || el.style.borderLeftColor || getComputedStyle(el).backgroundColor
     events.push({
