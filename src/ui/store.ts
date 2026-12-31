@@ -261,6 +261,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     label?: string
     shareURL?: string
     restored?: ID
+    waitForFocus?: boolean
     deletedFolder?: ID
     undoHint?: boolean
     sidebarKey?: string
@@ -1290,14 +1291,29 @@ export function showToast(
   update((s) => {
     s.toast = { ...content, sequence: next }
   })
-  timer = setTimeout(
-    () => dismissToast(next),
-    content.performanceProfile
-      ? 10_000
-      : content.action || content.click || content.shareURL || content.sidebarKey
-        ? 4850
-        : 2600,
-  )
+  const expire = () => dismissToast(next)
+  const duration = content.performanceProfile
+    ? 10_000
+    : content.action || content.click || content.shareURL || content.sidebarKey
+      ? 4850
+      : 2600
+  timer = setTimeout(expire, duration)
+  if (!content.waitForFocus) return
+
+  // Restoring into another window moves focus away from the notice.
+  // Allow a short absence, then give the user a full interval to act.
+  // A stale action should never resurface after a long time away.
+  let active = true
+  const stop = subscribe(focusChanged)
+  function focusChanged() {
+    const { focused, toast } = get()
+    if (toast?.sequence !== next || toast.leaving) return stop()
+    if (focused === active) return
+    active = focused
+    clearTimeout(timer)
+    timer = setTimeout(expire, focused ? duration : 30_000)
+  }
+  focusChanged()
 }
 
 export function notifyError(error: unknown) {

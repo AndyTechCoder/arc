@@ -1785,6 +1785,7 @@ export async function restoreEntry(entryId?: ID, requested?: 'little') {
       if (window === null) return toast('Unable to restore this tab.')
       showToast({
         message: 'Tab restored to Little Arc. Click to view.',
+        waitForFocus: true,
         action: () => {
           void request('focusRestoredLittle', window)
             .then((focused) => {

@@ -5214,3 +5214,13 @@ The [form tests](../tests/e2e/savedData.spec.ts) change the effective setting wh
 ### 0.140.0 · Locking during field review
 
 An unfinished passphrase in the [field chooser](../src/ui/saved/Fill.tsx) stayed in the input if the window locked before the first submission. The form was already in its locked state and remained mounted. The lock handler now clears the field even in this case. A [desktop test](../tests/e2e/savedData.spec.ts) sends the screen-lock event during typing, verifies the box is empty, unlocks again and checks that suspend removes the list of matching entries.
+
+### 0.141.0 · Blank Favorites
+
+The [blank Favorite report](https://github.com/crabrowser/cra/issues/3237) prompted two [desktop checks](../tests/e2e/favorites.spec.ts). Opening a new tab from `about:blank` leaves the tile and its live page alone. Entering `about:blank` over a saved website opens a Today tab and leaves the website’s draft intact. After a restart a saved blank page is empty again.
+
+The [switch test](../tests/e2e/arcSwitch.spec.ts) changes one Favorite and a closed tab in a two-Profile fixture. It checks both original files after the switch, the receiving Profile, the saved home, the archived address and the contents of the reopened tab. Other `about:` addresses, fragments and queries stay outside the [address parser](../src/shared/urls.ts).
+
+### 0.142.0 · Returning from Little Arc
+
+Restoring an archived page in Little Arc focuses the new window. On a slow Mac, the “Click to view” button in the Library could disappear before the restored page was ready. The [notice](../src/ui/store.ts) now allows 30 seconds away from the Library window and the usual 4.85 seconds on return. Those intervals are reconstruction choices. The [Archive tests](../tests/e2e/archiveActions.spec.ts) advance the clock during a short read and a long absence, then check the next restore and the new window’s Back history.
