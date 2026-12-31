@@ -212,11 +212,11 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   })
   const search = (profileId: string) =>
     d.page.evaluate(
-      (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),
+      (profileId) => window.arc.request('history', { profileId, query: 'Botanico', ranked: true }),
       profileId,
     )
   expect(await search(data.profiles[0].id)).toMatchObject([
-    { url: garden, visits: 2, favicon: historyIcon },
+    { url: garden, visits: 2, favicon: historyIcon, typedCount: 1 },
   ])
   expect(await search(data.profiles[1].id)).toEqual([])
   const shortcut = data.profiles[1].searches.find((site) => site.keyword === 'work')!
@@ -262,11 +262,19 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   await checkIcon()
   expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
   expect(await search(data.profiles[0].id)).toMatchObject([
-    { url: garden, visits: 2, favicon: historyIcon },
+    { url: garden, visits: 2, favicon: historyIcon, typedCount: 1 },
   ])
   expect(await terms(data.profiles[1].id)).toMatchObject([
     { term: 'arc design', title: 'Studio results' },
   ])
+  // The destination of the 302 in the source is visible, without the
+  // typed credit that belonged to the intermediate address.
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('history', { profileId, query: 'Rome', ranked: true }),
+      data.profiles[0].id,
+    ),
+  ).toMatchObject([{ url: 'https://journals.example/rome', visits: 2, typedCount: 0 }])
   await applicationAction(d, 'switchArc')
   await button(d, 'View last switch').click()
   await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()

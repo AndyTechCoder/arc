@@ -46,7 +46,14 @@ export function visitCode(kind?: VisitKind) {
   return Math.max(0, transitions.indexOf(kind ?? 'link'))
 }
 
-export interface ImportedVisit {
+export interface VisitAttribution {
+  /** Present only when autocomplete credit differs from the transition. */
+  typedCredit?: boolean
+  /** A redirected destination or return visit cannot start a Top Sites segment. */
+  indirect?: boolean
+}
+
+export interface ImportedVisit extends VisitAttribution {
   url: string
   title: string
   time: number

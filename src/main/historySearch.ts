@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { typedCountSQL } from './visitCounts'
 import { historyRank as rank } from './historyWords'
 import { recentItems, type RecentService } from '../shared/preview'
 import { termReader } from '../shared/siteHistory'
@@ -198,13 +199,8 @@ export function historySearch(
   const terms = words.map(searchText)
   const unicode = terms.some((word) => nonASCII.test(word))
   const conditions = terms.map(() => ' AND instr(' + (unicode ? 'w.terms' : text) + ',?)>0').join('')
-  // Count actual typed transitions only on matching URLs. The partial
-  // index excludes reloads, redirects and ordinary links.
   const owner = unicode ? 'h' : 'history'
-  const typed = ranked
-    ? `,(SELECT count(*) FROM visitTypes t
-        WHERE t.profile=${owner}.profile AND t.url=${owner}.url AND t.kind=1) typedCount`
-    : ''
+  const typed = ranked ? `,${typedCountSQL(owner)} typedCount` : ''
   // A URL becomes eligible after its first successful top-level visit.
   // Keep the sparse failure check after text matching and before LIMIT,
   // so a run of broken links cannot crowd out working suggestions.

@@ -214,7 +214,16 @@ test('HTTP error documents stay out of autocomplete until a successful visit to 
     await visit(origin + '/fountain-unavailable', 'Fountain 503')
     await visit(origin + '/redirect?q=fountain', 'Fountain 200')
     const arrival = origin + '/fountain-arrival'
+    const counts = () =>
+      p.evaluate(
+        async (profileId) =>
+          (await window.arc.request('history', { profileId, query: 'fountain', ranked: true })).map(
+            ({ url, typedCount }) => [url, typedCount],
+          ),
+        profileId,
+      )
     await expect.poll(suggestions).toEqual([arrival])
+    expect(await counts()).toEqual([[arrival, 0]])
     expect(await entries()).toEqual([arrival, origin + '/fountain-unavailable'])
     await d.guestKey('T', [primary])
     const field = p.locator('.command input')
@@ -227,6 +236,7 @@ test('HTTP error documents stay out of autocomplete until a successful visit to 
     response = 200
     await visit(address, 'Fountain 200')
     await expect.poll(suggestions).toContain(address)
+    expect(await counts()).toContainEqual([address, 1])
     response = 410
     await d.guestKey('R', [primary])
     await d.ready('Fountain 410')

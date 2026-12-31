@@ -563,6 +563,7 @@ export interface Requests {
       page: Bookmark
       count: boolean
       transition?: import('./historyImport').VisitKind
+      attribution?: import('./historyImport').VisitAttribution
       failed?: boolean
     },
     void,

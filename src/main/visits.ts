@@ -1,5 +1,10 @@
-import type { DatabaseSync } from 'node:sqlite'
-import { visitCode, type ImportedVisit, type VisitKind } from '../shared/historyImport'
+import type { DatabaseSync, StatementSync } from 'node:sqlite'
+import {
+  visitCode,
+  type ImportedVisit,
+  type VisitKind,
+  type VisitAttribution,
+} from '../shared/historyImport'
 import type { Bookmark, ID } from '../shared/types'
 import type { HistoryPageQuery, HistoryPageResults, VisitRange } from '../shared/visits'
 import { localDay } from '../shared/membership'
@@ -17,6 +22,7 @@ type HistoryChange =
 export class VisitLog {
   private listeners = new Map<ID, (event: HistoryChange) => void>()
   private days: VisitDays
+  private adjustment: StatementSync
   constructor(private db: DatabaseSync) {
     db.exec('PRAGMA foreign_keys=ON')
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='visitLog'").get()) {
@@ -48,12 +54,20 @@ export class VisitLog {
         PRIMARY KEY (profile,url,visited),
         FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS visitAdjustments(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        delta INTEGER NOT NULL CHECK(delta IN (-1,0,1)),
+        indirect INTEGER NOT NULL CHECK(indirect IN (0,1)),
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS generated_visits ON visitTypes(profile,visited DESC,url)
         WHERE kind=5;
       CREATE INDEX IF NOT EXISTS keyword_visits ON visitTypes(profile,url,visited)
         WHERE kind IN (9,10);
       CREATE INDEX IF NOT EXISTS typed_visits ON visitTypes(profile,url) WHERE kind=1;
     `)
+    this.adjustment = db.prepare('INSERT INTO visitAdjustments VALUES(?,?,?,?,?)')
     this.days = new VisitDays(db)
     this.checkCalendar()
   }
@@ -86,6 +100,7 @@ export class VisitLog {
     now: number,
     transition?: VisitKind,
     failed = false,
+    attribution?: VisitAttribution,
   ) {
     if (!webURL(page.url)) return
     this.transaction(() => {
@@ -120,10 +135,13 @@ export class VisitLog {
         const kind = visitCode(transition)
         // The log groups visits within one millisecond. Keep the first
         // specific kind, including across title and favicon updates.
-        if (kind)
-          this.db
+        if (kind) {
+          const recorded = this.db
             .prepare('INSERT OR IGNORE INTO visitTypes VALUES(?,?,?,?)')
             .run(profile, page.url, now, kind)
+          if (recorded.changes && attribution)
+            this.recordAdjustment(profile, page.url, now, kind, attribution)
+        }
       } else {
         this.db
           .prepare('UPDATE history SET title=?, favicon=coalesce(?,favicon) WHERE profile=? AND url=?')
@@ -146,6 +164,18 @@ export class VisitLog {
       const item = visitedPage(this.db, profile, page.url)
       if (item) notify({ type: 'onVisited', item })
     }
+  }
+
+  private recordAdjustment(
+    profile: ID,
+    url: string,
+    time: number,
+    kind: number,
+    { typedCredit, indirect }: VisitAttribution,
+  ) {
+    const delta = typedCredit === undefined || typedCredit === (kind === 1) ? 0 : typedCredit ? 1 : -1
+    if (!delta && !indirect) return
+    this.adjustment.run(profile, url, time, delta, indirect ? 1 : 0)
   }
 
   // Insert each batch together with its daily and completion records.
@@ -186,11 +216,14 @@ export class VisitLog {
         page.run(profile, url, title, last, count, image)
         this.days.addRange(profile, url, title, first, last, count, day)
       }
-      for (const { url, title, time, favicon, transition, failed } of rows) {
+      for (const row of rows) {
+        const { url, title, time, favicon, transition, failed } = row
         if (!log.run(profile, url, time, title).changes) continue
         if (failed) failure.run(profile, url, time)
         const kind = visitCode(transition)
         if (kind) type.run(profile, url, time, kind)
+        if (row.typedCredit !== undefined || row.indirect)
+          this.recordAdjustment(profile, url, time, kind, row)
         const day = localDay(new Date(time))
         if (group && group.url === url && group.day === day) {
           group.count++
