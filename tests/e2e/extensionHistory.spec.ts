@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { base, createHistoryFile, garden } from '../chromiumHistory'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, mod, primary, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { focusNativeWindow } from './nativeMenu'
 import { addStudioProfile } from './studio'
 
@@ -123,7 +123,8 @@ test('a history extension needs a separate grant and sees only its own Profile, 
   expect(await checkVisits(options, d.url)).toMatchObject([{ id: first[0].id, transition: 'typed' }])
   await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   await d.ready('Hotel de Russie')
-  await p.keyboard.press(mod + '+r')
+  // Send the key to the focused page in both native and embedded modes.
+  await d.guestKey('R', [primary])
   await expect
     .poll(() => checkVisits(options, d.url))
     .toMatchObject([{ transition: 'typed' }, { transition: 'reload' }])
