@@ -575,6 +575,7 @@ export interface Requests {
   permissionIcon: [{ profileId: ID; origin: string }, string | undefined]
   siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]
   siteSearchHistory: [{ profileId: ID; id: ID; template: string }, import('./siteHistory').SiteVisit[]]
+  commandSites: [ID, string[]]
   commandMemory: [{ profileId: ID; query: string }, CommandMemory]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]

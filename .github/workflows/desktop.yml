@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify extension privacy, consent, hovering, Settings indicators and restoration on Mac
+      - name: Verify keyboard and pointer access to controlled settings, Command Bar scoring and selection
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPrivacy.spec.ts extensionPermissions.spec.ts preloading.spec.ts -g 'approved privacy controls|optional privacy control|a managed grant follows|preloading warms' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPrivacy.spec.ts historySearch.spec.ts -g 'approved privacy controls|optional privacy control|breaks close history ties|large-history worker' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

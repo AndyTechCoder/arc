@@ -84,6 +84,40 @@ function useSiteVisits(profileId: string, site?: SiteSearch) {
     : undefined
 }
 
+// Separate from the per-keystroke query. Both the text and explicit
+// selection can be used while the reader scores the last 90 days.
+function useMostVisited(profileId?: string) {
+  const [results, update] = useState<{ profileId: string; ranks: Map<string, number> }>()
+  useEffect(() => {
+    update(undefined)
+    if (!profileId) return
+    let revision = 0
+    const read = () => {
+      const current = ++revision
+      void request('commandSites', profileId).then(
+        (urls) => {
+          if (current === revision && urls.length)
+            update({ profileId, ranks: new Map(urls.map((url, i) => [url, i + 1])) })
+        },
+        () => {
+          if (current === revision) update(undefined)
+        },
+      )
+    }
+    read()
+    const changed = window.arc.on('historyChanged', (next) => {
+      if (next !== profileId) return
+      update(undefined)
+      read()
+    })
+    return () => {
+      revision++
+      changed()
+    }
+  }, [profileId])
+  return results && results.profileId === profileId ? results.ranks : undefined
+}
+
 export function useResults(
   bar: Bar,
   text: string,
@@ -142,6 +176,16 @@ export function useResults(
   const searchTemplate = searchProvider(profile)?.template
   const savedPages = state.options.mode === 'browser' || state.options.mode === 'blank'
   const unavailable = !!site && !currentSite(profile, site)
+  const mostVisited = useMostVisited(
+    state.options.mode === 'incognito' ||
+      keyword ||
+      site ||
+      moving ||
+      actions ||
+      state.maxDisabledByPolicy
+      ? undefined
+      : profile.id,
+  )
   const siteVisits = useSiteVisits(
     profile.id,
     state.options.mode === 'incognito' || site === chatSite || unavailable ? undefined : site,
@@ -270,6 +314,7 @@ export function useResults(
       },
       recent: state.mru,
       switchWeights: weights,
+      mostVisited,
       layout: state.layout,
       windowMode: state.options.mode,
       menu: pageMenuState(state),
@@ -304,6 +349,7 @@ export function useResults(
     canJoinMeeting,
     pasteChange,
     comparisons,
+    mostVisited,
     destination,
     local,
     suggestions,

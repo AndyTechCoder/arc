@@ -19,31 +19,38 @@ export function ExtensionIndicator({ label, name }: { label: string; name: strin
   function show() {
     cancel()
     const box = tip.current
-    const anchor = icon.current
-    const area = anchor?.closest('.web-settings')
-    if (!anchor || !box || !area) return
-    if (box.matches(':popover-open') && box.dataset.phase !== 'closing') return
+    if (!box || (box.matches(':popover-open') && box.dataset.phase !== 'closing')) return
     if (!box.matches(':popover-open')) box.showPopover()
+    box.dataset.phase = 'opening'
+    place()
+  }
+  function place() {
+    const box = tip.current
+    if (!box?.matches(':popover-open')) return
+    const anchor = icon.current
+    const area = anchor?.closest('main')
+    if (!anchor || !area) return box.hidePopover()
     const rect = anchor.getBoundingClientRect()
     const bounds = area.getBoundingClientRect()
+    if (rect.top >= bounds.bottom || rect.bottom <= bounds.top || !rect.width) return box.hidePopover()
     const x = rect.left + (rect.width - box.offsetWidth) / 2
     const above = rect.top - box.offsetHeight - 14
     box.style.left = Math.max(bounds.left, Math.min(x, bounds.right - box.offsetWidth)) + 'px'
     box.style.top = (above > bounds.top ? above : rect.bottom + 14) + 'px'
-    box.dataset.phase = 'opening'
   }
   function leave() {
     cancel()
     leaving.current = window.setTimeout(hide, 600)
   }
   useEffect(() => {
-    const dismiss = () => tip.current?.hidePopover()
-    window.addEventListener('resize', dismiss)
-    document.addEventListener('scroll', dismiss, true)
+    // Keyboard focus scrolls its target into view. The resulting scroll
+    // event can arrive just after the tooltip has started fading in.
+    window.addEventListener('resize', place)
+    document.addEventListener('scroll', place, true)
     return () => {
       cancel()
-      window.removeEventListener('resize', dismiss)
-      document.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('resize', place)
+      document.removeEventListener('scroll', place, true)
     }
   }, [])
   return (

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { redirectVisit } from '../../src/shared/redirectVisit'
 import { LibraryDB } from '../../src/main/storage'
+import { historyPriorities } from '../../src/shared/historyPriority'
 
 const profile = 'Personal'
 const current = Date.now()
@@ -123,4 +124,46 @@ test('a standard upgrade transfers typed credit but never invents a Top Sites vi
   assert.deepEqual(await db.queryTopSites(profile), [page])
   db.visits.forget(profile, [{ url: page.url, firstVisit: current, lastVisit: current }])
   assert.deepEqual(await db.queryTopSites(profile), [])
+})
+
+test('the Command Bar receives only ranked destinations from the active Profile, without titles', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  assert.deepEqual(await db.commandSites(profile), [])
+  const second = { ...page, url: page.url + '?index' }
+  db.visit('Work', second, true, current - 3, 'typed')
+  db.visit(profile, page, true, current - 2, 'auto_bookmark')
+  db.visit(profile, second, true, current - 1, 'link')
+  db.visit(profile, { ...page, url: page.url + '?old' }, true, current - 96 * day, 'typed')
+  assert.deepEqual(await db.commandSites(profile), [page.url])
+  assert.deepEqual(await db.commandSites('Work'), [second.url])
+  db.removeHistory(profile, page.url)
+  assert.deepEqual(await db.commandSites(profile), [])
+})
+
+test('most visited addresses break close ties without giving the whole host a bonus', () => {
+  const older = { ...page, lastVisit: current - 2000, visits: 2 }
+  const newer = { ...page, url: page.url + '?related', lastVisit: current - 100, visits: 2 }
+  const rank = (urls: string[]) =>
+    historyPriorities([newer, older], current, new Map(urls.map((url, i) => [url, i + 1]))).map(
+      (r) => r.row.url,
+    )
+  assert.deepEqual(rank([]), [newer.url, older.url])
+  assert.deepEqual(rank([older.url]), [older.url, newer.url])
+  assert.deepEqual(rank([older.url, newer.url]), [older.url, newer.url])
+  assert.deepEqual(rank([newer.url, older.url]), [newer.url, older.url])
+  assert.deepEqual(rank([page.url + '?other']), rank([]))
+  assert.equal(
+    historyPriorities([{ ...newer, typedCount: 1 }, older], current, new Map([[older.url, 1]]))[0].row
+      .url,
+    newer.url,
+  )
+  assert.equal(
+    historyPriorities(
+      [newer, { ...older, lastVisit: current - 88 * day }],
+      current,
+      new Map([[older.url, 1]]),
+    )[0].row.url,
+    newer.url,
+  )
 })

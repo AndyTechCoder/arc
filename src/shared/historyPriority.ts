@@ -3,7 +3,11 @@ import type { HistoryEntry } from './types'
 // Compare the available Arc importance and recency signals across the
 // current candidates. The literal search has no visit or typed count
 // and uses the observed 60-day default for a missing navigation time.
-export function historyPriorities(entries: HistoryEntry[], now = Date.now()) {
+export function historyPriorities(
+  entries: HistoryEntry[],
+  now = Date.now(),
+  mostVisited?: ReadonlyMap<string, number>,
+) {
   const rows = entries.map((row) => ({ row, priority: 0, bonus: Math.min(7, row.visits) }))
   if (rows.length < 2) return rows
   function include(values: number[], missing: number, weight: number) {
@@ -15,8 +19,6 @@ export function historyPriorities(entries: HistoryEntry[], now = Date.now()) {
     if (!deviation) return
     for (const [i, entry] of rows.entries()) entry.priority += (weight * (values[i] - mean)) / deviation
   }
-  // The other importance inputs (for example site engagement) are
-  // unavailable here. A constant feature contributes zero after scaling.
   include(
     entries.map((r) => r.visits),
     0,
@@ -27,6 +29,14 @@ export function historyPriorities(entries: HistoryEntry[], now = Date.now()) {
     0,
     (10 * 4) / 13,
   )
+  // Rank belongs to the actual destination in this Profile's list.
+  // Never transfer it to a different address on the same host.
+  if (mostVisited?.size)
+    include(
+      entries.map((r) => mostVisited.get(r.url) ?? 20),
+      20,
+      -(10 * 2) / 13,
+    )
   include(
     entries.map((r) => (r.lastVisit - now) / 1000),
     -60 * 86400,

@@ -229,7 +229,14 @@ test('optional privacy control prevents DNS lookups, cancels pending preloads an
   await expect(preloading).toBeDisabled()
   await expect(preloading).not.toBeChecked()
   const icon = web.getByRole('img', { name: 'Preload pages' })
+  // Focusing the control can scroll the page after the focus handler
+  // has shown its tooltip. Keep that tooltip attached to the indicator.
+  await web.locator('main').evaluate((el) => {
+    el.scrollTop = 0
+  })
   await icon.focus()
+  await expect(icon).toBeFocused()
+  await expect(web.getByRole('tooltip')).toHaveCSS('opacity', '0.9')
   await expect(web.getByRole('tooltip')).toHaveText(
     'This setting is enforced by the "Notebook" extension.',
   )
