@@ -147,6 +147,9 @@ test('Little Arc opens the shared Downloads list and follows Pause, Resume and C
     try {
       const p = await start(d)
       const card = p.locator('.little-transfer')
+      // Chromium can expose the row on receipt of the headers alone.
+      // Pause after the first chunk so the expected byte count is stable.
+      await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
       await card.getByRole('button', { name: 'View Downloads' }).click()
       await d.waitForWindowFocus(main)
       const row = main.locator('.download-row').filter({ hasText: 'Guide.txt' })
