@@ -515,3 +515,70 @@ test('the Calendar grid, clock and gears use the active appearance and track the
     await expect(panel).toHaveCount(0)
   }
 })
+
+test('Outlook keeps pending replies out of Join Meeting and refreshes a changed RSVP', async ({
+  desktop: d,
+}, info) => {
+  const now = Date.now()
+  const invitation = (name: string, status: string, id: string, response: string = '') =>
+    '<div style="width:60px;height:40px" data-title="' +
+    name +
+    '" data-itemid="' +
+    id +
+    '" data-start="' +
+    (now - 60_000) +
+    '" data-end="' +
+    (now + 55 * 60_000) +
+    '" data-status="' +
+    status +
+    '" data-response-status="' +
+    response +
+    '"><a href="' +
+    meetingLink +
+    '">Video</a></div>'
+  await fixture(
+    d,
+    '<div role="main"><div data-calendar-view>' +
+      invitation('Open review', 'confirmed', 'review', 'notResponded') +
+      invitation('Museum tour', 'confirmed', 'tour', 'tentativelyAccepted') +
+      invitation('Cancelled tour', 'cancelled', 'cancel', 'accepted') +
+      invitation('Old copy', 'confirmed', 'decline') +
+      invitation('Old copy', 'confirmed', 'decline', 'declined') +
+      '</div></div>',
+  )
+  await enable(d, 'Outlook Calendar')
+  const p = d.page
+  const tile = await pin(d, 'https://outlook.office.com/calendar/0/view/day')
+  const card = p.getByRole('dialog', { name: 'Outlook Calendar Preview' })
+  const join = p.getByRole('button', { name: 'Join Meeting', exact: true })
+  const countdown = tile.locator('.calendar-countdown')
+  await tile.hover()
+  await expect(card).toContainText('Open review')
+  await expect(card.locator('.calendar-block.invited')).toContainText('Open review')
+  await expect(card.locator('.calendar-block.tentative')).toContainText('Museum tour')
+  await expect(card).not.toContainText('Cancelled tour')
+  await expect(card).not.toContainText('Old copy')
+  await expect(card.locator('.calendar-block')).toHaveCount(2)
+  await d.snap(info.outputPath('calendar-responses.png'))
+  await expect(join).toHaveCount(0)
+  await expect(countdown).toHaveCount(0)
+  await p.mouse.move(30, 555)
+  await expect(card).toHaveCount(0)
+  const shortcut = () => p.evaluate(() => window.arc.request('command', { id: 'joinMeeting' }))
+  await shortcut()
+  await expect(p.locator('.toast')).toHaveText('No upcoming meetings with a video link.')
+  await d.guest(
+    "document.querySelector('[data-itemid=review]').dataset.responseStatus='accepted'",
+    '.page-frame.sleep webview',
+  )
+  await tile.hover()
+  await pick(d, card.getByRole('button', { name: 'Calendar Settings' }), ['Refresh'], false, 'left')
+  await expect(card.locator('.calendar-block.accepted')).toContainText('Open review')
+  await expect(countdown).toHaveText('Now')
+  await expect(join).toBeVisible()
+  await expect(p.locator('.meeting-description')).toContainText('Open review')
+  await p.mouse.move(30, 555)
+  await shortcut()
+  await expect.poll(() => d.guest('location.href')).toBe(meetingLink)
+  expect(JSON.stringify(await d.snapshot())).not.toContain('Open review')
+})

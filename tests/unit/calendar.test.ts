@@ -10,6 +10,7 @@ import {
   hourLabel,
   eventLanes,
   type CalendarRow,
+  type CalendarEvent,
 } from '../../src/shared/calendar'
 
 const source = previewSource('https://calendar.google.com/calendar/u/2/r')!
@@ -230,4 +231,76 @@ test('a short overnight event keeps its minimum tappable height without covering
     ],
   )
   assert.equal(layout[0].event.start, day(-1))
+})
+
+test('provider RSVP states do not promote unanswered, tentative or delegated invitations to calls', () => {
+  const outlook = previewSource('https://outlook.office.com/calendar/0/view/day')!
+  const replies: [string, CalendarEvent['status'] | undefined][] = [
+    ['none', 'invited'],
+    ['notResponded', 'invited'],
+    ['tentativelyAccepted', 'tentative'],
+    ['tentative', 'tentative'],
+    ['needsAction', 'invited'],
+    ['NEEDS-ACTION', 'invited'],
+    ['no_response', 'invited'],
+    ['not attending', undefined],
+    ['declined', undefined],
+    ['DELEGATED', undefined],
+    ['canceled', undefined],
+    ['organizer', 'accepted'],
+    ['accepted', 'accepted'],
+  ]
+  for (const [status, expected] of replies) {
+    const row = { title: 'Bureau', status, start: String(day(8)), end: String(day(9)), links: [call] }
+    const [event] = calendarEvents(outlook, [row], day(8))
+    assert.equal(event?.status, expected, status)
+    assert.equal(!!(event && showJoin(event, 2, day(8))), expected === 'accepted', status)
+    assert.equal(
+      event && nextMeeting([event], day(8), true)?.title,
+      expected === 'accepted' ? 'Bureau' : undefined,
+      status,
+    )
+  }
+})
+
+test('repeated calendar blocks cannot add a meeting back after a decline or change an unanswered invitation into a live call', () => {
+  const base = {
+    title: 'Office hours',
+    id: 'example0',
+    start: String(day(9)),
+    end: String(day(10)),
+    links: [call],
+  }
+  const later = { ...base, start: String(day(11)), end: String(day(12)), status: 'accepted' }
+  for (const reversed of [false, true]) {
+    for (const status of ['declined', 'cancelled', 'notResponded', 'tentativelyAccepted']) {
+      const rows: CalendarRow[] = [base, { ...base, status }]
+      const all = calendarEvents(source, [...(reversed ? rows.reverse() : rows), later], day(9))
+      assert.equal(all.length, status === 'declined' || status === 'cancelled' ? 1 : 2)
+      assert.equal(nextMeeting(all, day(9), true)?.start, day(11))
+      assert.equal(nextMeeting(all, day(9))?.start, day(11))
+      assert.equal(
+        all.some((e) => showJoin(e, 10, day(9))),
+        false,
+      )
+    }
+  }
+})
+
+test('event status and attendee response are independent, including a cancellation after accepting', () => {
+  const base = { title: 'Review', start: String(day(8)), end: String(day(9)), links: [call] }
+  function read(status: string, response?: string, label?: string) {
+    return calendarEvents(source, [{ ...base, status, response, label }], day(8))[0]
+  }
+  assert.equal(read('confirmed', 'accepted').status, 'accepted')
+  assert.equal(read('confirmed', 'organizer').status, 'accepted')
+  assert.equal(read('cancelled', 'accepted'), undefined)
+  assert.equal(read('confirmed', 'declined'), undefined)
+  assert.equal(read('confirmed', 'notResponded').status, 'invited')
+  assert.equal(read('confirmed', 'tentativelyAccepted').status, 'tentative')
+  assert.equal(read('confirmed', 'needsAction').status, 'invited')
+  assert.equal(read('confirmed', 'unrecognized').status, 'invited')
+  assert.equal(read('confirmed', undefined, 'Review, Not responded').status, 'invited')
+  assert.equal(read('confirmed', undefined, 'Review, Maybe').status, 'tentative')
+  assert.equal(read('confirmed', 'accepted', 'Maybe next week').status, 'accepted')
 })
