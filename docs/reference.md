@@ -5098,3 +5098,9 @@ In the [extension test](../tests/e2e/extensionFavicon.spec.ts), a request to the
 The Profile checks a single address in History and its imported bookmark images. A [short-lived request](../src/main/extensionFavicon.ts) holds the address on the browser side. The response checks permission again and contains only a static PNG. The Chromium 32 px defaults matched the existing 2× images byte for byte. The two 64 px defaults are from the same revision.
 
 The tests compare the center pixel in an extension document and a worker, load a regular image, check a different Profile, deny another extension, return optional permission and undo a bookmark import. An extension that can read icons may infer whether an address has a saved icon. This is separate from sharing a bookmark tree or a list of visits.
+
+### 0.125.0 · Hyperlink auditing
+
+[Chromium 156](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h#L890-L891) stores this choice as `enable_a_ping` at the root of Preferences. The [browser client](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/chrome_content_browser_client.cc#L4770-L4771) applies it to Blink. Arc Rebuilt imports an explicit opt-out. It offers a switch in the affected Profile so the choice can be reversed.
+
+A loopback comparison found that Electron 45 reports both link audits and normal page beacons as `ping`. The Profile’s request handler checks for a POST with a `Ping-To` header. The [switch test](../tests/e2e/arcSwitch.spec.ts) follows links with two audit URLs after a restart, reverses the choice twice, sends page beacons alongside each click and checks Do Not Track and Global Privacy Control in separate Profiles.

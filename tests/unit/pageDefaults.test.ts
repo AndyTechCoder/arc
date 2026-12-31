@@ -62,3 +62,15 @@ test('Switch reads only selected site requests, independently of eligibility or 
   for (const other of [{ enabled: false }, { enabled: 1 }, { enabled: 'true' }, true, 1, undefined])
     assert.deepEqual(read(other, 'true'), [undefined, undefined])
 })
+
+test('Switch retains an explicit hyperlink auditing opt-out without treating false-like values as consent', () => {
+  const read = (enable_a_ping: unknown) => profilePreferences({ enable_a_ping }, {})
+  const disabled = read(false)
+  assert.equal(disabled.changes.hyperlinkAuditing, false)
+  assert.equal(disabled.count, 1)
+  for (const item of [true, 'false', 0, 1, null, undefined, {}, []]) {
+    const result = read(item)
+    assert.equal(result.changes.hyperlinkAuditing, undefined)
+    assert.equal(result.count, 0)
+  }
+})

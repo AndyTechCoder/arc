@@ -640,6 +640,10 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes.preloadPages = 'off'
     count++
   }
+  if (prefs.enable_a_ping === false) {
+    changes.hyperlinkAuditing = false
+    count++
+  }
   if (prefs.enable_do_not_track === true) {
     changes.doNotTrack = true
     count++

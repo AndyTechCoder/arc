@@ -296,6 +296,12 @@ This starts off. New Incognito windows inherit the choice from the current Profi
 
 Changing either request switch affects subsequent network requests without reloading open pages. New top-level web documents and new service workers can read `navigator.globalPrivacyControl` as `true` when you opt out. Already running scripts may still see the choice from when they loaded. Embedded frames and other kinds of worker may only receive the HTTP signal. Arc Rebuilt keeps Node and the shell bridge out of these frames.
 
+## Hyperlink auditing
+
+If your Arc Profile had hyperlink auditing turned off, **Switch from Arc → Profile preferences** keeps it off. In that Profile, use **More Settings → Privacy and security → Site requests → Allow hyperlink auditing** to change it. The choice takes effect on the next click. New Incognito windows inherit it.
+
+With auditing off, a link still opens its destination. The browser cancels the link’s extra HTTP or HTTPS audit posts before sending them. This choice leaves other requests alone, including website analytics sent with JavaScript.
+
 ## Third-party cookies
 
 Open **More Settings → Privacy and security → Third-party cookies**. Choose **Block third-party cookies** and click **Relaunch**. You can also quit and reopen the app later. Closing a window may leave Arc Rebuilt running. The status shows which setting is in effect until restart. A relaunch uses the normal checks for unfinished transfers and unsaved edits. If you cancel, the new choice stays pending. Select the previous setting to undo it. This choice is local to this computer and affects all Profiles, including Little Arc and Incognito.
