@@ -27,9 +27,7 @@ function Protection({ name, label, detail }: { name: BlockingSwitch; label: stri
 
 function SiteRequests({ profile }: SectionProps) {
   const { items } = useExtensions(profile.id, true, true)
-  const controller = items.find(
-    (item) => !item.disabled && item.privacySettings?.hyperlinkAuditingEnabled === false,
-  )
+  const controller = items.find((item) => item.privacyBlocks?.includes('hyperlinkAuditingEnabled'))
   const routing = items.find((item) => !item.disabled && item.rtcController)
   const rtc = routing?.privacySettings?.webRTCIPHandlingPolicy ?? profile.rtcPolicy
   const [confirming, confirm] = useState(false)

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Retina pinned tabs and trace overlay cleanup after reconnecting on Mac
+      - name: Verify fill restrictions on Mac and measure the native hover after Peek
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test nativePages.spec.ts sidebarDetails.spec.ts closing.spec.ts --repeat-each=3 -g 'a transient compositor loss|a pinned tab marks navigation|pin reset target swaps' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test nativePages.spec.ts savedData.spec.ts extensionPrivacy.spec.ts --repeat-each=2 -g 'a transient compositor loss|locking a fill chooser|restriction received during address review|extension autofill limits update|earlier privacy approvals' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

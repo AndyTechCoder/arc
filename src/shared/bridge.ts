@@ -207,8 +207,10 @@ export interface ExtensionInfo {
   privacyAccess?: boolean
   privacyReview?: boolean
   rtcReview?: boolean
+  fillReview?: boolean
   rtcController?: boolean
   privacySettings?: import('./extensionPrivacy').PrivacyValues
+  privacyBlocks?: import('./extensionPrivacy').PrivacyKey[]
   fontSettingsAccess?: boolean
   fontSettingCount?: number
   siteRulesAccess?: boolean
@@ -731,6 +733,7 @@ export interface Requests {
         | 'revokeHistory'
         | 'grantPrivacy'
         | 'grantRtcPrivacy'
+        | 'grantFillPrivacy'
         | 'revokePrivacy'
         | 'grantFontSettings'
         | 'revokeFontSettings'

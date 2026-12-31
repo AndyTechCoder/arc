@@ -5,22 +5,46 @@ export const privacyKeys = [
   'hyperlinkAuditingEnabled',
   'networkPredictionEnabled',
   'searchSuggestEnabled',
+  'autofillAddressEnabled',
+  'autofillCreditCardEnabled',
   'webRTCIPHandlingPolicy',
 ] as const
 export type PrivacyKey = (typeof privacyKeys)[number]
 type BooleanKey = Exclude<PrivacyKey, 'webRTCIPHandlingPolicy'>
 export type PrivacyValues = Partial<Record<BooleanKey, boolean>> & { webRTCIPHandlingPolicy?: RtcPolicy }
-// Older approvals did not include search suggestions or WebRTC. Do not
-// expand what an extension can read or change when upgrading the app.
+// An existing approval covers only the controls it named. Keep one
+// permission check for saved values, reads, changes and event delivery.
+export const privacyControls = {
+  searchControl: true,
+  rtcControl: true,
+  fillControl: true,
+} as const
+export type PrivacyControl = keyof typeof privacyControls
 export type PrivacyChoice = {
   grantedAt: number
   values: PrivacyValues
-  searchControl?: true
-  rtcControl?: true
+} & Partial<typeof privacyControls>
+
+export function fillSetting(section: import('./savedData').ManagerSection) {
+  if (section === 'addresses') return 'autofillAddressEnabled'
+  if (section === 'cards') return 'autofillCreditCardEnabled'
+  return undefined
 }
+
+export function privacyApproval(grant: PrivacyChoice, key: PrivacyKey) {
+  if (key === 'searchSuggestEnabled' && !grant.searchControl) return 'search suggestion controls'
+  if (key === 'webRTCIPHandlingPolicy' && !grant.rtcControl) return 'WebRTC controls'
+  if ((key === 'autofillAddressEnabled' || key === 'autofillCreditCardEnabled') && !grant.fillControl)
+    return 'autofill controls'
+  return undefined
+}
+
 type Controller = { id: string } & PrivacyChoice
 type State = { value: boolean | RtcPolicy; owner?: string }
-type Base = Pick<Profile, 'hyperlinkAuditing' | 'preloadPages' | 'suggest' | 'rtcPolicy'>
+type Base = Pick<
+  Profile,
+  'hyperlinkAuditing' | 'preloadPages' | 'suggest' | 'rtcPolicy' | 'disabledFill'
+>
 
 export function validPrivacyChoice(input: PrivacyChoice | undefined): input is PrivacyChoice {
   if (!input || !Number.isFinite(input.grantedAt)) return false
@@ -29,13 +53,14 @@ export function validPrivacyChoice(input: PrivacyChoice | undefined): input is P
     !!values &&
     typeof values === 'object' &&
     !Array.isArray(values) &&
-    (input.searchControl === undefined || input.searchControl === true) &&
-    (input.rtcControl === undefined || input.rtcControl === true) &&
-    (input.searchControl === true || !Object.hasOwn(values, 'searchSuggestEnabled')) &&
-    Object.keys(values).every((key) =>
-      key === 'webRTCIPHandlingPolicy'
-        ? input.rtcControl === true && isRtcPolicy(values[key])
-        : isPrivacyKey(key) && typeof values[key] === 'boolean',
+    (Object.keys(privacyControls) as PrivacyControl[]).every(
+      (field) => input[field] === undefined || input[field] === true,
+    ) &&
+    Object.keys(values).every(
+      (key) =>
+        isPrivacyKey(key) &&
+        !privacyApproval(input, key) &&
+        (key === 'webRTCIPHandlingPolicy' ? isRtcPolicy(values[key]) : typeof values[key] === 'boolean'),
     )
   )
 }
@@ -46,6 +71,8 @@ export function isPrivacyKey(key: unknown): key is PrivacyKey {
 
 function baseline(profile: Base, key: BooleanKey) {
   if (key === 'searchSuggestEnabled') return profile.suggest === true
+  if (key === 'autofillAddressEnabled') return !profile.disabledFill?.includes('addresses')
+  if (key === 'autofillCreditCardEnabled') return !profile.disabledFill?.includes('cards')
   return key === 'hyperlinkAuditingEnabled'
     ? profile.hyperlinkAuditing !== false
     : profile.preloadPages === 'standard' || profile.preloadPages === 'extended'
@@ -67,14 +94,14 @@ export function rtcState(profile: Base, layers: Controller[]): { value: RtcPolic
   return winner ? { value, owner: winner.id } : { value }
 }
 
-// An extension can stop traffic. It cannot turn on traffic the user or
-// another extension blocked. Ties belong to the most recent approval.
+// An extension cannot turn on features that the user or another
+// extension blocked. Ties belong to the most recent approval.
 export function privacyState(profile: Base, layers: Controller[], key: PrivacyKey): State {
   if (key === 'webRTCIPHandlingPolicy') return rtcState(profile, layers)
   let newest: Controller | undefined
   for (const layer of layers) {
     const value = layer.values[key]
-    if (value === undefined) continue
+    if (value === undefined || privacyApproval(layer, key)) continue
     if (
       !newest ||
       (newest.values[key] === true && !value) ||

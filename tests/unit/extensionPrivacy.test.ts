@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   isPrivacyKey,
+  privacyApproval,
+  fillSetting,
   validPrivacyChoice,
   privacyDetails,
   privacyEdit,
@@ -169,4 +171,41 @@ test('WebRTC privacy controls accept exact Chromium routes without changing bool
   assert.throws(() => privacyEdit('set', { value: 'default', scope: 'incognito_session_only' }, key))
   assert.throws(() => privacyEdit('clear', { value: 'default' }, key))
   assert.equal(privacyEdit('clear', {}, key), undefined)
+})
+
+test('autofill approvals cover address and payment preferences independently of passwords or older grants', () => {
+  const address = 'autofillAddressEnabled'
+  const card = 'autofillCreditCardEnabled'
+  assert.equal(fillSetting('addresses'), address)
+  assert.equal(fillSetting('cards'), card)
+  assert.equal(fillSetting('passwords'), undefined)
+  const legacy = {
+    id: 'legacy',
+    grantedAt: 8,
+    values: { [ping]: false },
+    rtcControl: true as const,
+    searchControl: true as const,
+  }
+  assert.equal(validPrivacyChoice(legacy), true)
+  assert.equal(validPrivacyChoice({ ...legacy, fillControl: JSON.parse('1') }), false)
+  const hidden = { ...legacy, values: { [address]: false, [card]: false } }
+  assert.equal(validPrivacyChoice(hidden), false)
+  const allowed = { ...hidden, fillControl: true as const }
+  assert.equal(validPrivacyChoice(allowed), true)
+  for (const key of [address, card] as const) {
+    assert.equal(privacyApproval(legacy, key), 'autofill controls')
+    assert.equal(privacyApproval(allowed, key), undefined)
+    assert.deepEqual(privacyState({}, [hidden], key), { value: true })
+    assert.deepEqual(privacyState({}, [allowed], key), { value: false, owner: 'legacy' })
+    const allow = { ...allowed, id: 'later', grantedAt: 10, values: { [key]: true } }
+    assert.deepEqual(privacyState({}, [allowed, allow], key), { value: false, owner: 'legacy' })
+    assert.deepEqual(privacyState({ disabledFill: ['addresses', 'cards'] }, [allow], key), {
+      value: false,
+    })
+    assert.equal(validPrivacyChoice({ ...allowed, values: { [key]: JSON.parse('1') } }), false)
+    assert.throws(() => privacyEdit('set', { value: 'true' }, key), /boolean/)
+    assert.throws(() => privacyEdit('get', { incognito: true }, key), /Incognito/)
+  }
+  assert.deepEqual(privacyState({ disabledFill: ['addresses'] }, [], card), { value: true })
+  assert.deepEqual(privacyState({ disabledFill: ['cards'] }, [], address), { value: true })
 })

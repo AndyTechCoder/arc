@@ -17,6 +17,7 @@ import type { SignIn } from './httpChallenge'
 import { managerForPage } from '../shared/settingsManager'
 
 export interface FillTarget {
+  restriction: () => string | undefined
   destination: import('../shared/formFields').FillDestination
   live: () => boolean
   send: (values: import('../shared/formFields').FieldValues) => Promise<boolean>
@@ -365,7 +366,8 @@ function openTrustedManager(
     if (command?.op === 'fill') {
       if (!fill || !fill.live() || confirmed) {
         vault.lock()
-        return { ...locked, error: 'The request changed. Close this window and try again.' }
+        const reason = fill && 'restriction' in fill ? fill.restriction() : undefined
+        return { ...locked, error: reason ?? 'The request changed. Close this window and try again.' }
       }
       let success = false
       try {

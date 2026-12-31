@@ -502,23 +502,29 @@ test('a transient compositor loss and an empty frame recover before the live Pee
     await held.dispatchEvent('error')
     await expect.poll(diff).toBeLessThan(-110)
     await expect(still).toHaveCount(1)
+    await owner.evaluate((v: Electron.WebviewTag)=>{
+      const log:string[]=[]
+      v.addEventListener('update-target-url',(e:any)=>{
+        log.push([Math.round(performance.now()),e.url?.split('/').pop()].join('-'))
+        v.dataset.links=JSON.stringify(log.slice(-24))
+      })
+    })
     await held.dispatchEvent('resume-layer')
     await expect(owner.locator('video.page-layer.painted')).toBeVisible()
     await expect(still).toHaveCount(0)
     await p.getByLabel('Close Peek').click()
     await d.ready('Hotel de Russie')
-    const report = async (label:string) => console.log('Close trace',label, await owner.evaluate(v=>JSON.stringify([Math.round(performance.now()),v.parentElement?.className,v.dataset.overlayProbe, [...v.children].map(c=>c.tagName+'.'+c.className),document.querySelectorAll('.page-frame.peek').length,document.querySelectorAll('.status-pill').length,document.querySelectorAll('.toast').length])))
+    const report = async (label:string) => console.log('Close trace',label, await owner.evaluate(async (v:Electron.WebviewTag)=>JSON.stringify([Math.round(performance.now()),[...v.children].map(c=>c.tagName+'.'+c.className),document.querySelector('.status-pill')?.className,document.querySelector('.status-pill')?.textContent?.split('/').pop(),Array.from(document.querySelectorAll(':hover')).slice(-3).map(v=>v.className),JSON.parse(v.dataset.links||'[]').slice(-14),await v.executeJavaScript(`[document.hasFocus(),document.activeElement?.id,Array.from(document.querySelectorAll(':hover')).slice(-3).map(v=>[v.tagName,v.id])]`)])))
     await report("restored")
+    await p.waitForTimeout(1100)
+    await report("resting")
+    await d.app.evaluate(({webContents}, id)=>webContents.fromId(id)!.sendInputEvent({type:'mouseMove', x:12,y:12}), id)
+    await report("moved")
     try{
+      await expect(p.locator('.status-pill')).toHaveCount(0)
       await expect(owner.locator('img.still,iframe,video')).toHaveCount(0)
-    }catch(error){
-      await report("persisted")
-      await d.snap('test-detail/owner-remains.png')
-      await p.mouse.move(110,45)
-      await report("exit")
-      await expect(owner.locator('img.still,iframe,video')).toHaveCount(0).catch(()=>{})
+    }finally{
       await report("after")
-      throw error
     }
   } finally {
     await attempts.dispose()

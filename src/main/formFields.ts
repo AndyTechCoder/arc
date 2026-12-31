@@ -1,4 +1,6 @@
 import { app } from 'electron'
+import { fillSetting } from '../shared/extensionPrivacy'
+import { extensionPrivacy } from './extensionPrivacy'
 import { pageLabels } from './pageLabels'
 import { whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
@@ -81,10 +83,24 @@ export function trackField(
       return
     const { field, token, url, frame } = hit
     const section = isAddress(field) ? 'addresses' : isCard(field) ? 'cards' : 'passwords'
+    // Check the Profile's effective policy both when constructing the menu
+    // and immediately before delivery, including an already open chooser.
+    const setting = fillSetting(section)
+    const restriction = () => {
+      if (!setting || guest.isDestroyed() || !extensionPrivacy(guest.session)?.blocked(setting))
+        return undefined
+      const kind = section === 'addresses' ? 'address' : 'payment'
+      return (
+        'An extension turned off ' +
+        kind +
+        ' autofill. Close this window and review its access in Manage Extensions.'
+      )
+    }
     const live = () =>
       !ctx.window.isDestroyed() &&
       !guest.isDestroyed() &&
       !!active() &&
+      !restriction() &&
       ctx.store.data.profiles.some((p) => p.id === profileId && !p.disabledFill?.includes(section)) &&
       target === hit &&
       performance.now() - hit.time < 3 * 60_000 &&
@@ -127,7 +143,7 @@ export function trackField(
           finish(false)
         }
       })
-    const action: FillTarget = { destination, send, live }
+    const action: FillTarget = { destination, send, live, restriction }
     return {
       label:
         field === 'password'

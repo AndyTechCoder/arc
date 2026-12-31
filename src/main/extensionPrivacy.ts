@@ -1,6 +1,8 @@
 import type { Extension, Session } from 'electron'
 import {
   isPrivacyKey,
+  privacyApproval,
+  privacyControls,
   privacyDetails,
   privacyEdit,
   privacyKeys,
@@ -21,7 +23,12 @@ import { broadcast, type WindowContext } from './windows'
 
 type Identity = Pick<Extension, 'id' | 'version'> & { path?: string }
 type Grant = Pick<Extension, 'id' | 'path' | 'version'> & PrivacyChoice
-type Approval = 'grantPrivacy' | 'grantRtcPrivacy' | 'revokePrivacy'
+const upgrades = {
+  grantPrivacy: 'searchControl',
+  grantRtcPrivacy: 'rtcControl',
+  grantFillPrivacy: 'fillControl',
+} as const
+type Approval = keyof typeof upgrades | 'revokePrivacy'
 type Controls = {
   permissionsChanged: () => void
   read: (ext: Identity) => PrivacyChoice | undefined
@@ -29,6 +36,7 @@ type Controls = {
   change: (id: string, op: Approval) => void
   rtc: () => ReturnType<typeof rtcState>
   blocked: (key: PrivacyKey) => boolean
+  blockedBy: (id: string) => PrivacyKey[]
 }
 const controls = new WeakMap<Session, Controls>()
 export const extensionPrivacy = (ses: Session) => controls.get(ses)
@@ -70,7 +78,8 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
   const find = (ext: Identity) => grants.find((row) => same(row, ext))
   let active: Grant[] = []
   const before = new Map<PrivacyKey, ReturnType<typeof privacyState>>()
-  const blocked = (field: PrivacyKey) => active.some((row) => row.values[field] === false)
+  const blocked = (field: PrivacyKey) =>
+    active.some((row) => row.values[field] === false && !privacyApproval(row, field))
   function refresh(notify = true) {
     const base = profile()
     if (!base) return
@@ -80,13 +89,10 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       const choice = declares(ext) ? find(ext) : optional?.privacy(ext)
       if (choice)
         active.push({
+          ...choice,
           id: ext.id,
           path: ext.path,
           version: ext.version,
-          values: choice.values,
-          grantedAt: choice.grantedAt,
-          searchControl: choice.searchControl,
-          rtcControl: choice.rtcControl,
         })
     }
     // Cancel in-flight queries in every window sharing this session. A
@@ -101,8 +107,7 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       before.set(field, now)
       if (!past || (now.value === past.value && now.owner === past.owner)) continue
       for (const row of active) {
-        if (field === 'searchSuggestEnabled' && !row.searchControl) continue
-        if (field === 'webRTCIPHandlingPolicy' && !row.rtcControl) continue
+        if (privacyApproval(row, field)) continue
         if (!recipients.some((prior) => same(prior, row))) continue
         const update = privacyDetails(now, row.id)
         if (
@@ -141,18 +146,18 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
     if (!declares(ext)) {
       const earlier = optional?.privacy(ext)
       if (!optional || !earlier) throw Error('This extension requires the privacy permission.')
-      optional.setPrivacy(ext, earlier.values, op === 'grantRtcPrivacy' ? 'rtcControl' : 'searchControl')
+      optional.setPrivacy(ext, earlier.values, upgrades[op])
       refresh()
       return
     }
     const earlier = find(ext)
     if (earlier) {
       // Upgrading one setting never grants the other or changes priority.
-      const field = op === 'grantRtcPrivacy' ? 'rtcControl' : 'searchControl'
+      const field = upgrades[op]
       if (!earlier[field]) save([...rest, { ...earlier, [field]: true }])
       return
     }
-    if (op === 'grantRtcPrivacy') throw Error('Allow privacy settings first.')
+    if (op !== 'grantPrivacy') throw Error('Allow privacy settings first.')
     save([
       ...rest,
       {
@@ -161,8 +166,7 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
         version: ext.version,
         values: {},
         grantedAt: Date.now(),
-        searchControl: true,
-        rtcControl: true,
+        ...privacyControls,
       },
     ])
   }
@@ -173,6 +177,13 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
     rtc: () => rtcState(profile() ?? {}, active),
     change,
     blocked,
+    // Settings must name the extension that has control, even when
+    // several set the same restriction and are listed alphabetically.
+    blockedBy: (id) =>
+      privacyKeys.filter((key) => {
+        const current = before.get(key)
+        return current?.value === false && current.owner === id
+      }),
   })
   whenExtensionLoads(ses, (ext) => {
     installed.set(ext.id, ext)
@@ -201,10 +212,8 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       const base = profile()
       if (!base) throw Error('This Profile is no longer available.')
       if (!isPrivacyKey(field)) throw Error('Unsupported privacy setting.')
-      if (field === 'searchSuggestEnabled' && !grant.searchControl)
-        throw Error('Allow search suggestion controls in Extensions → Details first.')
-      if (field === 'webRTCIPHandlingPolicy' && !grant.rtcControl)
-        throw Error('Allow WebRTC controls in Extensions → Details first.')
+      const missing = privacyApproval(grant, field)
+      if (missing) throw Error('Allow ' + missing + ' in Extensions → Details first.')
       const value = privacyEdit(action, input, field)
       if (action === 'get') return privacyDetails(privacyState(base, active, field), ext.id)
       if (value !== undefined) {

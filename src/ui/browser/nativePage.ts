@@ -245,13 +245,6 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       inset,
       flatTop,
     }
-    view.dataset.overlayProbe = JSON.stringify({
-      clock: Math.round(performance.now()), moving, scaled, visible, blank,
-      panel: state.panel?.kind, peek: !!state.peek, modal, underneath, left, top, bottom,
-      toast: !!toast, label: !!label, inspector, covered:value.covered,
-      bin: !!bin, status: !!state.status, animations:frame.getAnimations().map(anim=>[anim.id,anim.playState]),
-      tips:document.querySelectorAll('.tip').length,
-    })
     const next = JSON.stringify(value)
     if (next === last || disposed) return
     last = next
