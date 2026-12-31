@@ -21,7 +21,16 @@ export interface NoteExport {
 }
 
 const suffix = /\.(?:md|markdown|txt|html?)$/i
-const limit = 'Choose up to 1,000 Notes, 2 MB per file and 16 MB of text in total.'
+const limit =
+  'Choose up to 1,000 Notes with 16 MB in total. Each file can be up to 2 MB for text, 3 MB for Markdown or 8 MB for HTML.'
+
+// A million UTF-16 code units can occupy three million UTF-8 bytes.
+// HTML also represents special characters as entities and embeds PNGs.
+function fileLimit(name: string) {
+  if (/\.html?$/i.test(name)) return 8 * MB
+  if (/\.txt$/i.test(name)) return 2 * MB
+  return 3 * MB
+}
 const damaged = 'This Notes export is incomplete or damaged. Try exporting it again.'
 const text = new TextDecoder('utf-8', { fatal: true })
 
@@ -67,11 +76,11 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
   let skipped = 0
   let files = 0
   let remaining = 16 * MB
-  function reserve(bytes: number) {
+  function reserve(name: string, bytes: number) {
     if (
       !Number.isSafeInteger(bytes) ||
       bytes < 0 ||
-      bytes > 2 * MB ||
+      bytes > fileLimit(name) ||
       bytes > remaining ||
       ++files > 1000
     )
@@ -122,7 +131,7 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
           skipped++
           continue
         }
-        reserve(entry.uncompressedSize)
+        reserve(name, entry.uncompressedSize)
         documents.push(entry)
       }
       // A picture may precede or follow its Note in the directory.
@@ -139,9 +148,9 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
       const file = basename(path)
       if (!regularComponent(file) || !suffix.test(file))
         throw new SwitchError('Choose HTML, Markdown or plain text Notes.')
-      const data = readRegular(path, 2 * MB)
+      const data = readRegular(path, fileLimit(file))
       if (!data) throw new SwitchError(damaged)
-      reserve(data.length)
+      reserve(file, data.length)
       add(decode(file, data))
     }
   }

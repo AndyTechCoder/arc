@@ -156,7 +156,10 @@ export function readHTMLNote(source: string, fallback: string, attach?: AttachPN
     chunks.push(text)
     size += text.length
     newline = text.endsWith('\n')
-    if (size > 1_000_001) throw new SwitchError('A formatted Note is over one million characters.')
+    // At most a 200-character title and two line breaks can disappear
+    // when the exported heading and trailing newline are removed below.
+    if (size > 1_000_000 + 200 + 2)
+      throw new SwitchError('A formatted Note is over one million characters.')
   }
   function line(force = false) {
     gap = undefined
@@ -292,7 +295,6 @@ export function readHTMLNote(source: string, fallback: string, attach?: AttachPN
   if (!recognized) return
   let body = chunks.join('').replace(/\n$/, '')
   if (!body.trim()) return
-  if (body.length > 1_000_000) throw new SwitchError('A formatted Note is over one million characters.')
   let heading = label(title, 200)
   const images = pictures.finish()
   const first = body.split('\n', 1)[0]
@@ -309,6 +311,7 @@ export function readHTMLNote(source: string, fallback: string, attach?: AttachPN
     for (const f of formats) f.location -= cut
     for (const image of images.images ?? []) image.location -= cut
   }
+  if (body.length > 1_000_000) throw new SwitchError('A formatted Note is over one million characters.')
   return {
     title: heading || fallback,
     body,

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { enablePatches } from 'immer'
 import { strToU8, zipSync } from 'fflate'
 import { pixel } from '../arcSwitch'
-import { noteArchive } from '../../src/shared/notes'
+import { noteArchive, noteFile } from '../../src/shared/notes'
 import type { Note } from '../../src/shared/types'
 import { applyWorkspacePatches } from '../../src/shared/archivePatches'
 import { createWorkspace, openTab, newProfile, validateWorkspace, uid } from '../../src/shared/workspace'
@@ -453,4 +453,71 @@ test('the Notes ZIP picture budget counts every reference even when all files sh
       ['Bay', 1],
     ],
   )
+})
+
+test('full-length exported bodies keep a separate title, UTF-8 bytes and HTML escapes', async (t) => {
+  const { save } = folder(t)
+  const base: Note = {
+    id: uid(),
+    type: 'note',
+    profileId: uid(),
+    title: 'T'.repeat(200),
+    updated: 1,
+    body: 'A'.repeat(1_000_000),
+    formats: [{ type: 'bold', location: 999_998, length: 2 }],
+  }
+  const multilingual: Note = { ...base, title: '灣', body: '灣'.repeat(1_000_000), formats: undefined }
+  const rich: Note = { ...base, title: 'T & T', body: '"'.repeat(350_000) + '日'.repeat(650_000) }
+  const { notes } = await readNoteFiles([save('Maximum.zip', noteArchive([base, multilingual, rich]))])
+  assert.equal(notes.length, 3)
+  for (const [i, expected] of [base, multilingual, rich].entries()) {
+    assert.equal(notes[i].title, expected.title)
+    assert.equal(notes[i].body.length, expected.body.length)
+    assert.ok(notes[i].body === expected.body)
+    assert.deepEqual(notes[i].formats, expected.formats)
+  }
+  assert.equal(
+    (await readNoteFiles([save('日.html', noteFile(rich).data)])).notes[0].body.length,
+    1_000_000,
+  )
+  await assert.rejects(
+    readNoteFiles([save('One.html', '<h1>Name</h1><p>' + 'x'.repeat(1_000_001) + '</p>')]),
+    /one million/,
+  )
+  await assert.rejects(
+    readNoteFiles([save('Two.html', '<p>' + 'x'.repeat(1_000_001) + '</p>')]),
+    /one million/,
+  )
+})
+
+test('an image-only Note remains self-contained when its optional style list is absent', async (t) => {
+  const { save } = folder(t)
+  const doc: Note = {
+    id: uid(),
+    type: 'note',
+    profileId: uid(),
+    title: 'Photo',
+    updated: 1,
+    body: '\ufffc',
+    images: [{ location: 0, png: pixel.toString('base64'), alt: 'Bay' }],
+  }
+  assert.equal(noteFile(doc).name, 'Photo.html')
+  assert.match(noteFile(doc, false).data, /!\[Bay\]\(data:image\/png;base64,iVBOR/)
+  const { notes } = await readNoteFiles([save('Photo.zip', noteArchive([doc]))])
+  assert.equal(notes[0].name, 'Photo.html')
+  assert.deepEqual(notes[0].images, doc.images)
+})
+
+test('HTML and Markdown byte allowances are bounded separately and together in a ZIP', async (t) => {
+  const { save } = folder(t)
+  const html = new Uint8Array(8 * 1024 * 1024 + 1)
+  const md = html.subarray(0, 3 * 1024 * 1024 + 1)
+  await assert.rejects(readNoteFiles([save('Large.md', md)]), /too large/)
+  await assert.rejects(readNoteFiles([save('Large.htm', html)]), /too large/)
+  const zip = zipSync({
+    'Small.md': strToU8('A'),
+    'A.html': html.subarray(1),
+    'B.htm': html.subarray(1),
+  })
+  await assert.rejects(readNoteFiles([save('Combined.zip', zip)]), /16 MB/)
 })
