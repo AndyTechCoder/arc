@@ -180,7 +180,12 @@ async function chooseField(d: Desktop, id = 'secret', label = 'Select password')
   await d.waitForWindowFocus(page)
   await page.getByLabel('Passphrase for this Profile').fill(phrase)
   await d.waitForWindowFocus(page)
-  await page.getByRole('button', { name: 'Unlock', exact: true }).click({ timeout: 15_000 })
+  // The press returns before the local store has opened. Wait for the
+  // form to leave, even when the result is an empty list. A failed
+  // unlock or loss of native focus must leave this check failing.
+  const timeout = 15_000
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click({ timeout })
+  await expect(page.locator('form#unlock')).toHaveCount(0, { timeout })
   return page
 }
 async function fillSelection(page: Page, label = 'Fill Password') {
