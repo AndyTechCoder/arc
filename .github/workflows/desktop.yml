@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Finder references and live side panels after switching from Arc
+      - name: Measure New Tab addresses and check Do Not Track permissions and disabled toggles
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test externalDrop.spec.ts location.spec.ts little.spec.ts media.spec.ts extensionPanel.spec.ts readingList.spec.ts arcSwitch.spec.ts quietRequests.spec.ts -g 'Finder file references|Finder documents keep|pressing Location again|Little Arc closes its address|automatic video return on|side panel position follows|Reading List restores|precise location block|waiting location request|bookmark sign-in reviews' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPrivacy.spec.ts siteRequests.spec.ts barRetina5109.spec.ts browserSettings.spec.ts -g 'approved extension can request Do Not Track|earlier privacy approvals|measure New Tab selection|optional privacy control prevents|site requests keep opt-out|Settings switches track|an extension can stop referrers' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -210,9 +210,10 @@ export interface ExtensionInfo {
   fillReview?: boolean
   translationReview?: boolean
   referrerReview?: boolean
+  doNotTrackReview?: boolean
   rtcController?: boolean
   privacySettings?: import('./extensionPrivacy').PrivacyValues
-  privacyBlocks?: import('./extensionPrivacy').PrivacyKey[]
+  privacyRestrictions?: import('./extensionPrivacy').PrivacyKey[]
   fontSettingsAccess?: boolean
   fontSettingCount?: number
   siteRulesAccess?: boolean
@@ -743,6 +744,7 @@ export interface Requests {
         | 'grantFillPrivacy'
         | 'grantTranslationPrivacy'
         | 'grantReferrerPrivacy'
+        | 'grantDoNotTrackPrivacy'
         | 'revokePrivacy'
         | 'grantFontSettings'
         | 'revokeFontSettings'

@@ -40,7 +40,7 @@ const options = (['extended', 'standard'] as const).map((value) => {
 
 export function PreloadPages({ profile }: { profile: Profile }) {
   const { items } = useExtensions(profile.id, true, true)
-  const controller = items.find((item) => item.privacyBlocks?.includes('networkPredictionEnabled'))
+  const controller = items.find((item) => item.privacyRestrictions?.includes('networkPredictionEnabled'))
   const level = controller ? 'off' : profile.preloadPages
   const selected = level === 'standard' || level === 'extended' ? level : undefined
   function save(value: Level | 'off') {

@@ -76,6 +76,7 @@ test('measure New Tab selection on a narrow dark sidebar',async({desktop:d},info
     await p.evaluate(()=>{
       const sample = document.querySelector('.result.selected .result-arrow svg')!
       const grid=document.createElement('div')
+      grid.id='sample-arrows'
       grid.style.cssText='position:fixed;inset:0;z-index:9999;background:#171717;display:grid;grid-template-columns:repeat(40,24px);grid-template-rows:repeat(26,24px);'
       for (const isLight of [true,false]){
         for (const width of [1.8,1.825,1.85,1.875,1.9,1.925,1.95,1.975,2])
@@ -93,6 +94,43 @@ test('measure New Tab selection on a narrow dark sidebar',async({desktop:d},info
       document.body.append(grid)
     })
     await snap('arrow-samples',691)
+    await p.evaluate(()=>document.getElementById('sample-arrows')?.remove())
+    for(let n=0;n<6;n++){
+      await p.evaluate((n)=>{
+        const source = document.querySelector<HTMLElement>('.command .result-history')!
+        const current = source.parentElement!
+        if (!current.querySelector('.result-detail')) throw Error('missing history detail')
+        document.getElementById('sample-history')?.remove()
+        const frame=document.createElement('div')
+        frame.id='sample-history'
+        frame.className='centered bar-dark'
+        frame.setAttribute('data-new-tab','true')
+        frame.style.cssText='position:fixed;inset:0;z-index:9999;--panel-rgb:255 255 255;background:#1f1f1f;color:#d7d7d7;display:grid;grid-template-columns:repeat(2,512px);grid-template-rows:repeat(30,23px);'
+        const records=[]
+        for(let i=0;i<60;i++){
+          const idx=60*n+i
+          const row = current.cloneNode(true) as HTMLElement
+          row.style.cssText='display:flex;align-items:center;padding:0 12px;gap:0;box-sizing:border-box;width:512px;height:23px;border:0;border-radius:0'
+          const icon=row.querySelector<HTMLElement>('.result-history')!
+          icon.style.display='none'
+          const detail = row.querySelector<HTMLElement>('.result-detail')!
+          const idx2=idx%90
+          const w=420+Math.floor(idx2/9)*25
+          const l=[-0.017,-0.014,-0.011,-0.008,-0.005,-0.002,0,0.002,0.004][idx2%9]
+          detail.style.marginLeft=idx%180>=90?'1px':'0px'
+          detail.style.fontWeight=String(w)
+          detail.style.letterSpacing=l+'em'
+          detail.style.setProperty('-webkit-font-smoothing',idx>=180?'auto':'antialiased')
+          frame.append(row)
+          if(i%27===0)records.push({idx,w,l})
+        }
+        document.body.append(frame)
+        console.log('Samples',records)
+      },n)
+      await snap('history-'+n,691)
+    }
+    await p.evaluate(()=>document.getElementById('sample-history')?.remove())
+
     await p.keyboard.press('Escape')
     await expect(bar).toHaveCount(0)
   }finally{await s.send('Emulation.clearDeviceMetricsOverride');await s.detach()}

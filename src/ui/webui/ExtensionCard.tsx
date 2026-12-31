@@ -405,6 +405,7 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
               : 'See and restrict hyperlink auditing, page preloading and online search suggestions in this Profile.'}{' '}
             {!item.referrerReview &&
               'See and restrict the referrer setting without receiving addresses. '}
+            {!item.doNotTrackReview && 'See and turn on Do Not Track for this Profile. '}
             {!item.translationReview &&
               'See and restrict translation offers and automatic translation without receiving page text. '}
             {!item.rtcReview && 'See and restrict WebRTC network routes for calls. '}
@@ -441,6 +442,22 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
                 onClick={() => run('grantReferrerPrivacy', item.id)}
               >
                 Allow referrer controls
+              </button>
+            </>
+          )}
+          {item.doNotTrackReview && (
+            <>
+              <p>
+                This extension needs separate approval to see and turn on Do Not Track. Sites can still
+                collect and use your browsing data.
+              </p>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={props.busy || item.disabled}
+                onClick={() => run('grantDoNotTrackPrivacy', item.id)}
+              >
+                Allow Do Not Track controls
               </button>
             </>
           )}

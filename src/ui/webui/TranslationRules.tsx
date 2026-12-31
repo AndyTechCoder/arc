@@ -133,7 +133,9 @@ export function TranslationOptions({ profile }: Props) {
   const fallback = useUI((s) => s.data.settings.translateTarget)
   const rules = profile.translation
   const { items } = useExtensions(profile.id, true, true)
-  const controller = items.find((item) => item.privacyBlocks?.includes('translationServiceEnabled'))
+  const controller = items.find((item) =>
+    item.privacyRestrictions?.includes('translationServiceEnabled'),
+  )
   const enabled = !controller && !rules?.disabled
   const imported = Object.entries(rules?.suggestions ?? {})
   return (

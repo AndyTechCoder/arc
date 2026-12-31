@@ -4,6 +4,7 @@ import { isRtcPolicy, rtcPolicies, type RtcPolicy } from './rtcPolicy'
 export const privacyKeys = [
   'hyperlinkAuditingEnabled',
   'referrersEnabled',
+  'doNotTrackEnabled',
   'networkPredictionEnabled',
   'searchSuggestEnabled',
   'translationServiceEnabled',
@@ -22,6 +23,7 @@ export const privacyControls = {
   fillControl: true,
   translationControl: true,
   referrerControl: true,
+  doNotTrackControl: true,
 } as const
 export type PrivacyControl = keyof typeof privacyControls
 export type PrivacyChoice = {
@@ -36,6 +38,7 @@ export function fillSetting(section: import('./savedData').ManagerSection) {
 }
 
 export function privacyApproval(grant: PrivacyChoice, key: PrivacyKey) {
+  if (key === 'doNotTrackEnabled' && !grant.doNotTrackControl) return 'Do Not Track controls'
   if (key === 'referrersEnabled' && !grant.referrerControl) return 'referrer controls'
   if (key === 'translationServiceEnabled' && !grant.translationControl) return 'translation controls'
   if (key === 'searchSuggestEnabled' && !grant.searchControl) return 'search suggestion controls'
@@ -50,6 +53,7 @@ type State = { value: boolean | RtcPolicy; owner?: string }
 type Base = Pick<
   Profile,
   | 'referrers'
+  | 'doNotTrack'
   | 'hyperlinkAuditing'
   | 'preloadPages'
   | 'suggest'
@@ -82,6 +86,7 @@ export function isPrivacyKey(key: unknown): key is PrivacyKey {
 }
 
 function baseline(profile: Base, key: BooleanKey) {
+  if (key === 'doNotTrackEnabled') return profile.doNotTrack === true
   if (key === 'referrersEnabled') return profile.referrers !== false
   if (key === 'translationServiceEnabled') return !profile.translation?.disabled
   if (key === 'searchSuggestEnabled') return profile.suggest === true
@@ -108,8 +113,14 @@ export function rtcState(profile: Base, layers: Controller[]): { value: RtcPolic
   return winner ? { value, owner: winner.id } : { value }
 }
 
-// An extension cannot turn on features that the user or another
-// extension blocked. Ties belong to the most recent approval.
+// Do Not Track is an opt-out. Sending the signal is the restrictive
+// choice. For the other switches, the restriction turns a feature off.
+export function isRestriction(key: PrivacyKey, value: unknown) {
+  return key !== 'webRTCIPHandlingPolicy' && value === (key === 'doNotTrackEnabled')
+}
+
+// An extension cannot weaken a choice made by the user or another
+// extension. Ties belong to the most recent approval.
 export function privacyState(profile: Base, layers: Controller[], key: PrivacyKey): State {
   if (key === 'webRTCIPHandlingPolicy') return rtcState(profile, layers)
   let newest: Controller | undefined
@@ -118,13 +129,14 @@ export function privacyState(profile: Base, layers: Controller[], key: PrivacyKe
     if (value === undefined || privacyApproval(layer, key)) continue
     if (
       !newest ||
-      (newest.values[key] === true && !value) ||
+      (newest.values[key] !== value && isRestriction(key, value)) ||
       (newest.values[key] === value && newest.grantedAt <= layer.grantedAt)
     )
       newest = layer
   }
   const enabled = baseline(profile, key)
-  if (!newest || (!enabled && newest.values[key])) return { value: enabled }
+  if (!newest || (isRestriction(key, enabled) && enabled !== newest.values[key]))
+    return { value: enabled }
   return { value: newest.values[key] === true, owner: newest.id }
 }
 

@@ -170,6 +170,7 @@ test('optional privacy control prevents DNS lookups, cancels pending preloads an
     'See and restrict link auditing, page preloading and online search suggestions',
   )
   await expect(prompt).toContainText('See and restrict WebRTC network routes for calls.')
+  await expect(prompt).toContainText('See and turn on Do Not Track for this Profile.')
   await expect(prompt).toContainText(
     'See and restrict the referrer setting without receiving addresses.',
   )
@@ -525,7 +526,14 @@ test('earlier privacy approvals keep their limits until search controls are appr
         const events: unknown[] = []
         const offers: unknown[] = []
         const referrers: unknown[] = []
-        Object.assign(window, { fillEvents: events, offerEvents: offers, referrerEvents: referrers })
+        const dnt: unknown[] = []
+        Object.assign(window, {
+          fillEvents: events,
+          offerEvents: offers,
+          referrerEvents: referrers,
+          dntEvents: dnt,
+        })
+        chrome.privacy.websites.doNotTrackEnabled.onChange.addListener((value) => dnt.push(value))
         chrome.privacy.websites.referrersEnabled.onChange.addListener((value) => referrers.push(value))
         chrome.privacy.services.translationServiceEnabled.onChange.addListener((value) =>
           offers.push(value),
@@ -541,6 +549,8 @@ test('earlier privacy approvals keep their limits until search controls are appr
         await chrome.privacy.services.translationServiceEnabled.clear({})
         await chrome.privacy.websites.referrersEnabled.set({ value: false })
         await chrome.privacy.websites.referrersEnabled.clear({})
+        await chrome.privacy.websites.doNotTrackEnabled.set({ value: true })
+        await chrome.privacy.websites.doNotTrackEnabled.clear({})
       })
       await expect(
         panel.evaluate(() => chrome.privacy.services.autofillCreditCardEnabled.set({ value: false })),
@@ -562,13 +572,22 @@ test('earlier privacy approvals keep their limits until search controls are appr
     await expect(allowTranslation).toHaveCount(0)
     expect(await offers()).toEqual({ value: true, levelOfControl: free })
     await expect(referrers()).rejects.toThrow(/Allow referrer controls/)
+    const allowDnt = d.page.getByRole('button', { name: 'Allow Do Not Track controls' })
+    const dnt = () => panel.evaluate(() => chrome.privacy.websites.doNotTrackEnabled.get({}))
+    await expect(allowDnt).toBeVisible()
+    await expect(dnt()).rejects.toThrow(/Allow Do Not Track controls/)
     await allowReferrer.click()
     await expect(allowReferrer).toHaveCount(0)
     expect(await referrers()).toEqual({ value: true, levelOfControl: free })
+    await expect(dnt()).rejects.toThrow(/Allow Do Not Track controls/)
+    await allowDnt.click()
+    await expect(allowDnt).toHaveCount(0)
+    expect(await dnt()).toEqual({ value: false, levelOfControl: free })
     if (id === optional) {
       expect(await panel.evaluate(() => Reflect.get(window, 'fillEvents'))).toEqual([])
       expect(await panel.evaluate(() => Reflect.get(window, 'offerEvents'))).toEqual([])
       expect(await panel.evaluate(() => Reflect.get(window, 'referrerEvents'))).toEqual([])
+      expect(await panel.evaluate(() => Reflect.get(window, 'dntEvents'))).toEqual([])
     }
     expect(await routing()).toEqual({ value: 'default', levelOfControl: free })
     expect(await search()).toEqual({ value: false, levelOfControl: free })
@@ -628,6 +647,7 @@ test('earlier privacy approvals keep their limits until search controls are appr
     expect(item?.fillReview).toBeUndefined()
     expect(item?.translationReview).toBeUndefined()
     expect(item?.referrerReview).toBeUndefined()
+    expect(item?.doNotTrackReview).toBeUndefined()
     expect(item?.rtcController).toBe(id === required.id ? true : undefined)
   }
   await expect.poll(route).toBe('default_public_interface_only')
@@ -959,5 +979,155 @@ test('an extension can stop referrers in its own Profile without learning the UR
   } finally {
     server.close()
     server.closeAllConnections()
+  }
+})
+
+test('an approved extension can request Do Not Track only for its Profile and cannot cancel the user’s request', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  await d.skip()
+  await addStudioProfile(d)
+  const panel = await installNotebook(d, {
+    worker: `
+    const setting = chrome.privacy.websites.doNotTrackEnabled
+    chrome.runtime.onMessage.addListener((message,sender,done)=>{
+      const job = message === 'read' ? setting.get({}) : setting.set({ value: message === 'on' })
+      Promise.resolve(job).then(value=>done(value ?? 'changed'), e=>done(e.message))
+      return true
+    })`,
+    search: ['privacy'],
+    openPage: true,
+  })
+  const id = await panel.evaluate(() => chrome.runtime.id)
+  const read = () => panel.evaluate(() => chrome.privacy.websites.doNotTrackEnabled.get({}))
+  await expect(read()).rejects.toThrow(/Allow privacy settings/)
+  const hidden = await d.app.browserWindow(panel)
+  await hidden.evaluate((win) => win.hide())
+  await hidden.dispose()
+  const p = d.page
+  await focusNativeWindow(d, p)
+  const detail = 'arc://extensions/?id=' + id
+  await d.open(detail)
+  const grant = p.getByRole('switch', { name: 'Allow privacy settings' })
+  await expect(p.getByText(/See and turn on Do Not Track/)).toBeVisible()
+  await grant.click()
+  await expect(grant).toBeChecked()
+  const normal = { value: false, levelOfControl: free }
+  const enabled = { value: true, levelOfControl: owned }
+  expect(await ask(panel, 'read')).toEqual(normal)
+  await panel.evaluate(() => {
+    const changes: unknown[] = []
+    Object.assign(window, { changes })
+    chrome.privacy.websites.doNotTrackEnabled.onChange.addListener((value) => changes.push(value))
+  })
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.url === '/probe') {
+      res.end(JSON.stringify([req.headers.dnt, req.headers['sec-gpc']]))
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/html' })
+    res.end('<script>window.entered = navigator.doNotTrack</script><title>Seabird</title>')
+  })
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  try {
+    const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const probe = () => d.guest("fetch('/probe').then(r=>r.json())")
+    const visit = async (path: string, value: string | null) => {
+      await d.open(url + path)
+      await d.ready('Seabird')
+      expect(await d.guest('window.entered')).toBe(value)
+      expect(await probe()).toEqual([value, null])
+    }
+    await visit('/before', null)
+    expect(await ask(panel, 'on')).toBe('changed')
+    await expect.poll(probe).toEqual(['1', null])
+    expect(await read()).toEqual(enabled)
+    await panel.evaluate(() => chrome.privacy.websites.doNotTrackEnabled.clear({}))
+    expect(await probe()).toEqual([null, null])
+    expect(await read()).toEqual(normal)
+    expect(await ask(panel, 'on')).toBe('changed')
+    await visit('/enabled', '1')
+    expect((await d.snapshot()).profiles[0].doNotTrack).toBeUndefined()
+    const toggle = p.locator('.web-settings:visible').getByRole('switch', { name: /Do Not Track/ })
+    await d.open('arc://settings/cookies')
+    await expect(toggle).toBeDisabled()
+    await expect(toggle).toBeChecked()
+    await expect(p.locator('.web-settings:visible')).toContainText('Notebook')
+    await toggle.evaluate((b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    const settings = p.locator('.web-settings:visible')
+    const track = toggle.locator('.ws-switch')
+    const measure = () =>
+      track.evaluate((el) => {
+        const bar = getComputedStyle(el)
+        const knob = getComputedStyle(el, '::after')
+        const matrix = new DOMMatrix(knob.transform)
+        return [
+          bar.backgroundColor,
+          bar.borderLeftWidth,
+          knob.backgroundColor,
+          knob.width,
+          parseFloat(knob.left) + matrix.e,
+        ]
+      })
+    for (const mode of ['light', 'dark'] as const) {
+      await p.evaluate(async (value) => {
+        const { revision } = await window.arc.request('bootstrap', undefined)
+        window.arc.commit(revision, [{ op: 'replace', path: ['settings', 'appearance'], value }])
+      }, mode)
+      const dark = mode === 'dark'
+      await expect(settings).toHaveAttribute('data-dark', String(dark))
+      await expect
+        .poll(measure)
+        .toEqual([
+          dark ? 'rgba(227, 227, 227, 0.12)' : 'rgba(31, 31, 31, 0.12)',
+          '0px',
+          dark ? 'rgb(31, 31, 31)' : 'rgb(255, 255, 255)',
+          '12px',
+          12,
+        ])
+      await d.snap(info.outputPath(dark ? 'extension-dnt-dark.png' : 'extension-dnt.png'))
+    }
+    await p.getByLabel('Switch to Work', { exact: true }).click()
+    await visit('/unrelated', null)
+    await p.getByLabel('Switch to Personal', { exact: true }).click()
+    await expect
+      .poll(() => panel.evaluate(() => Reflect.get(window, 'changes')))
+      .toEqual([enabled, normal, enabled])
+    await panel.evaluate(() => chrome.privacy.websites.doNotTrackEnabled.clear({}))
+    await expect(toggle).toBeEnabled()
+    await toggle.click()
+    const confirming = p.getByRole('dialog', { name: 'Do Not Track' })
+    await expect(confirming).toBeVisible()
+    expect(await ask(panel, 'on')).toBe('changed')
+    await expect(confirming).toHaveCount(0)
+    await panel.evaluate(() => chrome.privacy.websites.doNotTrackEnabled.clear({}))
+    await expect(toggle).toBeEnabled()
+    await expect(confirming).toHaveCount(0)
+    expect(await ask(panel, 'on')).toBe('changed')
+    await d.open(detail)
+    await grant.click()
+    await expect(grant).not.toBeChecked()
+    await expect(read()).rejects.toThrow(/Allow privacy settings/)
+    await visit('/revoked', null)
+    await d.open('arc://settings/cookies')
+    await expect(toggle).toBeEnabled()
+    await expect(toggle).not.toBeChecked()
+    await toggle.click()
+    await p
+      .getByRole('dialog', { name: 'Do Not Track' })
+      .getByRole('button', { name: 'Confirm' })
+      .click()
+    await expect(toggle).toBeChecked()
+    await d.open(detail)
+    await grant.click()
+    await expect(grant).toBeChecked()
+    expect(await ask(panel, 'read')).toEqual({ value: true, levelOfControl: free })
+    expect(await ask(panel, 'off')).toContain('cannot turn off Do Not Track')
+    await visit('/confirmed', '1')
+  } finally {
+    server.closeAllConnections()
+    server.close()
   }
 })

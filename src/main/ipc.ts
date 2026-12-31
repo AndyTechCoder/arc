@@ -620,7 +620,7 @@ export function serveIPC(
       if (ctx.options.mode === 'incognito') return true
       const ses = profileSession(ctx, profileId)
       await installed(ses)
-      return !extensionPrivacy(ses)?.blocked('translationServiceEnabled')
+      return !extensionPrivacy(ses)?.restricted('translationServiceEnabled')
     },
     translationPack,
     async translationStorage(ctx, args) {

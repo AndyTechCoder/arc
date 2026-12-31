@@ -1903,6 +1903,17 @@
   --ws-toggle: light-dark(rgb(31 31 31 / 38%), rgb(227 227 227 / 38%));
   background: transparent;
 }
+/* A disabled toggle still has to distinguish checked from unchecked.
+   Chromium removes the border from the checked track. Keep the thumb
+   centered at 18px when the content box gains a pixel on each side. */
+.ws-help-toggle .ws-toggle-control[aria-checked='true']:disabled .ws-switch {
+  --ws-switch-dot: light-dark(#fff, #1f1f1f);
+  border: none;
+  background: light-dark(rgb(31 31 31 / 12%), rgb(227 227 227 / 12%));
+}
+.ws-help-toggle .ws-toggle-control[aria-checked='true']:disabled .ws-switch::after {
+  inset-inline-start: 8px;
+}
 .web-settings .ws-help-toggle:has(.ws-extension-indicator):hover {
   background: transparent;
 }

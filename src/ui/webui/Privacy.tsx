@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Cookie, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { execute } from '../browser/actions'
 import { useExtensions } from '../browser/Utility'
@@ -27,11 +27,18 @@ function Protection({ name, label, detail }: { name: BlockingSwitch; label: stri
 
 function SiteRequests({ profile }: SectionProps) {
   const { items } = useExtensions(profile.id, true, true)
-  const controller = items.find((item) => item.privacyBlocks?.includes('hyperlinkAuditingEnabled'))
-  const referrers = items.find((item) => item.privacyBlocks?.includes('referrersEnabled'))
+  const dnt = items.find((item) => item.privacyRestrictions?.includes('doNotTrackEnabled'))
+  const controller = items.find((item) => item.privacyRestrictions?.includes('hyperlinkAuditingEnabled'))
+  const referrers = items.find((item) => item.privacyRestrictions?.includes('referrersEnabled'))
   const routing = items.find((item) => !item.disabled && item.rtcController)
   const rtc = routing?.privacySettings?.webRTCIPHandlingPolicy ?? profile.rtcPolicy
   const [confirming, confirm] = useState(false)
+  const sending = !!dnt || profile.doNotTrack === true
+  // A change elsewhere must retire the old confirmation, even when
+  // the extension later releases the setting while this page is open.
+  useEffect(() => {
+    if (sending) confirm(false)
+  }, [sending])
   const set = (enabled: boolean) => {
     confirm(false)
     editProfile(profile.id, (p) => {
@@ -44,7 +51,9 @@ function SiteRequests({ profile }: SectionProps) {
         label={'Send a "Do Not Track" request with your browsing traffic'}
         icon="settings:forward"
         detail="Sites, including Google, use their discretion when responding to this request"
-        value={profile.doNotTrack === true}
+        enforcedBy={dnt?.name}
+        disabled={!!dnt}
+        value={sending}
         change={(enabled) => (enabled ? confirm(true) : set(false))}
       />
       <Switch
@@ -116,7 +125,7 @@ function SiteRequests({ profile }: SectionProps) {
           </select>
         </Row>
       )}
-      {confirming && !profile.doNotTrack && (
+      {confirming && !sending && (
         <SettingsDialog className="ws-site-confirm" title="Do Not Track" close={() => confirm(false)}>
           <h2>Do Not Track</h2>
           <p>

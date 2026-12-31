@@ -193,7 +193,7 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
         !ownsPage(ctx, source)
       )
         return
-      if (extensionPrivacy(guest.session)?.blocked('networkPredictionEnabled')) return
+      if (extensionPrivacy(guest.session)?.restricted('networkPredictionEnabled')) return
       const level = ctx.store.data.profiles.find((p) => p.id === source.profileId)?.preloadPages
       if (level !== 'standard' && level !== 'extended') return
       return { level, page: guest.getURL() }
