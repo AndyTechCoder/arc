@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify site score import, history deletion and Command Bar order on Mac
+      - name: Verify ranked Command Bar matches with live Mac panes, typed addresses and Favorites
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts historySearch.spec.ts -g 'Switch restores site scores|breaks close history ties|large-history worker|quiet Spaces, isolated Profiles|only the first redirect' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandSpaces.spec.ts commandSplit.spec.ts commandImport.spec.ts historySearch.spec.ts -g 'fresh navigation|lower pin|inactive Split View|only promotes existing|History uses known|breaks close history' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

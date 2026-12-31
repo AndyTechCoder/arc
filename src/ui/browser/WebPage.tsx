@@ -151,6 +151,14 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
       p.zoom = undefined
       runtime.color = undefined
     }
+    // A scroll restoration, a History API rewrite to the current address
+    // and a resumed page aren't fresh navigations in the Command Bar.
+    if (!stateOnly && !resuming) {
+      const status = runtime.httpResponseCode ?? -1
+      if (webURL(url) && !runtime.error && (status < 400 || status >= 600))
+        runtime.lastNavigation = Date.now()
+      else delete runtime.lastNavigation
+    }
     runtime.hasDocument = true
     delete runtime.pendingVisit
     delete runtime.openingTab

@@ -512,3 +512,59 @@ test('Space destinations in Actions follow the live tab and respect the other Pr
   expect((await spaces())[2].pinned).not.toContain(id)
   expect(await d.guest('document.querySelector("input").value')).toBe('Trastevere')
 })
+
+test('a fresh navigation and switch can outrank a resting Favorite without moving the pin', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  const favorite = openTab(
+    data,
+    d.url + 'elsewhere',
+    { zone: 'favorites', spaceId: space.id },
+    'Around Rome',
+    false,
+  )
+  favorite.name = 'Catalog Star'
+  favorite.sleeping = true
+  const pin = openTab(
+    data,
+    d.url + 'next',
+    { zone: 'pinned', spaceId: space.id },
+    'Italian Gardens',
+    false,
+  )
+  pin.name = 'Catalog Route'
+  pin.sleeping = true
+  const other = openTab(data, d.url, { zone: 'pinned', spaceId: space.id }, 'Hotel de Russie', false)
+  other.name = 'Guide'
+  other.sleeping = true
+  data.lastSpaceId = space.id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const find = async (first: string, second: string) => {
+    await p.evaluate(() => window.arc.request('command', { id: 'newTab' }))
+    const field = p.locator('.command input')
+    await field.fill('Catalog')
+    const rows = p.getByRole('option').filter({ hasText: /Catalog (Star|Route)/ })
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toHaveAttribute('aria-selected', 'true')
+    await expect(rows.first()).toContainText(first)
+    await expect(rows.last()).toContainText(second)
+    await field.press('Escape')
+    await expect(field).toHaveCount(0)
+  }
+  await find('Catalog Star', 'Catalog Route')
+  await p.locator('.side-row').filter({ hasText: 'Catalog Route' }).click()
+  await d.ready('Italian Gardens')
+  await p.locator('.side-row').filter({ hasText: 'Guide' }).first().click()
+  await d.ready('Hotel de Russie')
+  await find('Catalog Route', 'Catalog Star')
+  const after = await d.snapshot()
+  expect(after.profiles[0].favorites).toEqual(data.profiles[0].favorites)
+  expect(after.spaces[0].pinned).toEqual(space.pinned)
+  expect(JSON.stringify(after)).not.toContain('lastNavigation')
+})

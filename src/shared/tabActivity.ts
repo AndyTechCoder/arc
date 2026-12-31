@@ -34,3 +34,23 @@ export function switchWeights(activity: TabActivity[], profileId: ID, now: numbe
   }
   return weights
 }
+
+// An exact pane can have a more recent navigation than its siblings.
+// Keep only IDs for this query. No web address or timestamp leaves the
+// window, and closing or unloading a guest also drops this signal.
+export function recentlyNavigated(
+  pages: Readonly<
+    Record<ID, { profileId: ID; lastNavigation?: number; elsewhere?: boolean; error?: unknown }>
+  >,
+  profileId: ID,
+  now: number,
+) {
+  const ids = new Set<ID>()
+  for (const id of Object.keys(pages)) {
+    const { profileId: owner, lastNavigation, elsewhere, error } = pages[id]
+    if (owner !== profileId || elsewhere || error || !lastNavigation) continue
+    const age = now - lastNavigation
+    if (age >= 0 && age < 3_600_000) ids.add(id)
+  }
+  return ids
+}

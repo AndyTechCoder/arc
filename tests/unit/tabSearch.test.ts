@@ -2,7 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freeze, produce } from 'immer'
 import { letterMask, prepareTabSearch, shareTabSearch, tabIndex } from '../../src/shared/tabSearch'
-import { recordSwitch, switchWeights, type TabActivity } from '../../src/shared/tabActivity'
+import {
+  recentlyNavigated,
+  recordSwitch,
+  switchWeights,
+  type TabActivity,
+} from '../../src/shared/tabActivity'
 import { matches, matchScore, resultKey, TabScores } from '../../src/shared/ranking'
 import { navigateTo } from '../../src/shared/urls'
 import {
@@ -14,7 +19,7 @@ import {
   pageFor,
   tabFor,
 } from '../../src/shared/workspace'
-import type { HistoryEntry, Workspace } from '../../src/shared/types'
+import type { HistoryEntry, Tab, Workspace } from '../../src/shared/types'
 
 function run(data: Workspace, input: string, history: HistoryEntry[] = [], choice?: string) {
   return matches({
@@ -379,6 +384,11 @@ test('late history and suggestions reuse the same tab ranking only while every r
   assert.ok(!rows.some((row) => row.kind === 'history'))
   rows[0].title = 'Do not retain my edit'
   check()
+  const recentPages = new Set([(data.items[ids[311]] as Tab).activePage])
+  const leads = check({ recentPages })
+  assert.equal(resultKey(leads[0]), 'https://reading.test/book/311')
+  recentPages.clear()
+  assert.deepEqual(check({ recentPages }), check())
   weights.set(ids[312], 4)
   check()
   weights.set(ids[312], 1)
@@ -788,4 +798,69 @@ test('pins belong to their Space, with Profile history and cross-Space splits st
   assert.ok(own.some((row) => row.kind === 'tab' && row.id === pin.id))
   assert.ok(own.some((row) => row.kind === 'tab' && row.id === direct.id))
   assert.ok(!own.some((row) => row.kind === 'history' && row.url === link))
+})
+
+test('only successful navigations to this Profile’s live panes in the previous hour are recent', () => {
+  const now = 10000000
+  const visit = { profileId: 'personal', lastNavigation: now }
+  const loaded = {
+    first: visit,
+    sibling: { ...visit, lastNavigation: now - 3599999 },
+    other: { ...visit, profileId: 'work' },
+    boundary: { ...visit, lastNavigation: now - 3600000 },
+    future: { ...visit, lastNavigation: now + 1 },
+    asleep: { profileId: 'personal' },
+    moved: { ...visit, elsewhere: true },
+    failed: { ...visit, error: { code: -1 } },
+  }
+  assert.deepEqual([...recentlyNavigated(loaded, 'personal', now)], ['first', 'sibling'])
+  assert.deepEqual([...recentlyNavigated(loaded, 'work', now)], ['other'])
+  assert.deepEqual([...recentlyNavigated(loaded, 'personal', now + 1)], ['first', 'future'])
+})
+
+test('Favorites and fresh panes break title ties inside the matching tab group and respect learned choices', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const favorite = openTab(
+    data,
+    'https://guide.test/atlas',
+    { zone: 'favorites', spaceId: space.id },
+    'Itinerary Atlas',
+    false,
+  )
+  const normal = openTab(
+    data,
+    'https://guide.test/plans',
+    { zone: 'today', spaceId: space.id },
+    'Itinerary Plans',
+    false,
+  )
+  const other = pageFor('https://guide.test/desk', 'Itinerary Desk')
+  normal.pages.push(other)
+  normal.weights = [0.5, 0.5]
+  const first = normal.pages[0]
+  const pick = (ids: string[] = [], choice?: string, input = 'Itinerary') =>
+    matches({
+      data,
+      space,
+      input,
+      mode: 'new',
+      history: [],
+      recent: [],
+      suggestions: [],
+      actionsOnly: false,
+      recentPages: new Set(ids),
+      switchWeights: new Map([[normal.id, 1]]),
+      memory: { choice, usage: {} },
+    })
+      .filter((r) => r.kind === 'tab' && [favorite.id, normal.id].includes(r.id))
+      .map(resultKey)
+  const star = favorite.pages[0]
+  assert.equal(pick()[0], star.url)
+  assert.equal(pick([first.id])[0], first.url)
+  assert.equal(pick([other.id])[0], other.url)
+  assert.equal(pick([star.id, other.id])[0], star.url)
+  assert.equal(pick([other.id], first.url)[0], first.url)
+  assert.deepEqual(pick([first.id], undefined, ''), pick([], undefined, ''))
+  assert.deepEqual(pick([star.id, other.id], undefined, 'needle'), [])
 })
