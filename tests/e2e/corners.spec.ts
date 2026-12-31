@@ -1,4 +1,5 @@
-import { test, expect } from './browser'
+import type { Locator } from 'playwright'
+import { test, expect, type Desktop } from './browser'
 
 // Use the running browser's actual CSS variables. Each of the three bands
 // has a continuous row above its circular control, as in corner-samples.swift.
@@ -91,33 +92,112 @@ test('the address and selected row each paint one continuous edge behind their c
   const address = p.locator('.address').first()
   const tab = p.locator('.side-row.tab.current').first()
   await expect(tab).toBeVisible()
-  const path = info.outputPath('sidebar-edges.png')
-  await d.snap(path)
-  const boxes = [(await address.boundingBox())!, (await tab.boundingBox())!]
-  const viewport = await p.evaluate(() => innerWidth)
-  const { scale, readings } = await d.app.evaluate(
-    ({ nativeImage }, { path, boxes, viewport }) => {
-      const image = nativeImage.createFromPath(path)
-      const { width } = image.getSize()
-      const scale = width / viewport
-      const buf = image.toBitmap()
-      const readings = boxes.map((box) => {
-        const left = Math.round(box.x * scale)
-        const top = Math.round(box.y * scale)
-        return [7, 8, 9, 10, 12, 16, 19].map((x) => buf[4 * (top * width + left + x * scale)])
-      })
-      return { scale, readings }
+  await checkEdges(
+    d,
+    info.outputPath('sidebar-edges.png'),
+    {
+      address,
+      tab,
     },
-    { path, boxes, viewport },
+    [7, 8, 9, 10, 12, 16, 19],
+    [38, 93, 138, 174, 216, 247, 255],
+    [0, 0, 21, 90, 176, 238, 255],
   )
-  // First pixel row of the 62 × 36 pt reference in corner-samples.swift.
+})
+
+test('the header, dock and tab controls share a six-point corner at three different widths', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.mouse.move(600, 280)
+  const controls = {
+    sidebar: '.window-header .sidebar-button',
+    library: '.library-trigger',
+    create: '.plus-btn',
+    space: '.space-dots .space-dot',
+    close: '.side-row .row-close',
+  }
+  // Light up the hover surfaces simultaneously without moving the
+  // pointer. Even a short tooltip could cover the edge under test.
+  await p.addStyleTag({
+    content: `
+    .app .sidebar { background: black !important; }
+    .side-row::before { visibility: hidden !important; }
+    .app .sidebar .row-close { display: flex !important; }
+    .app .sidebar :is(${Object.values(controls).join(',')}) { opacity: 1 !important; }
+    .app .sidebar :is(${Object.values(controls).join(',')})::before { background:white !important; }
+  `,
+  })
+  const buttons = Object.fromEntries(
+    Object.entries(controls).map(([name, selector]) => [name, p.locator(selector).first()]),
+  )
+  await checkEdges(
+    d,
+    info.outputPath('sidebar-button-edges.png'),
+    buttons,
+    [2, 3, 4, 5, 6, 7, 8, 9],
+    [26, 112, 175, 217, 232, 245, 249, 255],
+    [0, 0, 93, 174, 216, 235, 247, 255],
+  )
+})
+
+// Compare the first pixel row to the 62 × 36 and 28 × 28 pt layers
+// in corner-samples.swift. Capture the composed frame at device scale.
+async function checkEdges(
+  d: Desktop,
+  path: string,
+  controls: Record<string, Locator>,
+  columns: number[],
+  standard: number[],
+  retina: number[],
+) {
+  const boxes = await Promise.all(
+    Object.values(controls).map(async (locator) => {
+      await expect(locator).toBeVisible()
+      return (await locator.boundingBox())!
+    }),
+  )
+  const viewport = await d.page.evaluate(() => innerWidth)
+  const read = async () => {
+    await d.snap(path)
+    return d.app.evaluate(
+      ({ nativeImage }, { path, boxes, viewport, columns }) => {
+        const image = nativeImage.createFromPath(path)
+        const { width } = image.getSize()
+        const scale = width / viewport
+        const buf = image.toBitmap()
+        const readings = boxes.map((box) => {
+          const left = Math.round(box.x * scale)
+          const top = Math.round(box.y * scale)
+          return columns.map((x) => buf[4 * (top * width + left + x * scale)])
+        })
+        return { scale, readings }
+      },
+      { path, boxes, viewport, columns },
+    )
+  }
+  // On the first frame after a style change the compositor can still
+  // have the old colors. Wait for the white center of the straight edge.
+  const names = Object.keys(controls)
+  let frame: Awaited<ReturnType<typeof read>>
+  await expect
+    .poll(
+      async () => {
+        frame = await read()
+        return frame.readings.every((row) => row[row.length - 1] >= 245)
+      },
+      { intervals: [100, 250, 500] },
+    )
+    .toBe(true)
+  const { scale, readings } = frame!
   expect([1, 2]).toContain(scale)
-  const coverage = scale === 2 ? [0, 0, 21, 90, 176, 238, 255] : [38, 93, 138, 174, 216, 247, 255]
+  const expected = scale === 2 ? retina : standard
   for (const [index, samples] of readings.entries()) {
     for (const [x, ink] of samples.entries())
       expect(
-        Math.abs(ink - coverage[x]),
-        (index ? 'tab' : 'address') + ' sample ' + x,
+        Math.abs(ink - expected[x]),
+        names[index] + ' at x=' + columns[x] + ' measured ' + ink,
       ).toBeLessThanOrEqual(10)
   }
-})
+}

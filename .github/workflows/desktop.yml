@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the full width of a Mac tab and compare selection, drag and scrolling at both scales
+      - name: Verify sidebar controls, native window action targets and Finder reference drops on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test measureSidebar.spec.ts rowsPerf5432.spec.ts theme.spec.ts sidebarSelection.spec.ts incognito.spec.ts sidebarDetails.spec.ts favoriteTint.spec.ts corners.spec.ts splitDrop.spec.ts -g 'measure continuous corners|sidebar and Library curves|the address and selected row|a sidebar split leaves the bottom row|a pinned tab marks navigation|hover on New Tab keeps|the selected dark row|Command selects a folder without opening|full-screen Incognito window|New Tab owns the highlight|selected Favorites borrow their rim|tab shape paint performance' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test corners.spec.ts dock.spec.ts tooltip.spec.ts sidebarScroll.spec.ts switcher.spec.ts refresh.spec.ts musicFavorite.spec.ts externalDrop.spec.ts media.spec.ts -g 'the header, dock and tab|sidebar and Library curves|the address and selected row|holding the Library|Space’s hover|Developer Mode matches|native window buttons return|a split speaker|split audio|Finder file references|Tab exposes the close action|a tab title tip stays put|Archive and Library tips|the AppKit video controls pinch' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
