@@ -1,3 +1,4 @@
+import { bindDownloadUI } from './extensionDownloadUI'
 import { bindDownloadNames } from './extensionDownloadNames'
 import { trackExtensionPermission } from './extensionPermissions'
 import { askApplication } from './browserQuestions'
@@ -47,8 +48,10 @@ export function bindExtensionDownloads(
   const { permitted, access } = trackExtensionPermission(ses, 'downloads', (id) => {
     actions.delete(id)
     names.revoke(id)
+    restoreUI(id)
     subscribe()
   })
+  const restoreUI = bindDownloadUI(ses, library, profile, access)
   const allowed = () => ses.extensions.getAllExtensions().filter(permitted)
   const names = bindDownloadNames(ses, library, profile, allowed, access)
   function changed(before?: Download, after?: Download) {

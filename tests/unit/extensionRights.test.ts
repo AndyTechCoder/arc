@@ -23,7 +23,7 @@ test('required origins and API permissions stay separate from removable access',
 })
 
 test('a collection can be optional without making a required permission revocable', () => {
-  const permissions = ['bookmarks', 'readingList', 'bookmarks', 'downloads.ui', 'nativeMessaging']
+  const permissions = ['bookmarks', 'readingList', 'bookmarks', 'unsupported', 'nativeMessaging']
   assert.deepEqual(optionalRights({ optional_permissions: permissions }), ['bookmarks', 'readingList'])
   assert.deepEqual(optionalRights({ permissions: ['readingList'], optional_permissions: permissions }), [
     'bookmarks',
@@ -93,15 +93,16 @@ test('optional notifications do not make a required notification permission revo
   assert.deepEqual(optionalRights({ optional_permissions, permissions: ['notifications'] }), [])
 })
 
-test('optional download management is separate from permission to open a file', () => {
-  const optional_permissions = ['downloads.open', 'downloads', 'downloads.shelf', 'downloads']
-  assert.deepEqual(optionalRights({ optional_permissions }), ['downloads.open', 'downloads'])
-  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['downloads'] }), [
-    'downloads.open',
-  ])
-  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['downloads.open'] }), [
-    'downloads',
-  ])
+test('managing downloads, opening a file and hiding download progress have separate grants', () => {
+  const rights = ['downloads.open', 'downloads', 'downloads.shelf', 'downloads.ui']
+  const optional_permissions = [...rights, 'downloads', 'downloads.ui', 'downloads.other']
+  assert.deepEqual(optionalRights({ optional_permissions }), rights)
+  for (const permission of rights) {
+    assert.deepEqual(
+      optionalRights({ optional_permissions, permissions: [permission] }),
+      rights.filter((p) => p !== permission),
+    )
+  }
 })
 
 test('optional speech is limited to the local reader in Manifest V3', () => {

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure dark New Tab controls and original clipboard PNGs at page zoom
+      - name: Verify display density in Find, Peek and Capture and download UI grants
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test labelRetina5298.spec.ts commandPaint.spec.ts pageMenu.spec.ts probe5300.spec.ts peek.spec.ts -g 'measure Switch to Tab|dark Command Bar|softens a striped page|Retina New Tab lines|black, graphite and gold|shadow falls further|Copy Image ignores|Copy Image stays|Capture Image lifts|clipboard confirmations follow|measure page pixels after zoom|Capture Image keeps all four|Peek lifts all four' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionDownloads.spec.ts nativePages.spec.ts battery.spec.ts peek.spec.ts pageMenu.spec.ts frameMenu.spec.ts layer5314.spec.ts probe5300.spec.ts commandPaint.spec.ts -g 'legacy download shelf|download UI control|hidden download indicator|Find keeps the tab at display|background changes its frame rate|Find stays above|Capture Image keeps all four|Peek lifts all four|Peek follows the measured|a frame menu acts|a Peek replaces a stalled|observe the page density|measure page pixels after zoom passive|Copy Image stays|Copy Image ignores|shadow falls further|softens a striped page' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

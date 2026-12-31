@@ -659,10 +659,18 @@ async function pageUnderlay(ctx: WindowContext, action: Extract<PageRequest, { o
       }, wait).unref()
     return page.guest.mainFrame
   })
+  // A tab stream defaults to the whole display's size. On a composited
+  // Mac that can raise the page's device scale while an overlay is open.
+  // Request the pixels in the actual pane, independent of site zoom.
+  const { width, height } = page.last
   try {
     await frame.executeJavaScript(
       `navigator.mediaDevices.getDisplayMedia({
-      video:{frameRate:{max:${action.saver ? 15 : 30}}},audio:false
+      video:{
+        width:{max:2*Math.ceil(${width}*devicePixelRatio/2)},
+        height:{max:2*Math.ceil(${height}*devicePixelRatio/2)},
+        frameRate:{max:${action.saver ? 15 : 30}}
+      },audio:false
     }).then(stream=>{
       if(window.layerClosed)stream.getTracks().forEach(t=>t.stop())
       else window.feed=stream

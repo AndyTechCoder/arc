@@ -32,6 +32,7 @@ async function manager(
   worker: boolean | 'naming' = false,
   opening: boolean | 'optional' = false,
   name = allowed ? 'Transfer manager' : 'Notes',
+  ui?: 'shelf' | 'ui' | 'optional',
 ) {
   const dir = join(d.profile, name)
   await mkdir(dir, { recursive: true })
@@ -42,10 +43,12 @@ async function manager(
     permissions: [
       ...(allowed === true ? ['downloads'] : []),
       ...(opening === true ? ['downloads.open'] : []),
+      ...(ui === 'shelf' || ui === 'ui' ? ['downloads.' + ui] : []),
     ],
     optional_permissions: [
       ...(allowed === 'optional' ? ['downloads'] : []),
       ...(opening === 'optional' ? ['downloads.open'] : []),
+      ...(ui === 'optional' ? ['downloads.ui'] : []),
     ],
     options_ui: { page: 'options.html', open_in_tab: false },
     background: worker ? { service_worker: 'worker.js' } : undefined,
@@ -71,6 +74,8 @@ async function manager(
     }
     chrome.runtime.onMessage.addListener((id, _, reply) => {
       if (id?.permissions) chrome.permissions.request(id).then(reply)
+      else if (typeof id?.enabled === 'boolean')
+        chrome.downloads.setUiOptions({enabled:id.enabled},(...args)=>reply([args,chrome.runtime.lastError?.message??null]))
       else if (id === 'changes') reply(changes)
       else if (id === 'folder') { chrome.downloads.showDefaultFolder(); reply('shown') }
       else if (id?.open) chrome.downloads.open(id.open,()=>reply(chrome.runtime.lastError?.message??'opened'))
@@ -1249,5 +1254,181 @@ test('revoking a download manager while its proposed folders await approval leav
     await expect.poll(() => search(options)).toEqual([])
     expect(await d.app.evaluate(() => Reflect.has(globalThis, 'staleSave'))).toBe(false)
     expect((await readdir(d.profile)).includes('Reading')).toBe(false)
+  })
+})
+
+const downloadUI = (p: Page, enabled: boolean) =>
+  p.evaluate((enabled) => chrome.downloads.setUiOptions({ enabled }), enabled)
+
+const workerUI = (p: Page, enabled: boolean) =>
+  p.evaluate((enabled) => chrome.runtime.sendMessage({ enabled }), enabled)
+
+test('download UI control is shared by managers but never hides the Library or resumes an old grant', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const p = d.page
+    const profileId = (await d.snapshot()).profiles[0].id
+    const first = await manager(d, profileId, true, true, false, 'Transfer manager', 'optional')
+    const second = await manager(d, profileId, true, true, false, 'Second manager', 'ui')
+    const bin = p.locator('.download-bin')
+    const grant = { permissions: ['downloads.ui'] }
+    const denied = 'downloads.setUiOptions requires the "downloads.ui" permission'
+    await expect(downloadUI(first.options, false)).rejects.toThrow(denied)
+    expect(await workerUI(first.options, false)).toEqual([[], denied])
+    const review = async () => {
+      const answer = first.options.evaluate((p) => chrome.runtime.sendMessage(p), grant)
+      const sheet = p.getByRole('dialog', { name: 'Allow additional access for “Transfer manager”?' })
+      await expect(sheet).toContainText(
+        'downloads.ui · Hide automatic download progress and previews in this Profile',
+      )
+      await sheet.getByRole('button', { name: 'Allow', exact: true }).click()
+      expect(await answer).toBe(true)
+    }
+    await review()
+    await d.guestClick('#file')
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    expect(await workerUI(first.options, false)).toEqual([[], null])
+    await expect(bin).toHaveCount(0)
+    await downloadUI(second.options, false)
+    await expect(downloadUI(first.options, true)).rejects.toThrow(
+      'Another extension has disabled the download UI',
+    )
+    await expect(bin).toHaveCount(0)
+    await downloadUI(second.options, true)
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    await downloadUI(first.options, false)
+    await expect(bin).toHaveCount(0)
+    expect(
+      await first.options.evaluate((permissions) => chrome.permissions.remove(permissions), grant),
+    ).toBe(true)
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    await review()
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    await downloadUI(second.options, false)
+    await expect(bin).toHaveCount(0)
+    await p.evaluate(
+      ({ profileId, id }) => window.arc.request('extensions', { op: 'disable', id, profileId }),
+      { profileId, id: second.id },
+    )
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    await downloadUI(first.options, false)
+    await expect(bin).toHaveCount(0)
+    finish()
+    await expect
+      .poll(() => search(first.options))
+      .toMatchObject([{ state: 'complete', filename: 'Guide.txt' }])
+    await expect(bin).toHaveCount(0)
+    await p.getByRole('button', { name: 'Library', exact: true }).click()
+    await expect(p.getByRole('button', { name: /^Guide\.txt Download from / })).toBeVisible()
+    expect(await readFile(join(d.profile, 'Guide.txt'), 'utf8')).toHaveLength(160000)
+  })
+})
+
+test('the legacy download shelf uses the same Profile hold while downloads.ui and downloads remain separate', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const p = d.page
+    const profileId = (await d.snapshot()).profiles[0].id
+    const legacy = await manager(d, profileId, true, true, false, 'Classic manager', 'shelf')
+    const modern = await manager(d, profileId, 'optional', true, false, 'Modern manager', 'ui')
+    await expect(downloadUI(legacy.options, false)).rejects.toThrow('downloads.ui')
+    await expect(downloadUI(modern.options, false)).rejects.toThrow('downloads permission')
+    expect(
+      await legacy.options.evaluate(() => {
+        const bad: unknown[] = []
+        for (const opts of [{}, { enabled: 4 }, { enabled: false, other: true }]) {
+          try {
+            chrome.downloads.setUiOptions(opts as chrome.downloads.UiOptions)
+          } catch (e) {
+            bad.push(e instanceof TypeError)
+          }
+        }
+        return bad
+      }),
+    ).toEqual([true, true, true])
+    const quiet = () =>
+      p.evaluate(async () => (await window.arc.request('bootstrap', undefined)).quietDownloadProfiles)
+    expect(await quiet()).toEqual([])
+    expect(await legacy.options.evaluate(() => chrome.downloads.setShelfEnabled(false))).toBeUndefined()
+    await expect.poll(quiet).toEqual([profileId])
+    await d.guestClick('#file')
+    await expect
+      .poll(() => search(legacy.options))
+      .toMatchObject([{ state: 'in_progress', filename: 'Guide.txt' }])
+    await expect(p.locator('.download-bin,.download-flight')).toHaveCount(0)
+    await legacy.options.evaluate(() => chrome.downloads.setShelfEnabled(true))
+    await expect(p.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    finish()
+    await expect.poll(() => search(legacy.options)).toMatchObject([{ state: 'complete' }])
+  })
+})
+
+test.describe('manager presentation settings', () => {
+  test.use({ mapSecureFixture: true })
+
+  test('a hidden download indicator is local to one Profile and keeps blocked files visible', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await addStudioProfile(d)
+    const p = d.page
+    const [personal, studio] = (await d.snapshot()).profiles
+    await d.app.evaluate(
+      async ({ app, session }, { profile, dir }) => {
+        app.setPath('downloads', dir)
+        app.setPath('temp', dir)
+        await session.fromPartition('persist:arc-' + profile).setProxy({
+          mode: 'fixed_servers',
+          proxyRules: '127.0.0.1:1',
+          proxyBypassRules: 'openwrt',
+        })
+      },
+      { profile: personal.id, dir: d.profile },
+    )
+    await d.open(d.url.replace('127.0.0.1', 'openwrt'))
+    await d.ready('Hotel de Russie')
+    const own = await manager(d, personal.id, true, false, false, 'Transfer manager', 'ui')
+    const other = await manager(d, studio.id, true, false, false, 'Transfer manager', 'ui')
+    await downloadUI(other.options, false)
+    const quiet = () =>
+      p.evaluate(async () => (await window.arc.request('bootstrap', undefined)).quietDownloadProfiles)
+    expect(await quiet()).toEqual([studio.id])
+    const bin = p.locator('.download-bin')
+    await d.guestClick('#file')
+    await expect(bin).toHaveAttribute('data-state', 'completed')
+    await expect(bin).toHaveAttribute('data-file', 'Rome.txt')
+    await downloadUI(own.options, false)
+    await expect(bin).toHaveCount(0)
+    await downloadUI(other.options, true)
+    expect(await quiet()).toEqual([personal.id])
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async (...args: unknown[]) => {
+        const options = args.at(-1) as Electron.MessageBoxOptions
+        Reflect.set(globalThis, 'reviewed', options.message)
+        return { response: 0, checkboxChecked: false }
+      }
+    })
+    await d.guest(`Object.assign(document.querySelector('#file'),{
+      download:'Maps.zip', href:URL.createObjectURL(new Blob(['sample'],{type:'application/zip'}))
+    });void 0`)
+    await d.guestClick('#file')
+    await expect(bin).toHaveAttribute('data-state', 'blocked')
+    await downloadUI(own.options, true)
+    await downloadUI(own.options, false)
+    await expect(bin).toBeVisible()
+    await p.getByRole('button', { name: 'Library', exact: true }).hover()
+    const warning = p.getByRole('button', { name: 'Maps.zip, Insecure download blocked' })
+    await expect(warning).toBeVisible()
+    await warning.click()
+    await expect
+      .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'reviewed')))
+      .toBe('Insecure download blocked')
+    await expect(bin).toHaveCount(0)
+    expect(await readdir(d.profile)).not.toContain('Maps.zip')
+    await expect
+      .poll(() => search(own.options))
+      .toMatchObject([{ filename: 'Rome.txt', state: 'complete' }])
   })
 })

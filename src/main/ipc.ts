@@ -53,6 +53,7 @@ import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
 import { buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
 import { linkImage } from './paint'
+import { quietDownloadProfiles } from './extensionDownloadUI'
 import { sampleToolbar } from './toolbarSample'
 import { calendarPreview, mailPreview, recentPreview } from './appPreview'
 import { liveCapture, captureViewport } from './liveCapture'
@@ -346,6 +347,7 @@ export function serveIPC(
         ...appearance(),
         recovered: ctx.store.recovered,
         downloads: ctx.library.downloads(),
+        quietDownloadProfiles: quietDownloadProfiles(ctx.library),
         firstDay: ctx.options.mode === 'settings' ? ctx.library.firstDay : undefined,
         hasCardPrint: ctx.options.mode === 'settings' && ctx.library.hasMemberPrint(),
         hasLittleWindows: hasLittleWindows(),

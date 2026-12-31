@@ -34,6 +34,8 @@ const explanations = new Map([
   ['declarativeNetRequestFeedback', 'See which requests matched the extension’s rules'],
   ['downloads', 'See and manage downloads and request new files'],
   ['downloads.open', 'Ask you to open a downloaded document or media file in its default app'],
+  ['downloads.ui', 'Hide automatic download progress and previews in this Profile'],
+  ['downloads.shelf', 'Hide automatic download progress and previews in this Profile'],
   ['favicon', 'Read saved site icons in this Profile'],
   [
     'privacy',

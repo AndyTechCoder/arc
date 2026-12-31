@@ -814,3 +814,51 @@ test('a corner notice leaves native input and frames in the other split pane alo
   await d.ready('Hotel de Russie')
   await expect.poll(() => d.guest('document.activeElement?.name')).toBe('notes')
 })
+
+test('Find keeps the tab at display density when its pane shrinks and grows again', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const view = p.locator('.page-frame.active webview')
+  const density = await p.evaluate(() => devicePixelRatio)
+  const win = await d.app.browserWindow(p)
+  try {
+    await d.guestKey('F', [primary])
+    const field = p.getByRole('textbox', { name: 'Find in page' })
+    const video = view.locator('video.page-layer.painted')
+    await expect(video).toBeVisible()
+    const sample = () =>
+      video.evaluate((v: HTMLVideoElement) => {
+        const [track] = (v.srcObject as MediaStream).getVideoTracks()
+        const constraints = track.getConstraints()
+        const host = v.closest('webview')!
+        const pixels = (v: number) => Math.ceil((v * devicePixelRatio) / 2) * 2
+        const w = pixels(host.clientWidth),
+          h = pixels(host.clientHeight)
+        return [
+          (constraints.width as ConstrainULongRange)?.max === w,
+          (constraints.height as ConstrainULongRange)?.max === h,
+          Math.abs(v.videoWidth - w) <= 2,
+          Math.abs(v.videoHeight - h) <= 2,
+        ]
+      })
+    for (const [width, height] of [
+      [1024, 640],
+      [920, 570],
+      [1024, 640],
+    ]) {
+      await win.evaluate((w, [x, y]) => w.setContentSize(x, y), [width, height])
+      await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
+      await expect.poll(sample).toEqual([true, true, true, true])
+      await expect.poll(() => d.guest('devicePixelRatio')).toBe(density)
+      await expect(field).toBeFocused()
+    }
+    await field.press('Escape')
+    await expect(video).toHaveCount(0)
+  } finally {
+    await win.dispose()
+  }
+})
