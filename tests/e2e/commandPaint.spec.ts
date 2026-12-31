@@ -620,6 +620,9 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     const bar = p.getByRole('dialog', { name: 'Command Bar' })
     const headings = bar.locator('.result-tab + .result-main strong')
     await expect(headings).toHaveText(titles)
+    const infoButton = bar.getByRole('button', { name: 'About Search Suggestions' })
+    await expect(infoButton).toHaveCSS('color', 'rgba(255, 255, 255, 0.5)')
+    await expect(infoButton.locator('svg')).toHaveCSS('stroke-width', '2.25px')
     const levels = await bar.evaluate((el) => {
       const row = el.querySelector('.result:not(.selected):has(.result-tab)')!
       const color = (selector: string) => getComputedStyle(row.querySelector(selector)!).color
@@ -646,6 +649,10 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     await expect(history).toHaveText('The Browser Company — youtube.com/c/thebrowsercompany')
     const glass = bar.locator('.command-leading')
     const card = (await bar.boundingBox())!
+    const infoBox = (await infoButton.boundingBox())!
+    expect([infoBox.x - card.x, infoBox.y - card.y, infoBox.width, infoBox.height]).toEqual([
+      720, 20, 24, 24,
+    ])
     const symbols = bar.locator('.result-arrow')
     await expect(symbols).toHaveCount(titles.length)
     const tiles = bar.locator('.result-icon.result-tab')
@@ -666,6 +673,7 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     const detail = history.locator('.result-detail')
     expect((await history.locator('strong').boundingBox())!.x - card.x).toBe(52)
     if (process.platform === 'darwin') {
+      await expect(bar.locator('.result-trailing').first()).toHaveCSS('font-weight', '490')
       // Measure the address independently of its brighter title. The 2×
       // recording's first and last ink lie at x = 392 and x = 866.
       await expect(detail).toHaveCSS('margin-left', '0.5px')

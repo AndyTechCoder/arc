@@ -793,8 +793,18 @@
     letter-spacing: -0.01em;
     -webkit-text-stroke-width: 0.1px;
   }
+  .centered.bar-dark[data-new-tab] .command-input .bar-info {
+    color: rgb(var(--panel-rgb) / 0.5);
+    background-color: color-mix(in srgb, var(--info-fill) 60%, transparent);
+  }
+  /* In the 2× recording the ring sits half a physical pixel above the
+     center of its 24 pt hit target. Move only the drawing. */
+  .centered.bar-dark[data-new-tab] .command-input .bar-info svg {
+    translate: 0 -0.25px;
+    stroke-width: 2.25;
+  }
   .mac .centered[data-new-tab] .result .result-tab ~ .result-trailing {
-    font-weight: 480;
+    font-weight: 490;
     letter-spacing: normal;
     -webkit-font-smoothing: auto;
     translate: -0.5px 0;
