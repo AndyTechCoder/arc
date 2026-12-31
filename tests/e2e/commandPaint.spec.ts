@@ -411,7 +411,9 @@ test('the Command Bar softens a striped page while leaving the live content outs
   const endpoints = async () => {
     const dark = await windowPixel(d, box.x + 320, box.y + 32)
     const light = await windowPixel(d, box.x + 620, box.y + 32)
-    return Math.max(...dark.map((v) => Math.abs(v - 26)), ...light.map((v) => Math.abs(v - 46)))
+    // The dark side of the Arc reference is 21–23. The same material
+    // rises to 45–48 over white. Both must hold in the same live card.
+    return Math.max(...dark.map((v) => Math.abs(v - 21)), ...light.map((v) => Math.abs(v - 46)))
   }
   await expect.poll(endpoints).toBeLessThanOrEqual(2)
   await d.snap(info.outputPath('dark-over-black-and-white.png'))
@@ -618,6 +620,24 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     const bar = p.getByRole('dialog', { name: 'Command Bar' })
     const headings = bar.locator('.result-tab + .result-main strong')
     await expect(headings).toHaveText(titles)
+    const levels = await bar.evaluate((el) => {
+      const row = el.querySelector('.result:not(.selected):has(.result-tab)')!
+      const color = (selector: string) => getComputedStyle(row.querySelector(selector)!).color
+      return {
+        label: color('.result-main strong'),
+        action: color('.result-trailing'),
+        arrow: color('.result-arrow'),
+        background: getComputedStyle(row.querySelector('.result-arrow')!).backgroundColor,
+        hint: getComputedStyle(el.querySelector('input')!, '::placeholder').color,
+      }
+    })
+    expect(levels).toEqual({
+      label: 'rgba(255, 255, 255, 0.8)',
+      action: 'rgba(255, 255, 255, 0.33)',
+      arrow: 'rgba(255, 255, 255, 0.66)',
+      background: 'rgba(255, 255, 255, 0.05)',
+      hint: 'rgba(255, 255, 255, 0.55)',
+    })
     const field = bar.locator('input')
     await expect(field).toBeFocused()
     const history = bar
@@ -672,6 +692,14 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     await field.press('ArrowDown')
     await expect(bar.locator('.result.selected')).toContainText('YouTube')
     await expect(symbols.nth(1)).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(bar.locator('.result.selected .result-trailing')).toHaveCSS(
+      'color',
+      'rgb(255, 255, 255)',
+    )
+    await expect(bar.locator('.result .result-trailing').first()).toHaveCSS(
+      'color',
+      'rgba(255, 255, 255, 0.33)',
+    )
     await field.press('Escape')
     await expect(bar).toHaveCount(0)
   } finally {

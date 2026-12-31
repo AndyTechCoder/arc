@@ -665,6 +665,28 @@
   background: #ffffff0d;
   color: #bdbdbd;
 }
+/* The dark New Tab card lets the page show through. The label, hint,
+   action and arrow have different white levels over that same backdrop. */
+:where(.app:not(.little, .private-palette)) .command-layer.centered.bar-dark[data-new-tab] {
+  --bar: rgb(23 23 23 / 0.9);
+  --line: rgb(255 255 255 / 0.1);
+}
+.centered.bar-dark[data-new-tab] .command-input input::placeholder {
+  color: rgb(255 255 255 / 0.55);
+}
+.centered.bar-dark[data-new-tab]
+  .result:not(.selected)
+  :is(.result-tab, .result-history)
+  + .result-main {
+  color: rgb(255 255 255 / 0.8);
+}
+.centered.bar-dark[data-new-tab] .result:not(.selected) .result-tab ~ .result-trailing {
+  color: rgb(255 255 255 / 0.33);
+}
+.centered.bar-dark[data-new-tab] .result:not(.selected) .result-tab ~ .result-arrow {
+  color: rgb(255 255 255 / 0.66);
+  background: rgb(255 255 255 / 0.05);
+}
 /* The system face changes weight nonlinearly at 1×. Separate tracking
    keeps the 13 pt title and its secondary address on the same line. */
 .mac .result-main strong {

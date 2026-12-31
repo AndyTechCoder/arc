@@ -2,7 +2,7 @@ import { clipboard, type WebContents } from 'electron'
 import { guestPreferences } from './guestInfo'
 import { fromGuest, send, type WindowContext } from './windows'
 
-type Confirmation = 'Link copied' | 'Link copied to highlight' | 'Image copied' | 'Video frame copied'
+type Confirmation = 'Link copied' | 'Link copied to highlight' | 'Video frame copied'
 
 function present(ctx: WindowContext, guest: WebContents) {
   return fromGuest(guest) === ctx && guestPreferences.get(guest.id)?.visible
