@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Profile, SiteSearch } from '../shared/types'
+import { engineRows } from '../shared/engines'
 import { unclaimedSearches } from '../shared/search'
 import { queryHash } from './commandChoices'
 import { hostOf, searchOrigin } from '../shared/urls'
@@ -71,7 +72,7 @@ export class SearchOffers {
       const site = origin && searchHomepage(origin)
       if (site) items.push({ id, name, keyword: site.keyword, template, inactive: true })
     }
-    return unclaimedSearches(profile.searches, items)
+    return unclaimedSearches(profile, items)
   }
 
   dismiss(profile: string, id: string) {
@@ -108,5 +109,7 @@ export class SearchOffers {
 }
 
 function available(p: Profile, keyword: string) {
-  return !p.searches.some((s) => s.keyword.toLowerCase() === keyword || hostOf(s.template) === keyword)
+  return ![...p.searches, ...engineRows(p)].some(
+    (s) => s.keyword.toLowerCase() === keyword || hostOf(s.template) === keyword,
+  )
 }

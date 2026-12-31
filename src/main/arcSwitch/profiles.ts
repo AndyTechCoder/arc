@@ -5,13 +5,13 @@ import { timePeriod } from '../../shared/browsingData'
 import { profilePalette, profileSeed, type ProfileColor } from '../../shared/profileColor'
 import { builtInAvatar } from '../../shared/profileAvatar'
 import { readRestrictions } from './restrictions'
-import { customSearch } from './engines'
+import { customSearch, installedEngine } from './engines'
 import { savedDirectory, savedOwner, unboxProfile } from '../../shared/arcProfile'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
 import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
 import type { SwitchExtension, SwitchCookieReview } from '../../shared/arcSwitch'
-import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
+import type { Profile, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { panelURL } from '../../shared/extensionPanel'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
@@ -25,15 +25,6 @@ import { type SourceFolder, label, directoryName } from './files'
 import { savedExtensionTitle } from './extensionNames'
 
 const storeID = /^[a-p]{32}$/
-const engines = new Map<string, SearchEngine>([
-  ['google.com', 'Google'],
-  ['duckduckgo.com', 'DuckDuckGo'],
-  ['bing.com', 'Bing'],
-  ['ecosia.org', 'Ecosia'],
-  ['kagi.com', 'Kagi'],
-  ['perplexity.ai', 'Perplexity'],
-  ['search.brave.com', 'Brave'],
-])
 const hours = new Map<string, number>([
   ['thirtyMinutes', 0.5],
   ['oneHour', 1],
@@ -578,7 +569,9 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
   const provider = dict(
     dict(secure.default_search_provider_data ?? prefs.default_search_provider_data).template_url_data,
   )
-  const engine = engines.get((webURL(string(provider.url))?.host ?? '').replace(/^www\./, ''))
+  const engine = provider.search_url_post_params
+    ? undefined
+    : installedEngine(provider.url, provider.prepopulate_id)
   if (engine) {
     changes.engine = engine
     count++

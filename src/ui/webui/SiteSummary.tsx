@@ -17,25 +17,40 @@ export function DefaultSiteIcon() {
   return <span aria-hidden="true" className="ws-default-favicon ws-icon" />
 }
 
-export function RecentIcon({ profileId, origin }: { profileId: string; origin: string }) {
+export function RecentIcon({
+  profileId,
+  origin,
+  template,
+}: {
+  profileId: string
+  origin: string
+  template?: string
+}) {
   const [image, show] = useState<string>()
   useEffect(() => {
     let active = true
     const load = () =>
-      void request('permissionIcon', { profileId, origin })
+      void (
+        template
+          ? request('siteSearchIcon', { profileId, template })
+          : request('permissionIcon', { profileId, origin })
+      )
         .then((value) => {
           if (active) show(value)
         })
         .catch(() => {})
     load()
-    const off = window.arc.on('visitRecorded', (p) => {
+    const refresh = (p: string) => {
       if (p === profileId) load()
-    })
+    }
+    const off = window.arc.on('visitRecorded', refresh)
+    const clear = window.arc.on('historyChanged', refresh)
     return () => {
       active = false
       off()
+      clear()
     }
-  }, [profileId, origin])
+  }, [profileId, origin, template])
   return image ? <img className="ws-icon" src={image} alt="" draggable={false} /> : <DefaultSiteIcon />
 }
 

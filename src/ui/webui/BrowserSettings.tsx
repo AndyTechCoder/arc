@@ -174,6 +174,7 @@ export function BrowserSettings({
   const origin = siteSettingsOrigin(page.url)
   const category = !origin && !!permissionCategory(route)
   const allSites = !origin && route === 'content/all'
+  const engines = !origin && route === 'searchEngines'
   const sitePage =
     category ||
     allSites ||
@@ -326,7 +327,7 @@ export function BrowserSettings({
                       )}
                     </button>
                     <h2 title={origin}>{origin ? siteTitle(origin) : settingsPages[route]}</h2>
-                    {!origin && !sitePage && (
+                    {!origin && !sitePage && !engines && (
                       <button
                         className="ws-round"
                         aria-label="Help"
@@ -339,9 +340,9 @@ export function BrowserSettings({
                         )}
                       </button>
                     )}
-                    {(route === 'cookies' || category || allSites) && (
+                    {(route === 'cookies' || category || allSites || engines) && (
                       <label className="ws-cookie-filter">
-                        {category || allSites ? (
+                        {category || allSites || engines ? (
                           <SiteIcon name="settings20:filter-list" />
                         ) : (
                           <ListFilter size={14} aria-hidden="true" />
@@ -409,7 +410,7 @@ export function BrowserSettings({
                   ) : (
                     <Section
                       pageId={page.id}
-                      siteFilter={category ? sites : undefined}
+                      siteFilter={category || engines ? sites : undefined}
                       viewSite={(site) => openWebUI(page, siteSettingsEntry(site).url)}
                       key={route + profile.id + reload}
                       route={route}

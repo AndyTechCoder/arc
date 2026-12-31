@@ -127,6 +127,7 @@ test('website offers are Profile-local, inactive, bounded and never replace a sa
   assert.deepEqual(offers.list(other), [])
   assert.equal(p.searches.length, 19)
   assert.equal(offers.begin(p, 'https://github.com'), undefined)
+  assert.equal(offers.begin(p, 'https://www.google.com'), undefined)
   assert.equal(offers.begin(p, 'https://en.wikipedia.org'), undefined)
   const pending = offers.begin(other, origin)!
   other.searches.push({ ...offer, id: 'mine', template: 'https://other.test/?q=%s' })

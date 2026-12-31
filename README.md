@@ -78,6 +78,8 @@ To make a shortcut, open `arc://settings/searchEngines` and click **Add**. Use `
 
 For the default search engine, a clock marks earlier searches in this Profile. The text you typed stays first among searches. Select a previous query to search again or press ⌥⌘Delete on it to remove that suggestion. This works even with online suggestions off.
 
+At `arc://settings/searchEngines`, click the pencil to rename a built-in engine or give it a shortcut. For example, give DuckDuckGo the shortcut `dd`, type `dd` in the Command Bar, then press Tab to search there. The results address stays fixed. Use **More actions** to change the default or remove a different engine from the Profile.
+
 Inside Site Search, the Command Bar completes a previous search from this Profile and selects just the suggested ending. Keep typing to replace it, press Backspace to remove it or press ⇧Return to search for exactly what you typed. The arrow keys let you choose a different match. If another window disables the shortcut or changes its address, the draft stays in the field for copying. Press Esc to choose a new destination.
 
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.

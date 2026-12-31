@@ -3016,6 +3016,11 @@ test('Switch previews the custom search destination by Profile and applies only 
   const keywords = new DatabaseSync(join(root, 'User Data/Profile 2/Web Data'))
   try {
     keywords.prepare("UPDATE keywords SET url=? WHERE keyword='work'").run(url)
+    keywords.exec('ALTER TABLE keywords ADD COLUMN safe_for_autoreplace INTEGER')
+    const add = keywords.prepare('INSERT INTO keywords VALUES(?,?,?,?,?)')
+    add.run('Mountain', 'mtn', '{google:baseURL}search?q={searchTerms}&{google:RLZ}', 1, 0)
+    add.run('Not Bing', 'fake', 'https://unrelated.test/?q={searchTerms}', 3, 0)
+    add.run('Microsoft Bing', 'bing.com', 'https://www.bing.com/search?q={searchTerms}', 3, 1)
   } finally {
     keywords.close()
   }
@@ -3052,6 +3057,8 @@ test('Switch previews the custom search destination by Profile and applies only 
   await d.restart()
   const [home, studio] = (await d.snapshot()).profiles
   expect(home.defaultSearchId).toBeUndefined()
+  expect(home.engineAliases).toBeUndefined()
+  expect(studio.engineAliases).toEqual({ Google: { name: 'Mountain', keyword: 'mtn' } })
   expect(studio.searches.filter((s) => s.template.includes('work.example'))).toHaveLength(1)
   expect(studio.searches.find((s) => s.id === studio.defaultSearchId)).toMatchObject({
     keyword: 'work',

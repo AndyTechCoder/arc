@@ -21,6 +21,7 @@ LINK = 'ui/webui/resources/images/open_in_new.svg'
 IMAGES = {
     'delete-gray': 'icon_delete_gray.svg',
     'clear': 'icon_clear.svg',
+    'edit': 'icon_edit.svg',
 }
 NAMES = {
     '': 'person',

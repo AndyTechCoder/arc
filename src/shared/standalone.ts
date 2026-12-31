@@ -47,6 +47,7 @@ export function separateWorkspace(
     }
   } else {
     profile.engine = parent.engine
+    if (parent.engineAliases) profile.engineAliases = structuredClone(parent.engineAliases)
     if (parent.defaultSearchId !== undefined) profile.defaultSearchId = parent.defaultSearchId
     profile.defaultZoom = parent.defaultZoom
     profile.spellcheck = parent.spellcheck

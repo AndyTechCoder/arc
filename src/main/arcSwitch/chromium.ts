@@ -3,7 +3,7 @@ import { lstatSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { uid } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
-import { shortcutTemplate } from './engines'
+import { compatibleEngineEdits, installedEngine, shortcutTemplate, type EditedEngine } from './engines'
 import { downloadHint, type DownloadHints } from './downloadHints'
 import type { Download, SiteSearch } from '../../shared/types'
 import { type SourceFolder, MB, label, SwitchError } from './files'
@@ -235,20 +235,53 @@ function siteSearchList(path: string, locale?: string, report?: (message: string
           ...(row.active === 1 ? {} : { inactive: true }),
         }
       }
+      const edits: EditedEngine[] = []
+      if (available('keywords', 'safe_for_autoreplace')) {
+        // Only edited built-ins. An unmodified regional catalog is not
+        // a list of the user's custom shortcuts. The endpoint stays local.
+        for (const row of db
+          .prepare(
+            'SELECT prepopulate_id AS code,substr(short_name,1,81) AS title,substr(keyword,1,81) AS word,substr(url,1,4097) AS template FROM main.keywords NOT INDEXED WHERE prepopulate_id>0 AND safe_for_autoreplace=0' +
+              onlyGet +
+              ' LIMIT 64',
+          )
+          .iterate()) {
+          const engine = installedEngine(row.template, row.code)
+          const name = label(row.title, 81)
+          const keyword = label(row.word, 81).toLowerCase()
+          if (
+            !engine ||
+            !name ||
+            !keyword ||
+            keyword.length > 80 ||
+            name.length > 80 ||
+            /[\s\p{Bidi_Control}]/u.test(keyword) ||
+            /\p{Bidi_Control}/u.test(name) ||
+            seen.has(keyword) ||
+            edits.some((a) => a.engine === engine || a.keyword === keyword)
+          ) {
+            omitted++
+            continue
+          }
+          edits.push({ engine, name, keyword })
+        }
+      }
+      const engineAliases = compatibleEngineEdits(edits)
+      omitted += edits.length - engineAliases.length
       if (omitted)
         report?.(
           (omitted > 2048 ? 'Over 2,048' : String(omitted)) +
             (omitted === 1 ? ' Site Search shortcut was' : ' Site Search shortcuts were') +
             ' left out. Switch supports shortcuts with valid names and keywords, HTTPS addresses and compatible GET searches.',
         )
-      return entries
+      return { entries, engineAliases }
     },
-    { keywords: ['is_active', 'search_url_post_params'] },
+    { keywords: ['is_active', 'search_url_post_params', 'safe_for_autoreplace'] },
   )
 }
 
 export function siteSearches(path: string) {
-  return siteSearchList(path) ?? []
+  return siteSearchList(path)?.entries ?? []
 }
 
 export function savedIcons(
@@ -384,6 +417,7 @@ export function profileTables(
         ),
       ) ?? new Map<string, string>(),
     hasSearchList: searches !== undefined,
-    searches: searches ?? [],
+    searches: searches?.entries ?? [],
+    engineAliases: searches?.engineAliases ?? [],
   }
 }

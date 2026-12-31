@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, mod, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
-import { pick } from './nativeMenu'
+import { searchAction } from './searchActions'
 
 const title = 'Garden Finder'
 const template = 'https://find.example/search?q={searchTerms}&from=desktop'
@@ -196,7 +196,7 @@ test('the previous Site Search stays available while a search extension is in co
     name: 'More actions for ' + site.name + ' (' + site.keyword + ')',
   })
   const selected = web.getByText(site.name + ' (Default)')
-  await pick(d, action, ['Make default'], false, 'left')
+  await searchAction(action, 'Make default')
   await expect(selected).toBeVisible()
   await run('grantSearch')
   const previous = web.getByText(site.name + ' (Previous default)')
@@ -212,7 +212,7 @@ test('the previous Site Search stays available while a search extension is in co
   await expect(selected).toBeVisible()
   await run('grantSearch')
   const prompts = await reviewer(d, [1])
-  await pick(d, action, ['Make default'], false, 'left')
+  await searchAction(action, 'Make default')
   await expect(selected).toBeVisible()
   expect((await prompts())[0].detail).toContain(new URL(site.template).origin)
   expect((await run('list')).find((e) => e.id === id)?.disabled).toBe(true)

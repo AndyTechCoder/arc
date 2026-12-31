@@ -7,7 +7,15 @@ import { DefaultSiteIcon, RecentIcon } from './SiteSummary'
 // A domain pattern has no single origin, so it always uses the globe.
 const iconListeners = new WeakMap<Element, (visible: boolean) => void>()
 let iconObserver: IntersectionObserver | undefined
-export function SiteListIcon({ profileId, site }: { profileId: string; site?: string }) {
+export function SiteListIcon({
+  profileId,
+  site,
+  template,
+}: {
+  profileId: string
+  site?: string
+  template?: string
+}) {
   const node = useRef<HTMLSpanElement>(null)
   const [visible, show] = useState(false)
   useEffect(() => {
@@ -29,7 +37,7 @@ export function SiteListIcon({ profileId, site }: { profileId: string; site?: st
   return (
     <span className="ws-exception-icon" ref={node}>
       {site && visible ? (
-        <RecentIcon key={profileId + site} profileId={profileId} origin={site} />
+        <RecentIcon key={profileId + site} profileId={profileId} origin={site} template={template} />
       ) : (
         <DefaultSiteIcon />
       )}
@@ -39,11 +47,13 @@ export function SiteListIcon({ profileId, site }: { profileId: string; site?: st
 
 export function SiteActionsMenu({
   anchor,
+  offset = 0,
   site,
   children,
   dismiss,
 }: {
   anchor: HTMLButtonElement
+  offset?: number
   site: string
   children: ReactNode
   dismiss: () => void
@@ -69,7 +79,7 @@ export function SiteActionsMenu({
       // Like a Chromium action menu, place the popup on whole CSS
       // pixels even when the centered subpage starts between them.
       const x = Math.round(button.right - area.left - width)
-      const y = Math.round(button.top - area.top)
+      const y = Math.round(button.top - area.top) + offset
       const top = y + height + 4 <= area.height ? y : Math.round(button.bottom - area.top - height)
       box.style.left = Math.max(4, Math.min(x, area.width - width - 4)) + 'px'
       box.style.top = Math.max(4, Math.min(top, area.height - height - 4)) + 'px'
@@ -98,7 +108,7 @@ export function SiteActionsMenu({
       host.removeEventListener('scroll', scroll, true)
       window.removeEventListener('blur', dismiss)
     }
-  }, [host, anchor, dismiss])
+  }, [host, anchor, dismiss, offset])
   if (!host) return null
   return createPortal(
     <div

@@ -102,6 +102,7 @@ export async function instantLinks(
       if (
         provider.site === undefined &&
         !signal.aborted &&
+        profile.engine !== 'Yahoo' &&
         profile.engine !== 'Kagi' &&
         profile.engine !== 'Perplexity'
       ) {

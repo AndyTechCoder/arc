@@ -1255,6 +1255,16 @@ Chromium’s [TemplateURLData](https://github.com/chromium/chromium/blob/main/co
 
 The browser tests use local pages, a fresh Profile folder and intercepted search responses. They cover changing and restoring the default across both settings surfaces, shortcut deactivation, late suggestions, Instant Links and a switch followed by a relaunch.
 
+### Search engine names, shortcuts and dialogs
+
+I renamed Google and changed its shortcut in a fresh Chrome for Testing 159.0.8154.107 Profile. After relaunch, the edited row in `Web Data` still had `prepopulate_id=1` and its original search template. The name and keyword changed, and `safe_for_autoreplace` went from 1 to 0. Chromium’s [engine editor](https://github.com/chromium/chromium/blob/156.0.8078.159/components/search_engines/template_url_service.cc#L1092-L1105) sets this flag. The [settings handler](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/webui/settings/search_engines_handler.cc) reports whether a provider is preinstalled.
+
+Switch checks the actual results address before restoring an edited name and keyword. The browser supplies the built-in destination. A custom search such as an image search on the same host still needs approval to become the default. Tests cover two exchanged keywords, conflicting names in separate Profiles, POST entries, a misleading provider ID and the original files after Switch. The built-in catalog here includes the supported Arc providers and Yahoo. A missing row alone cannot distinguish deletion from a regional difference.
+
+At 1266 × 840 CSS pixels the Search engines table starts 24 px inside the card. I measured a 636 × 40 header, 49 px rows, a 128 × 88 two-action menu and a 512 × 356 editor. The test compares offsets within the card because the system scrollbar can shift the column. The disabled URL field shows the actual template used here. Both the editor and menu stay in the current pane.
+
+[Chromium’s dialog](https://github.com/chromium/chromium/blob/156.0.8078.159/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.ts#L312-L336) keeps focus and text selection on a primary press outside the panel. Its 180 ms ease-in-out pulse holds at 102% between 40% and 60% of the animation. The browser test checks those keyframes, the selection and reduced motion. Menus still dismiss on an outside click.
+
 ### Advertised Site Search shortcuts
 
 [Arc’s recorded keyword behavior](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) distinguishes its 19 seeded sites from Chromium’s inactive discoveries. The Chromium 156 [tab helper](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/search_engines/search_engine_tab_helper.cc) checks for a home page and regular Profile. Its [description parser](https://github.com/chromium/chromium/blob/156.0.8078.159/components/search_engines/template_url_parser.cc) handles result URLs and their parameters. In a Chromium 159 comparison with synthetic sites, the home page created a row with is_active 0 and the host without www. A path such as /books created no row. The list sorts by name, shows five rows before disclosure and displays the query URL next to Activate. The menu offers Make default and Delete.

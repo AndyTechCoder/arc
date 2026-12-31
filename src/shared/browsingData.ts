@@ -51,6 +51,7 @@ export function resetSitePermissions(p: Profile) {
 // user's site search definitions or activating suggestions.
 export function resetBrowserSettings(p: Profile) {
   p.engine = 'Google'
+  delete p.engineAliases
   delete p.removeUnusedPermissions
   delete p.defaultSearchId
   delete p.extensionSearch

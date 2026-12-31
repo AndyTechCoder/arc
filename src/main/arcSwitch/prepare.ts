@@ -400,6 +400,11 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         })
         if (typeof entry !== 'string') upsertSearch(profile, entry)
       }
+      // Apply the reviewed set together so exchanged shortcuts survive.
+      if (p.tables.engineAliases.length)
+        profile.engineAliases = Object.fromEntries(
+          p.tables.engineAliases.map(({ engine, name, keyword }) => [engine, { name, keyword }]),
+        )
       // Only a Profile ID crosses back from the review screen. The exact
       // endpoint and shortcut come from the corresponding inspected snapshot.
       if (choice.defaultSearchProfiles?.includes(p.id)) {

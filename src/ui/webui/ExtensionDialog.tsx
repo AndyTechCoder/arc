@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import { pulseDialog } from './dialogPulse'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import { request } from '../store'
 
@@ -57,12 +58,7 @@ export function ExtensionDialog({
     box.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
   }, [result])
   return (
-    <div
-      className="wh-shade"
-      onMouseDown={(event) => {
-        if (!busy && event.target === event.currentTarget) close()
-      }}
-    >
+    <div className="wh-shade" onPointerDown={(e) => pulseDialog(e, box.current)}>
       <div
         ref={box}
         className="wh-confirm ex-dialog"

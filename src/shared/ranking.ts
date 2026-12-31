@@ -20,7 +20,7 @@ import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { localSites } from './topDomains'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
-import { chatSite, completeAddress, fixedShortcut, matchSite } from './search'
+import { chatSite, completeAddress, fixedShortcut, matchProfileSite } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import {
   searchProvider,
@@ -1013,7 +1013,7 @@ export function matches(args: Query): Result[] {
   const sites = !site && !actionsOnly && args.complete !== false ? localSites(q) : []
   if (!site && !split && (actionsOnly || q)) {
     const completingKeyword =
-      sites.length > 0 && matchSite(profile.searches, q)?.keyword.toLowerCase() === sites[0].host
+      sites.length > 0 && matchProfileSite(profile, q)?.keyword.toLowerCase() === sites[0].host
     const learned = (id: string) => {
       const count = memory?.usage[id] ?? 0
       // Arc gives a typed match its usage boost after the second run.

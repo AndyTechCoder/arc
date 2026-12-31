@@ -7826,3 +7826,133 @@ test('Saved options pages use the matching manifest and keep no package path or 
   assert.equal(switchLocalPage(base + 'settings/legacy.html'), undefined)
   assert.deepEqual(f.hash(), initial)
 })
+test('Switch carries edited engine names and shortcuts without using Web Data to redirect searches', (t) => {
+  const { root, read, hash } = fixture(t)
+  const file = join(root, 'User Data/Profile 2/Preferences')
+  const prefs = JSON.parse(readFileSync(file, 'utf8'))
+  const google = '{google:baseURL}search?q={searchTerms}&{google:RLZ}{google:originalQueryForSuggestion}'
+  prefs.default_search_provider_data.template_url_data = { prepopulate_id: 1, url: google }
+  writeFileSync(file, JSON.stringify(prefs))
+  const db = new DatabaseSync(join(root, 'User Data/Profile 2/Web Data'))
+  try {
+    db.exec(
+      'ALTER TABLE keywords ADD COLUMN safe_for_autoreplace INTEGER;ALTER TABLE keywords ADD COLUMN is_active INTEGER DEFAULT 1;ALTER TABLE keywords ADD COLUMN search_url_post_params TEXT',
+    )
+    const add = db.prepare('INSERT INTO keywords VALUES(?,?,?,?,?,0,?)')
+    add.run('Spoof', 'wrong', 'https://unrelated.test/?q={searchTerms}', 1, 0, '')
+    add.run('Mountain', 'mtn', google, 1, 0, '')
+    add.run('Microsoft Bing', 'bing.com', 'https://www.bing.com/search?q={searchTerms}', 3, 1, '')
+    add.run('Postal', 'post', 'https://www.bing.com/search?q={searchTerms}', 3, 0, 'q={searchTerms}')
+    add.run('Selected', 'work', 'https://search.brave.com/search?q={searchTerms}', 4, 0, '')
+    add.run(
+      'My Yahoo',
+      'yh',
+      'https://search.yahoo.com/search{google:pathWildcard}?ei={inputEncoding}&p={searchTerms}',
+      2,
+      0,
+      '',
+    )
+  } finally {
+    db.close()
+  }
+  const before = hash()
+  const plan = read()
+  const [home, studio] = plan.preview.profiles
+  assert.equal(studio.searchOrigin, undefined)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const [one, two] = prepareSwitch(plan, choice).data.profiles
+  assert.equal(one.engineAliases, undefined)
+  assert.deepEqual(two.engineAliases, {
+    Google: { name: 'Mountain', keyword: 'mtn' },
+    Yahoo: { name: 'My Yahoo', keyword: 'yh' },
+  })
+  assert.equal(two.searches.find((s) => s.keyword === 'work')?.name, 'Studio archive')
+  assert.equal(navigateTo('a garden', two), 'https://www.google.com/search?q=a%20garden')
+  assert.equal(
+    prepareSwitch(plan, { ...choice, categories: [] }).data.profiles[1].engineAliases,
+    undefined,
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('custom result pages at a built-in engine still require explicit Switch approval', (t) => {
+  const { root, read } = fixture(t)
+  const file = join(root, 'User Data/Profile 2/Preferences')
+  const prefs = JSON.parse(readFileSync(file, 'utf8'))
+  prefs.default_search_provider_data.template_url_data = {
+    short_name: 'Garden pictures',
+    keyword: 'gardenpics',
+    url: 'https://www.google.com/search?q={searchTerms}&tbm=isch',
+  }
+  writeFileSync(file, JSON.stringify(prefs))
+  const plan = read()
+  const studio = plan.preview.profiles[1]
+  assert.equal(studio.searchOrigin, 'https://www.google.com')
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [studio.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const approved = prepareSwitch(plan, { ...choice, defaultSearchProfiles: [studio.id] }).data
+    .profiles[0]
+  assert.equal(navigateTo('a garden', approved), 'https://www.google.com/search?q=a%20garden&tbm=isch')
+  assert.equal(prepareSwitch(plan, choice).data.profiles[0].defaultSearchId, undefined)
+})
+
+test('Switch resolves exchanged engine shortcuts as a set and skips collisions with unchanged engines', (t) => {
+  const { root, read } = fixture(t)
+  const db = new DatabaseSync(join(root, 'User Data/Profile 2/Web Data'))
+  try {
+    db.exec('ALTER TABLE keywords ADD COLUMN safe_for_autoreplace INTEGER')
+    const add = db.prepare('INSERT INTO keywords VALUES(?,?,?,?,0)')
+    add.run('First', 'bing.com', 'https://www.google.com/search?q={searchTerms}', 1)
+    add.run('Second', 'google.com', 'https://www.bing.com/search?q={searchTerms}', 3)
+    add.run('Collision', 'ecosia.org', 'https://duckduckgo.com/?q={searchTerms}', 5)
+    add.run(
+      'Depends on collision',
+      'duckduckgo.com',
+      'https://search.brave.com/search?q={searchTerms}',
+      6,
+    )
+  } finally {
+    db.close()
+  }
+  const plan = read()
+  const profile = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [plan.preview.profiles[1].id],
+    categories: ['profile'],
+    reopen: false,
+  }).data.profiles[0]
+  assert.deepEqual(profile.engineAliases, {
+    Google: { name: 'First', keyword: 'bing.com' },
+    Bing: { name: 'Second', keyword: 'google.com' },
+  })
+  // A custom default from Preferences alone gets an unused keyword.
+  const file = join(root, 'User Data/Profile 2/Preferences')
+  const prefs = JSON.parse(readFileSync(file, 'utf8'))
+  prefs.default_search_provider_data.template_url_data = {
+    short_name: 'Garden pictures',
+    keyword: 'bing.com',
+    url: 'https://garden.example/search?q={searchTerms}',
+  }
+  writeFileSync(file, JSON.stringify(prefs))
+  const review = read()
+  const studio = review.preview.profiles[1].id
+  const allowed = prepareSwitch(review, {
+    ticket: review.preview.ticket,
+    profiles: [studio],
+    categories: ['profile'],
+    reopen: false,
+    defaultSearchProfiles: [studio],
+  }).data.profiles[0]
+  assert.deepEqual(allowed.engineAliases, profile.engineAliases)
+  assert.equal(allowed.searches.find((s) => s.id === allowed.defaultSearchId)?.keyword, 'bing.com-2')
+  assert.equal(navigateTo('a garden', allowed), 'https://garden.example/search?q=a%20garden')
+})
