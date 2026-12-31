@@ -7,7 +7,8 @@ import {
   permissionLabel,
 } from '../../shared/extensionCompatibility'
 import { searchOrigin } from '../../shared/urls'
-import type { ExtensionInfo, Requests } from '../../shared/bridge'
+import type { ExtensionInfo, ExtensionView, Requests } from '../../shared/bridge'
+import { InspectView } from './ExtensionViews'
 import type { Profile } from '../../shared/types'
 import { request } from '../store'
 import { openURL } from '../browser/navigation'
@@ -50,6 +51,7 @@ export function ExtensionSwitch({
 export interface ExtensionControls {
   item: ExtensionInfo
   profile: Profile
+  views: ReadonlyMap<string, ExtensionView[]>
   busy: boolean
   run: (op: Requests['extensions'][0]['op'], id?: string, permission?: string) => void
   remove: (item: ExtensionInfo) => void
@@ -83,6 +85,7 @@ function Enable({ item, busy, run }: ExtensionControls) {
 export function ExtensionCard(props: ExtensionControls) {
   const { item, profile, go, remove, busy } = props
   const dev = profile.extensionDeveloperMode
+  const views = dev && !item.disabled ? props.views.get(item.id) : undefined
   return (
     <article className="extension-row ex-card" aria-label={item.name} data-disabled={!!item.disabled}>
       <div className="ex-main">
@@ -121,6 +124,17 @@ export function ExtensionCard(props: ExtensionControls) {
             {item.description}
           </p>
           {dev && <div className="ex-id">ID: {item.id}</div>}
+          {!!views?.length && (
+            <div className="ex-inspect-row">
+              <span>Inspect views</span>
+              <InspectView profileId={profile.id} view={views[0]} comma={views.length > 1} />
+              {views.length > 1 && (
+                <button type="button" className="ex-inspect" onClick={() => go(item.id)}>
+                  {views.length - 1} more…
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <div className="ex-strip">
@@ -215,6 +229,7 @@ export function ExtensionDetails(props: ExtensionControls) {
   const controlsSearch = profile.extensionSearch?.id === item.id
   const [size, setSize] = useState('')
   const dev = profile.extensionDeveloperMode
+  const views = dev && !item.disabled ? props.views.get(item.id) : undefined
   const pinned = profile.pinnedExtensions?.includes(item.id) ?? false
   useEffect(() => {
     let live = true
@@ -260,6 +275,21 @@ export function ExtensionDetails(props: ExtensionControls) {
       <StoreUpdates {...props} />
       <Info label="Size">{size || 'Calculating…'}</Info>
       {dev && <Info label="ID">{item.id}</Info>}
+      {dev && (
+        <Info label="Inspect views">
+          <ul>
+            {!views?.length ? (
+              <li>No active views</li>
+            ) : (
+              views.map((view, i) => (
+                <li key={view.key}>
+                  <InspectView profileId={profile.id} view={view} index={i} />
+                </li>
+              ))
+            )}
+          </ul>
+        </Info>
+      )}
       {dev && item.worker && <Info label="Service worker">{item.worker}</Info>}
       <Info label="Permissions">
         {item.permissions?.length ? (

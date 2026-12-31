@@ -183,6 +183,13 @@ export interface StoreUpdateStatus {
   state?: 'checking' | 'current' | 'updated' | 'review' | 'failed'
   version?: string
 }
+export interface ExtensionView {
+  id: string
+  key: ID
+  kind: 'panel' | 'popup' | 'options' | 'tab'
+  path: string
+}
+
 export interface ExtensionInfo {
   pendingInstall?: boolean
   limitedSites?: boolean
@@ -742,6 +749,7 @@ export interface Requests {
     { profileId: ID; id: ID; tabId?: number },
     'pin' | 'manage' | 'permissions' | 'help' | 'store' | 'panel' | null,
   ]
+  extensionViews: [{ profileId: ID; inspect?: Pick<ExtensionView, 'id' | 'key'> }, ExtensionView[]]
   extensionSize: [{ profileId: ID; id: ID }, number]
   tasks: [import('./tasks').TaskAction, import('./tasks').TaskUpdate]
   showTasks: [undefined, void]
@@ -801,6 +809,7 @@ export interface Events {
   extensionPanel: import('./extensionPanel').PanelHeading | null
   extensionAction: { id: ID; profileId: ID; pageId?: ID; guestId?: number }
   keywordUpdate: import('./extensionOmnibox').KeywordUpdate
+  extensionViewsChanged: ID
   extensionsChanged: ID
   extensionDismissed: number
   extensionRestore: { key: string; profileId: ID; entryId: ID; when: number; pages: string[] }

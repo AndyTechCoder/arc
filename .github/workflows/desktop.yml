@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify extension receipt recovery and single-line protocol actions on Mac
+      - name: Verify extension inspection targets and panel menus on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts siteLists.spec.ts -g 'right extension details after|switched Site Settings pin|Switch keeps a renamed|Switch distinguishes|publisher-matched store package|Switch restores Extensions preferences|native Find command stays inside|Switch from Arc during setup|Protocol handlers use the page menu' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionViews.spec.ts extensionPanel.spec.ts extensionManager.spec.ts pageMenu.spec.ts -g 'Inspect views|Developer cards|toolbar popup can inspect|unfinished draft travel|Chromium Extensions manager|native editing and selected-text' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

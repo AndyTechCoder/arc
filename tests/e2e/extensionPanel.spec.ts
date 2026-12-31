@@ -389,6 +389,43 @@ test('a tab-local panel and its unfinished draft travel with a live tab while th
   await expect
     .poll(() => read('local.html'))
     .toMatchObject({ id: before!.id, text: 'Going with the tab' })
+  // A native edit menu belongs to the window that now owns the panel.
+  await focusNativeWindow(d, d.page)
+  await pick(d, async () => {
+    await d.app.evaluate(({ webContents, Menu }, viewId) => {
+      const old = Menu.prototype.popup
+      Menu.prototype.popup = function (args) {
+        Menu.prototype.popup = old
+        Reflect.set(Menu, 'panelEditOwner', args?.window?.id)
+        old.call(this, args)
+      }
+      const page = webContents.fromId(viewId)!
+      page.focus()
+      for (const type of ['mouseDown', 'mouseUp'] as const) {
+        page.sendInputEvent({ type, button: 'right', clickCount: 1, x: 24, y: 16 })
+      }
+    }, before!.id)
+  }, ['Select All'])
+  expect(await d.app.evaluate(({ Menu }) => Reflect.get(Menu, 'panelEditOwner'))).toBe(away.id)
+  await expect
+    .poll(() =>
+      d.app.evaluate(
+        ({ webContents }, viewId) =>
+          webContents
+            .fromId(viewId)!
+            .executeJavaScript(
+              'document.querySelector("textarea").selectionEnd - document.querySelector("textarea").selectionStart',
+            ),
+        before!.id,
+      ),
+    )
+    .toBe('Going with the tab'.length)
+  // Collapse the selection we just made before appending to the draft.
+  await d.app.evaluate(({ webContents }, id) => {
+    const view = webContents.fromId(id)!
+    view.sendInputEvent({ type: 'keyDown', keyCode: 'Right' })
+    view.sendInputEvent({ type: 'keyUp', keyCode: 'Right' })
+  }, before!.id)
   await expect(panel).toContainText('Shared journal')
   await expect.poll(() => read()).toMatchObject({ text: 'Remains here' })
   await type(' and back', 'local.html')
@@ -578,4 +615,54 @@ test('Site Control only opens a standalone panel while the extension has access'
   await (await entry()).click()
   await expect.poll(() => options.evaluate(() => document.hasFocus())).toBe(true)
   await expect(panel).toHaveCount(0)
+})
+
+test('Inspect views attaches to the side panel and retires its target on close', async ({
+  desktop: d,
+}) => {
+  const { options, profileId, id, panel, run, read } = await panelFixture(d)
+  await options.evaluate(() => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
+  const settings = await d.app.browserWindow(options)
+  try {
+    await settings.evaluate((w) => w.hide())
+  } finally {
+    await settings.dispose()
+  }
+  const page = d.page
+  await d.open('arc://extensions')
+  const web = page.locator('.web-extensions:visible')
+  await web.getByRole('switch', { name: 'Developer mode' }).click()
+  await expect(web.getByRole('button', { name: /Inspect options.html/ })).toBeVisible()
+  await page.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await run()
+  await expect(panel).toBeVisible()
+  await expect.poll(() => read()).toMatchObject({ origin: 'chrome-extension:' })
+  const live = (await read())!
+  const list = () =>
+    page.evaluate((profileId) => window.arc.request('extensionViews', { profileId }), profileId)
+  const view = (await list()).find((v) => v.kind === 'panel')!
+  expect(view).toMatchObject({ id, kind: 'panel', path: 'panel.html' })
+  const state = () =>
+    d.app.evaluate(({ webContents }, id) => {
+      const view = webContents.fromId(id)
+      return !view || view.isDestroyed() ? 'closed' : view.isDevToolsOpened() ? 'attached' : 'ready'
+    }, live.id)
+  expect(await state()).toBe('ready')
+  await page.evaluate(
+    ({ profileId, view }) => window.arc.request('extensionViews', { profileId, inspect: view }),
+    { profileId, view },
+  )
+  await expect.poll(state).toBe('attached')
+  await focusNativeWindow(d, page)
+  await panel.getByRole('button', { name: 'Close side panel' }).click()
+  await expect.poll(state).toBe('closed')
+  expect((await list()).map((v) => v.kind)).toEqual(['options'])
+  await expect(
+    page.evaluate(
+      ({ profileId, view }) => window.arc.request('extensionViews', { profileId, inspect: view }),
+      { profileId, view },
+    ),
+  ).rejects.toThrow(/no longer available/)
+  await d.ready('Hotel de Russie')
 })

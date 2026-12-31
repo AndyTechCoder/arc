@@ -11,6 +11,7 @@ import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { editProfile } from './Rows'
 import { ExtensionCard, ExtensionDetails, ExtensionSwitch } from './ExtensionCard'
 import { ExtensionSites } from './ExtensionSites'
+import { useExtensionViews } from './ExtensionViews'
 import { ExtensionShortcuts } from './ExtensionShortcuts'
 import { ExtensionDialog } from './ExtensionDialog'
 
@@ -186,7 +187,8 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
       </div>
     </nav>
   )
-  const shared = { profile, busy, run, remove, go }
+  const views = useExtensionViews(profile.id, dev)
+  const shared = { profile, busy, run, remove, go, views }
   return (
     <div
       ref={root}

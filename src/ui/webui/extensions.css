@@ -230,7 +230,11 @@
 }
 .ex-info {
   flex: 1;
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
   min-width: 0;
+  padding-bottom: 16px;
   color: var(--ws-second);
 }
 .ex-name {
@@ -246,7 +250,8 @@
   color: var(--ex-card);
 }
 .ex-description {
-  height: 56px;
+  min-height: 0;
+  flex: 1;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -263,8 +268,32 @@
   text-decoration: underline;
 }
 .ex-id {
-  margin-top: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+  user-select: text;
+}
+.ex-inspect-row {
+  display: flex;
+  align-items: baseline;
+  flex: none;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ex-inspect {
+  color: var(--ws-accent);
+  text-align: left;
+  min-width: 0;
   overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+.ex-inspect-row .ex-inspect {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ex-inspect-row .ex-inspect + .ex-inspect {
+  flex: none;
 }
 .ex-strip {
   display: flex;
@@ -309,7 +338,7 @@
 @container web-settings (width >= 1650px) {
   .ex-list {
     width: 1224px;
-    margin-left: min(calc(50% - 612px), calc(25cqw - 326px));
+    margin-left: min(calc(50% - 612px), max(25cqw - 326px, 50cqw - 868px));
   }
 }
 @container web-settings (width < 436px) {
@@ -371,6 +400,14 @@
 .ex-details {
   width: min(680px, calc(100% - 32px));
   margin: 0 auto 36px;
+}
+/* Above the drawer breakpoint Chromium balances the left and right
+   rails around a 680-point page. The left rail is at least 256 points. */
+@container web-settings (width >= 1001px) {
+  .ex-commands,
+  .ex-details {
+    margin-left: max(25cqw - 234px, 50cqw - 596px);
+  }
 }
 .ex-details {
   border-radius: 0 0 8px 8px;

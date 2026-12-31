@@ -1,5 +1,6 @@
 import { shortcutCode } from '../shared/shortcutCode'
 import { whenExtensionUnloads } from './extensionEvents'
+import { watchExtensionView } from './extensionViews'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
 import {
   extensionCaller,
@@ -281,6 +282,7 @@ async function presentExtension(
 ) {
   const parent = ctx.window
   const wc = win.webContents
+  watchExtensionView(ctx.shared, profileId, id, wc, popup ? 'popup' : 'options', () => win)
   const ses = wc.session
   const options = openOptions.get(ses)
   const panel = panelController(ses)
