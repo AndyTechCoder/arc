@@ -231,8 +231,11 @@ export function chooseHeldFile(
   profileId: ID,
   name: string,
   current: () => boolean,
-  message?: string,
-  folders?: readonly string[],
+  {
+    message,
+    folders,
+    preferExisting,
+  }: { message?: string; folders?: readonly string[]; preferExisting?: boolean } = {},
 ) {
   const panel = (panels.get(ctx) ?? Promise.resolve()).then(async () => {
     if (!current() || ctx.window.isDestroyed()) return
@@ -249,12 +252,12 @@ export function chooseHeldFile(
           type: 'question',
           message: 'Create folders for this download?',
           detail:
-            message +
-            '\n\n' +
-            base +
-            '\n' +
+            (message ?? 'Download') +
+            '\n\nCreate “' +
             folders.join(' / ') +
-            '\n\nChoose the filename in the next window.',
+            '” in “' +
+            base +
+            '”.\n\nChoose the filename in the next window.',
           buttons: ['Cancel', 'Create Folders'],
           defaultId: 0,
           cancelId: 0,
@@ -266,9 +269,18 @@ export function chooseHeldFile(
     let keep = false
     try {
       if (!eligible()) return
+      // “overwrite” is only a suggested name. The user must confirm the
+      // destination, including replacement, in the native Save panel.
+      const at = proposal?.directory.path ?? folder.directory
       const choice = await dialog.showSaveDialog(ctx.window, {
-        defaultPath: availablePath(proposal?.directory.path ?? folder.directory, name),
-        ...(message && { title: message, message }),
+        defaultPath: preferExisting ? join(at, basename(name)) : availablePath(at, name),
+        ...(message && {
+          title: message,
+          message: preferExisting
+            ? message + '\nThe extension asked to replace a file. Choose a different name to keep both.'
+            : message,
+        }),
+        properties: ['showOverwriteConfirmation'],
       })
       if (choice.canceled || !choice.filePath || !eligible()) return
       if (proposal && !(await sameDirectory(proposal.directory))) return
@@ -616,7 +628,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       const chosen =
         request?.target ??
         (ask
-          ? await chooseHeldFile(chooser, profileId, filename, current, message)
+          ? await chooseHeldFile(chooser, profileId, filename, current, { message })
           : { path: nextDestination() })
       if (!chosen || !current() || inUse(chosen.path)) return cancel()
       delete transfer.review

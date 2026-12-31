@@ -205,7 +205,10 @@ export function extensionDownload(raw: unknown) {
     (filename !== undefined && !file) ||
     (saveAs !== undefined && typeof saveAs !== 'boolean') ||
     (method !== undefined && method !== 'GET') ||
-    (conflictAction !== undefined && conflictAction !== 'uniquify' && conflictAction !== 'prompt')
+    (conflictAction !== undefined &&
+      conflictAction !== 'uniquify' &&
+      conflictAction !== 'prompt' &&
+      conflictAction !== 'overwrite')
   )
     unsupported()
   const address = webURL(url)
@@ -221,7 +224,11 @@ export function extensionDownload(raw: unknown) {
   } catch {
     /* use the default name */
   }
-  return { address, ...(file ?? { name: visibleName(suggested) ? suggested : 'Download' }) }
+  return {
+    address,
+    ...(file ?? { name: visibleName(suggested) ? suggested : 'Download' }),
+    ...(conflictAction === 'overwrite' && { preferExisting: true }),
+  }
 }
 
 // A manager may change the visible stem of a document, image or media

@@ -141,6 +141,10 @@ test('a requested extension download can only suggest a visible file and a web G
     }).name,
     '泊まる.pdf',
   )
+  assert.equal(
+    extensionDownload({ url, filename: 'Trip.txt', conflictAction: 'overwrite' }).preferExisting,
+    true,
+  )
   for (const suffix of ['', '.%2E', '.env', 'foo%2Fbar', 'foo%5Cbar', '%', 'a%00', '%E2%80%AEexe.txt'])
     assert.equal(extensionDownload({ url: 'https://files.example/' + suffix }).name, 'Download')
   for (const patch of [
@@ -153,7 +157,7 @@ test('a requested extension download can only suggest a visible file and a web G
     { method: 'POST' },
     { headers: [] },
     { body: 'text' },
-    { conflictAction: 'overwrite' },
+    { conflictAction: 'replace' },
     { saveAs: 0 },
     ...[
       '',

@@ -1111,3 +1111,64 @@ test('changing a suggested parent folder after approval cannot redirect the inco
     expect(await readdir(held)).toEqual([])
   })
 })
+
+test('the user picks the file when an extension suggests replacement in a subfolder', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = await realpath(d.profile)
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), root)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+  const output = join(root, 'Holiday', 'Outline.txt')
+  await d.app.evaluate(({ dialog }) => {
+    const confirmed: Electron.SaveDialogOptions[] = []
+    Reflect.set(globalThis, 'filesAsked', confirmed)
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+    dialog.showSaveDialog = async (_win, opts?: Electron.SaveDialogOptions) => {
+      confirmed.push(opts!)
+      const cancel = confirmed.length === 2
+      return { canceled: cancel, filePath: cancel ? '' : opts!.defaultPath! }
+    }
+  })
+  const start = () =>
+    options.evaluate(async (url) => {
+      try {
+        return await chrome.downloads.download({
+          url,
+          filename: 'Holiday/Outline.txt',
+          conflictAction: 'overwrite',
+          saveAs: false,
+        })
+      } catch {
+        return 'cancelled'
+      }
+    }, d.url + 'download')
+  const first = await start()
+  expect(first).toBeGreaterThan(0)
+  await expect
+    .poll(() => search(options, Number(first)))
+    .toMatchObject([{ filename: 'Outline.txt', state: 'complete' }])
+  expect(await readFile(output, 'utf8')).toBe('Travel journal')
+  await writeFile(output, 'Keep my edits')
+  expect(await start()).toBe('cancelled')
+  expect(await readFile(output, 'utf8')).toBe('Keep my edits')
+  expect(await search(options)).toHaveLength(1)
+  const replacement = await start()
+  expect(replacement).toBeGreaterThan(0)
+  await expect
+    .poll(() => search(options, Number(replacement)))
+    .toMatchObject([{ filename: 'Outline.txt', state: 'complete' }])
+  expect(await readFile(output, 'utf8')).toBe('Travel journal')
+  expect(await readdir(join(root, 'Holiday'))).toEqual(['Outline.txt'])
+  const choices: Electron.SaveDialogOptions[] = await d.app.evaluate(() =>
+    Reflect.get(globalThis, 'filesAsked'),
+  )
+  expect(choices.map((c) => c.defaultPath)).toEqual([output, output, output])
+  for (const choice of choices) {
+    expect(choice.message).toContain('Transfer manager')
+    expect(choice.message).toContain('replace')
+    expect(choice.properties).toContain('showOverwriteConfirmation')
+  }
+})
