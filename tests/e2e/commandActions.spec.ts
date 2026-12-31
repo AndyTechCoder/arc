@@ -357,6 +357,18 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
       'New Space…': 'commandNewSpace',
       'Copy URL': 'commandCopy',
       'Manage Passwords': 'commandKey',
+      'Open File…': 'commandFold',
+      'Find Next': 'commandDown',
+      'Switch to Automatic Appearance': 'commandAutomatic',
+      'Cycle Tab Backward': 'commandPrevious',
+      'Open Picture in Picture': 'commandPiP',
+      'New Profile': 'commandPersonPlus',
+      'Site Control Center': 'commandSliders',
+      'Copy URL as Quote': 'commandQuote',
+      'Clear Browsing Data…': 'commandTrash',
+      'Manage Search Settings': 'commandGear',
+      'More Settings…': 'commandGear',
+      'New Note': 'commandNote',
     })
   }
   await d.snap(info.outputPath('actions-pinned.png'))

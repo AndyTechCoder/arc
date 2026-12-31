@@ -21,6 +21,7 @@ import {
   BookOpenText,
   CalendarCheck,
   Camera,
+  Cast,
   CheckCheck,
   ChevronDown,
   ChevronRight,
@@ -111,296 +112,208 @@ import {
 
 // Use the same glyph in the current result and the query field. The
 // leading copy in the field has no tile or selection tint.
-const glyphs: Record<string, LucideIcon> = {
-  settings: Settings,
-  undo: Undo2,
-  redo: Redo2,
-  browserSettings: Settings2,
-  newWindow: CopyPlus,
-  blank: SquareDashed,
-  incognito: EyeOff,
-  little: PictureInPicture2,
-  moveHere: SquareArrowOutUpRight,
-  moveTo: ExternalLink,
-  closeWindow: X,
-  closeLittle: X,
-  stayOnTop: Pin,
-  reopen: ArchiveRestore,
-  close: Archive,
-  clearToday: Eraser,
-  pin: Pin,
-  privacy: BookLock,
-  hideOthers: AppWindow,
-  hideArc: AppWindow,
-  minimize: Minimize2,
-  quit: X,
-  toggleSidebar: PanelLeft,
-  revealCurrentTab: PanelLeft,
-  joinMeeting: CalendarCheck,
-  favorite: Star,
-  reset: Home,
-  resetSpace: ListRestart,
-  duplicate: Copy,
-  rename: TextCursorInput,
-  mute: VolumeX,
-  muteAll: VolumeX,
-  unmuteAll: Volume2,
-  newFolder: FolderPlus,
-  collapseFolders: FolderClosed,
-  expandFolders: FolderOpen,
-  collapsePins: ChevronRight,
-  expandPins: ChevronDown,
-  newSpace: Plus,
-  editSpace: Pencil,
-  theme: SlidersHorizontal,
-  manageSpaces: LayoutDashboard,
-  profile: UsersRound,
-  newProfile: UserPlus,
-  previousSpace: ArrowLeft,
-  nextSpace: ArrowRight,
-  previousTab: ArrowLeft,
-  nextTab: ArrowRight,
-  switcher: SquareStack,
-  reverseSwitcher: SquareStack,
-  sidebar: PanelLeft,
-  toolbar: PanelTop,
-  reveal: List,
-  split: Columns2,
-  vertical: Rows2,
-  splitTop: PanelTop,
-  splitLeft: PanelLeft,
-  splitRight: PanelRight,
-  splitBottom: PanelBottom,
-  removePane: X,
-  separate: Unlink2,
-  unsplit: PanelsTopLeft,
-  flip: ArrowLeftRight,
-  expandPane: Maximize,
-  back: ArrowLeft,
-  forward: ArrowRight,
-  reload: RefreshCw,
-  forceReload: RefreshCw,
-  clearSiteCache: RotateCcw,
-  clearSiteCookies: Eraser,
-  stop: CircleStop,
-  find: Search,
-  findNext: ArrowDown,
-  findPrev: ArrowUp,
-  findSelection: Search,
-  jumpSelection: MousePointer2,
-  zoomIn: ZoomIn,
-  zoomOut: ZoomOut,
-  resetZoom: Minimize2,
-  copySelection: Copy,
-  selectAll: LayoutGrid,
-  pasteMatch: ClipboardPaste,
-  copy: Link2,
-  markdown: Link2,
-  quote: Quote,
-  paste: ClipboardPaste,
-  shareArc: Gift,
-  share: Share,
-  shareBoost: Share,
-  print: Printer,
-  save: Save,
-  capture: Crop,
-  captureVisible: Camera,
-  captureFull: Camera,
-  portrait: Image,
-  history: BookOpen,
-  archive: Archive,
-  clearArchive: Trash2,
-  library: Library,
-  downloads: Download,
-  media: Image,
-  documents: Files,
-  newNote: NotepadText,
-  noteSplit: Columns2,
-  newEasel: FilePlus,
-  boosts: Sparkles,
-  boost: Sparkles,
-  openExtensions: Puzzle,
-  siteControls: SlidersHorizontal,
-  extensions: Puzzle,
-  addExtension: Puzzle,
-  source: FileCode,
-  devtools: Code,
-  console: Terminal,
-  network: Network,
-  inspect: MousePointer2,
-  devMode: Code,
-  clearData: Trash2,
-  fullscreen: Fullscreen,
-  shortcuts: Keyboard,
-  readingList: BookMarked,
-  saveReading: BookPlus,
-  switchArc: FolderDown,
-  import: FileInput,
-  export: FileOutput,
-  importEasels: FolderDown,
-  exportNotes: FileOutput,
-  restoreData: History,
-  checkUpdates: CheckCheck,
-  defaultBrowser: Globe,
-  routes: Map,
-  light: Sun,
-  dark: Moon,
-  auto: Monitor,
-  help: BookOpenText,
-  taskManager: TableProperties,
-  revealData: FolderOpen,
-  copyInfo: Copy,
-  helpCenter: CircleHelp,
-  releaseNotes: Bell,
-  contact: MessageCircleMore,
-  about: BadgeInfo,
+type Glyph = [SystemSymbolName, LucideIcon]
+const glyphs: Record<string, Glyph> = {
+  settings: ['commandGear', Settings],
+  undo: ['commandUndo', Undo2],
+  redo: ['commandRedo', Redo2],
+  browserSettings: ['commandGear', Settings2],
+  newWindow: ['commandNewWindow', CopyPlus],
+  blank: ['commandWindows', SquareDashed],
+  incognito: ['commandWindows', EyeOff],
+  little: ['commandWindows', PictureInPicture2],
+  moveHere: ['commandMove', SquareArrowOutUpRight],
+  moveTo: ['commandMove', ExternalLink],
+  closeWindow: ['commandClose', X],
+  closeLittle: ['commandClose', X],
+  stayOnTop: ['commandPin', Pin],
+  reopen: ['commandUndo', ArchiveRestore],
+  close: ['commandArchive', Archive],
+  clearToday: ['commandClear', Eraser],
+  pin: ['commandPin', Pin],
+  privacy: ['commandPrivacy', BookLock],
+  hideOthers: ['commandWindow', AppWindow],
+  hideArc: ['commandWindow', AppWindow],
+  minimize: ['commandMinimize', Minimize2],
+  quit: ['commandQuit', X],
+  toggleSidebar: ['commandSidebar', PanelLeft],
+  revealCurrentTab: ['commandSidebar', PanelLeft],
+  joinMeeting: ['commandVideo', CalendarCheck],
+  favorite: ['commandStar', Star],
+  reset: ['commandResetTab', Home],
+  resetSpace: ['commandReset', ListRestart],
+  duplicate: ['commandDuplicate', Copy],
+  rename: ['commandRename', TextCursorInput],
+  mute: ['commandMute', VolumeX],
+  muteAll: ['commandMute', VolumeX],
+  unmuteAll: ['commandSound', Volume2],
+  newFolder: ['commandPlus', FolderPlus],
+  collapseFolders: ['commandFold', FolderClosed],
+  expandFolders: ['commandFolders', FolderOpen],
+  collapsePins: ['commandCollapse', ChevronRight],
+  expandPins: ['commandDisclose', ChevronDown],
+  newSpace: ['commandNewSpace', Plus],
+  editSpace: ['commandRename', Pencil],
+  theme: ['commandSliders', SlidersHorizontal],
+  manageSpaces: ['commandSpaces', LayoutDashboard],
+  profile: ['commandProfile', UsersRound],
+  newProfile: ['commandPersonPlus', UserPlus],
+  previousSpace: ['commandReset', ArrowLeft],
+  nextSpace: ['commandNextSpace', ArrowRight],
+  previousTab: ['commandPrevious', ArrowLeft],
+  nextTab: ['commandNext', ArrowRight],
+  cycleBackward: ['commandPrevious', ArrowLeft],
+  cycleForward: ['commandNext', ArrowRight],
+  switcher: ['commandStack', SquareStack],
+  reverseSwitcher: ['commandStack', SquareStack],
+  sidebar: ['commandSidebar', PanelLeft],
+  toolbar: ['commandToolbar', PanelTop],
+  reveal: ['commandReveal', List],
+  split: ['commandSplit', Columns2],
+  vertical: ['commandVertical', Rows2],
+  splitTop: ['commandVertical', PanelTop],
+  splitLeft: ['commandSplit', PanelLeft],
+  splitRight: ['commandSplit', PanelRight],
+  splitBottom: ['commandVertical', PanelBottom],
+  removePane: ['commandClose', X],
+  separate: ['commandTabs', Unlink2],
+  unsplit: ['commandTabs', PanelsTopLeft],
+  flip: ['commandFlip', ArrowLeftRight],
+  expandPane: ['commandExpand', Maximize],
+  back: ['commandPrevious', ArrowLeft],
+  forward: ['commandNext', ArrowRight],
+  reload: ['commandReload', RefreshCw],
+  forceReload: ['commandReload', RefreshCw],
+  clearSiteCache: ['commandTrash', RotateCcw],
+  clearSiteCookies: ['commandTrash', Eraser],
+  stop: ['commandStop', CircleStop],
+  find: ['commandGlass', Search],
+  findNext: ['commandDown', ArrowDown],
+  findPrev: ['commandUp', ArrowUp],
+  findSelection: ['commandGlass', Search],
+  jumpSelection: ['commandSelection', MousePointer2],
+  zoomIn: ['commandZoomIn', ZoomIn],
+  zoomOut: ['commandZoomOut', ZoomOut],
+  resetZoom: ['commandActualSize', Minimize2],
+  copySelection: ['commandCopy', Copy],
+  selectAll: ['commandSelect', LayoutGrid],
+  pasteMatch: ['commandPaste', ClipboardPaste],
+  pictureInPicture: ['commandPiP', PictureInPicture2],
+  copy: ['commandCopy', Link2],
+  markdown: ['commandCopy', Link2],
+  quote: ['commandQuote', Quote],
+  paste: ['commandPaste', ClipboardPaste],
+  shareArc: ['commandGift', Gift],
+  share: ['commandShare', Share],
+  shareBoost: ['commandShare', Share],
+  print: ['commandPrint', Printer],
+  save: ['commandSave', Save],
+  capture: ['commandCamera', Crop],
+  captureVisible: ['commandCamera', Camera],
+  captureFull: ['commandCamera', Camera],
+  portrait: ['commandPortrait', Image],
+  history: ['commandBook', BookOpen],
+  archive: ['commandArchive', Archive],
+  clearArchive: ['commandArchive', Trash2],
+  library: ['commandLibrary', Library],
+  downloads: ['commandDownload', Download],
+  media: ['commandMedia', Image],
+  documents: ['commandFile', Files],
+  newNote: ['commandNote', NotepadText],
+  noteSplit: ['commandSplit', Columns2],
+  newEasel: ['commandEasel', FilePlus],
+  boosts: ['commandBrush', Sparkles],
+  boost: ['commandBrush', Sparkles],
+  openExtensions: ['commandExtensions', Puzzle],
+  siteControls: ['commandSliders', SlidersHorizontal],
+  extensions: ['commandExtensions', Puzzle],
+  addExtension: ['commandExtensions', Puzzle],
+  source: ['commandSource', FileCode],
+  devtools: ['commandHammer', Code],
+  console: ['commandTerminal', Terminal],
+  network: ['commandNetwork', Network],
+  inspect: ['commandInspect', MousePointer2],
+  devMode: ['commandTerminal', Code],
+  clearData: ['commandTrash', Trash2],
+  fullscreen: ['commandExpand', Fullscreen],
+  shortcuts: ['commandKeyboard', Keyboard],
+  readingList: ['commandBookMark', BookMarked],
+  saveReading: ['commandSaveReading', BookPlus],
+  switchArc: ['commandImport', FolderDown],
+  import: ['commandImport', FileInput],
+  export: ['commandExport', FileOutput],
+  importEasels: ['commandImport', FolderDown],
+  exportNotes: ['commandExport', FileOutput],
+  restoreData: ['commandRestore', History],
+  checkUpdates: ['commandUpdate', CheckCheck],
+  defaultBrowser: ['commandHeart', Globe],
+  routes: ['commandRoutes', Map],
+  light: ['commandLight', Sun],
+  dark: ['commandDark', Moon],
+  auto: ['commandAutomatic', Monitor],
+  help: ['commandHelp', BookOpenText],
+  taskManager: ['commandTaskManager', TableProperties],
+  revealData: ['commandInfo', FolderOpen],
+  copyInfo: ['commandInfo', Copy],
+  helpCenter: ['commandSupport', CircleHelp],
+  releaseNotes: ['commandNews', Bell],
+  contact: ['commandContact', MessageCircleMore],
+  about: ['commandPrivacy', BadgeInfo],
+  cast: ['commandCast', Cast],
+  openFile: ['commandFold', FolderOpen],
+  managePasswords: ['commandKey', Settings],
+  manageSearch: ['commandGear', Settings],
+  'create:Repl': ['commandTerminal', Terminal],
+  'create:Google Meet': ['commandVideo', FilePlus],
 }
-// In Actions the arrows represent movement between tabs, independently
-// of the keyboard shortcuts. Close and Clear Archive use the same box.
-const symbols: Record<string, SystemSymbolName> = {
-  pin: 'commandPin',
-  resetSpace: 'commandReset',
-  close: 'commandArchive',
-  clearArchive: 'commandArchive',
-  nextTab: 'commandNext',
-  previousTab: 'commandPrevious',
-  import: 'commandImport',
-  inspect: 'commandInspect',
-  light: 'commandLight',
-  dark: 'commandDark',
-  hideOthers: 'commandWindow',
-  hideArc: 'commandWindow',
-  minimize: 'commandMinimize',
-  quit: 'commandQuit',
-  toggleSidebar: 'commandSidebar',
-  revealCurrentTab: 'commandSidebar',
-  undo: 'commandUndo',
-  redo: 'commandRedo',
-  reopen: 'commandUndo',
-  devtools: 'commandHammer',
-  privacy: 'commandPrivacy',
-  taskManager: 'commandTaskManager',
-  vertical: 'commandVertical',
-  split: 'commandSplit',
-  copyInfo: 'commandInfo',
-  reload: 'commandReload',
-  forceReload: 'commandReload',
-  restoreData: 'commandRestore',
-  help: 'commandHelp',
-  helpCenter: 'commandSupport',
-  contact: 'commandContact',
-  shortcuts: 'commandKeyboard',
-  settings: 'commandGear',
-  'create:Repl': 'commandTerminal',
-  previousSpace: 'commandReset',
-  nextSpace: 'commandNextSpace',
-  revealData: 'commandInfo',
-  newFolder: 'commandPlus',
-  splitLeft: 'commandSplit',
-  splitRight: 'commandSplit',
-  splitTop: 'commandVertical',
-  splitBottom: 'commandVertical',
-  console: 'commandTerminal',
-  clearSiteCache: 'commandTrash',
-  clearSiteCookies: 'commandTrash',
-  profile: 'commandProfile',
-  reveal: 'commandReveal',
-  boost: 'commandBrush',
-  boosts: 'commandBrush',
-  closeWindow: 'commandClose',
-  closeLittle: 'commandClose',
-  source: 'commandSource',
-  editSpace: 'commandRename',
-  rename: 'commandRename',
-  defaultBrowser: 'commandHeart',
-  'create:Google Meet': 'commandVideo',
-  downloads: 'commandDownload',
-  capture: 'commandCamera',
-  captureVisible: 'commandCamera',
-  captureFull: 'commandCamera',
-  extensions: 'commandExtensions',
-  sidebar: 'commandSidebar',
-  incognito: 'commandWindows',
-  blank: 'commandWindows',
-  little: 'commandWindows',
-  save: 'commandSave',
-  routes: 'commandRoutes',
-  newWindow: 'commandNewWindow',
-  archive: 'commandArchive',
-  favorite: 'commandStar',
-  clearToday: 'commandClear',
-  shareArc: 'commandGift',
-  share: 'commandShare',
-  portrait: 'commandPortrait',
-  network: 'commandNetwork',
-  newEasel: 'commandEasel',
-  copySelection: 'commandCopy',
-  selectAll: 'commandSelect',
-  pasteMatch: 'commandPaste',
-  copy: 'commandCopy',
-  muteAll: 'commandMute',
-  unmuteAll: 'commandSound',
-  collapsePins: 'commandCollapse',
-  expandPins: 'commandDisclose',
-  newSpace: 'commandNewSpace',
-  about: 'commandPrivacy',
-  media: 'commandMedia',
-  duplicate: 'commandDuplicate',
-  zoomOut: 'commandZoomOut',
-  zoomIn: 'commandZoomIn',
-  cast: 'commandCast',
-  toolbar: 'commandToolbar',
-  exportNotes: 'commandExport',
-  managePasswords: 'commandKey',
-}
+
 interface GlyphProps {
   id: string
   title: string
   size: number
+  field?: boolean
 }
-function symbolForCommand({ id, title }: GlyphProps): SystemSymbolName | undefined {
-  if (id.startsWith('settings:')) return 'commandGear'
-  if (id === 'mute') return title === 'Unmute Tab' ? 'commandSound' : 'commandMute'
-  if (id === 'fullscreen') return title === 'Exit Full Screen' ? 'commandMinimize' : 'commandExpand'
-  return symbols[id] ?? (id.startsWith('create:') ? 'commandFile' : undefined)
+
+function glyphFor({ id, title, field }: GlyphProps): Glyph | undefined {
+  if (id === 'history' && field) return ['commandFieldBook', BookOpen]
+  if (id === 'mute' && title === 'Unmute Tab') return ['commandSound', Volume2]
+  if (id === 'fullscreen' && title === 'Exit Full Screen') return ['commandMinimize', Minimize2]
+  if (id.startsWith('settings:')) return glyphs.settings
+  if (Object.hasOwn(glyphs, id)) return glyphs[id]
+  if (id.startsWith('create:')) return ['commandFile', FilePlus]
+  return undefined
 }
+
 export function CommandGlyph(props: GlyphProps) {
-  const name = symbolForCommand(props)
-  if (!name) return <VectorGlyph {...props} />
+  if (props.id === 'replacePin')
+    return (
+      <SystemSymbol name="commandReplacePin">
+        <ReplacePin size={props.size} />
+      </SystemSymbol>
+    )
+  const pair = glyphFor(props)
+  if (!pair) return <Command size={props.size} strokeWidth={1.85} />
+  const [name, Icon] = pair
   return (
     <SystemSymbol name={name}>
-      <VectorGlyph {...props} />
+      <Icon size={props.size} strokeWidth={1.85} />
     </SystemSymbol>
   )
 }
 
-function VectorGlyph({ id, title, size }: GlyphProps) {
-  if (id === 'replacePin')
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        aria-hidden="true"
-      >
-        <rect x="1.8" y="1.4" width="9.3" height="9.3" rx="1.5" strokeDasharray="2 1.6" />
-        <rect
-          x="5.1"
-          y="5.1"
-          width="9.3"
-          height="9.3"
-          rx="1.5"
-          fill="var(--icon-surface, transparent)"
-        />
-      </svg>
-    )
-  if (id === 'create:Repl') return <Terminal size={size} strokeWidth={1.85} />
-  if (id.startsWith('create:')) return <FilePlus size={size} strokeWidth={1.85} />
-  if (id.startsWith('settings:') || id === 'manageSearch' || id === 'managePasswords')
-    return <Settings size={size} strokeWidth={1.85} />
-  const Icon = id === 'mute' && title === 'Unmute Tab' ? Volume2 : (glyphs[id] ?? Command)
-  return <Icon size={size} strokeWidth={1.85} />
+function ReplacePin({ size }: { size: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.1"
+      aria-hidden="true"
+    >
+      <rect x="1.8" y="1.4" width="9.3" height="9.3" rx="1.5" strokeDasharray="2 1.6" />
+      <rect x="5.1" y="5.1" width="9.3" height="9.3" rx="1.5" fill="var(--icon-surface, transparent)" />
+    </svg>
+  )
 }
