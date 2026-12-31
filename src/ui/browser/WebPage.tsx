@@ -1,5 +1,4 @@
 import { redirectVisit } from '../../shared/redirectVisit'
-import type { VisitKind } from '../../shared/historyImport'
 import { HistoryShield } from './HistoryShield'
 import { pageIcon } from './favicon'
 import { useAutomaticPicture } from './useAutomaticPicture'
@@ -80,7 +79,7 @@ function change(id: ID, edit: (runtime: GuestState) => void) {
   })
 }
 
-function logVisit(id: ID, count: boolean, pending?: { url: string; kind: VisitKind }) {
+function logVisit(id: ID, count: boolean, pending?: GuestState['pendingVisit']) {
   const s = get()
   const page = pageById(s, id)
   const runtime = s.awake[id]
@@ -93,7 +92,7 @@ function logVisit(id: ID, count: boolean, pending?: { url: string; kind: VisitKi
       page: bookmark(page),
       count,
       transition: pending?.kind,
-      attribution: pending && redirectVisit(pending.url, page.url, pending.kind),
+      attribution: pending && redirectVisit(pending.url, page.url, pending.kind, pending.redirects),
       failed: status >= 400 && status < 600,
     }).catch(notifyError)
   }
@@ -181,8 +180,17 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       runtime.highlight = false
       // Only a matching navigation consumes a Command Bar or reload intent.
       // Subsequent server redirects commit with the initiating kind.
-      if (runtime.pendingVisit && runtime.pendingVisit.url !== e.url) delete runtime.pendingVisit
+      if (runtime.pendingVisit) {
+        if (runtime.pendingVisit.url !== e.url) delete runtime.pendingVisit
+        else delete runtime.pendingVisit.redirects
+      }
       runtime.error = undefined
+    })
+  })
+  view.addEventListener('did-redirect-navigation', (e) => {
+    if (!connected() || !e.isMainFrame || !get().awake[id]?.pendingVisit) return
+    change(id, ({ pendingVisit }) => {
+      if (pendingVisit) pendingVisit.redirects = (pendingVisit.redirects ?? 0) + 1
     })
   })
   view.addEventListener('dom-ready', () => {

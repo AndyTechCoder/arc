@@ -87,6 +87,10 @@ test('a standard upgrade transfers typed credit but never invents a Top Sites vi
   const start = 'http://www.journal.example:8080/rome'
   const upgrade = redirectVisit(start, page.url, 'typed')
   assert.deepEqual(upgrade, { indirect: true })
+  assert.deepEqual(redirectVisit(start, page.url, 'typed', 1), upgrade)
+  assert.deepEqual(redirectVisit(start, page.url, 'typed', 2), { indirect: true, typedCredit: false })
+  assert.deepEqual(redirectVisit(start, start, 'typed', 2), { indirect: true, typedCredit: false })
+  assert.deepEqual(redirectVisit(start, start, 'auto_bookmark', 2), { indirect: true })
   assert.deepEqual(redirectVisit('http://m.journal.example/rome', page.url, 'typed'), upgrade)
   for (const initial of [
     'https://journal.example/news',

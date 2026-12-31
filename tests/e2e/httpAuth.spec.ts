@@ -1,6 +1,6 @@
 import { createServer, type RequestListener } from 'node:http'
 import { createServer as httpsServer } from 'node:https'
-import { testCertificate } from './certificate'
+import { testCertificate, trustLoopbackCertificate } from './certificate'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
@@ -47,19 +47,7 @@ async function challenge(d: Desktop, secure = false) {
   const tls = secure ? await testCertificate(d.profile) : undefined
   const server = tls ? httpsServer(tls, respond) : createServer(respond)
   const profile = (await d.snapshot()).profiles[0].id
-  // Only trust this disposable HTTPS fixture's exact certificate on
-  // loopback in its temporary Profile. Other sites use normal validation.
-  if (tls)
-    await d.app.evaluate(
-      ({ session }, { profile, cert }) => {
-        session.fromPartition('persist:arc-' + profile).setCertificateVerifyProc((request, done) => {
-          done(
-            request.hostname === '127.0.0.1' && request.certificate.data.trim() === cert.trim() ? 0 : -3,
-          )
-        })
-      },
-      { profile, cert: tls.cert.toString() },
-    )
+  if (tls) await trustLoopbackCertificate(d, profile, tls.cert)
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
   const origin = (secure ? 'https' : 'http') + '://127.0.0.1:' + (server.address() as AddressInfo).port
   const fixture = process.platform === 'darwin' ? buildFixture(d) : undefined
