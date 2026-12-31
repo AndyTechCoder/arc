@@ -3617,6 +3617,54 @@ test('Back and Forward from an Arc switch work on the page and across restart', 
   await d.ready('Hotel de Russie')
 })
 
+test('Switch restores server redirect destinations without opening the intermediate links', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Redirects')
+  writeArcFolder(root)
+  addTabVisits(root, d.url, d.url + 'fr', d.url + 'feed', { redirects: true })
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await expect(modal(d).getByRole('checkbox', { name: /Back and Forward/ })).toBeChecked()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await expect(modal(d)).toHaveCount(0)
+
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  try {
+    expect(db.prepare("SELECT url FROM history WHERE url LIKE '%/intermediate-%'").all()).toEqual([])
+    expect(
+      db
+        .prepare('SELECT url FROM history WHERE url IN (?,?,?) ORDER BY url')
+        .all(d.url, d.url + 'fr', d.url + 'feed')
+        .map((r) => r.url),
+    ).toEqual([d.url, d.url + 'feed', d.url + 'fr'])
+  } finally {
+    db.close()
+  }
+
+  await d.page.locator('.today .side-row.tab').filter({ hasText: 'Journal parent' }).click()
+  await d.ready('Hotel de Russie')
+  const go = (name: string) => d.page.getByRole('button', { name, exact: true }).first()
+  await expect(go('Back')).toBeEnabled()
+  await expect(go('Forward')).toBeEnabled()
+  await go('Back').click()
+  await d.ready('Jardin de Paris')
+  await expect(go('Back')).toBeDisabled()
+  await go('Forward').click()
+  await d.ready('Hotel de Russie')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await go('Forward').click()
+  await d.ready('Reading list')
+  await expect(go('Forward')).toBeDisabled()
+  await go('Back').click()
+  await d.ready('Hotel de Russie')
+})
+
 test('Switch can resume a reviewed Favorite, keep its forward page, and reset to the original after restart', async ({
   desktop: d,
 }, info) => {

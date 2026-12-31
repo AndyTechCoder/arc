@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify extension file actions, one-time reviews and Finder availability changes
+      - name: Verify Back and Forward restored after server redirects, pins and window moves
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionDownloads.spec.ts downloads.spec.ts -g 'downloads.removeFile|a download manager can pause|a download needs a fresh action|downloads.open is independent|download managers reveal|optional downloads start|a hidden download indicator|download UI control is shared|the legacy download shelf|Trash|Library recognizes|replaced file' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts -g 'server redirect destinations|Back and Forward from an Arc switch|Switch can resume a reviewed Favorite|Blank Window loads only its own Back|Back and Forward return with the matched|moving an unopened Blank Window|Favorite.*across restart|Arc.*Easels export|Notes export|Easels and Notes' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

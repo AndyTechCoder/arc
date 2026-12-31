@@ -18,6 +18,16 @@ interface Visit {
 type Stack = Visit[]
 type VisitTitle = (url: string, time: number) => string | undefined
 
+// Chromium stores signed PageTransition values. Some exporters write
+// the same 32 bits unsigned. Reject wider numbers before bitwise coercion.
+function transitionBits(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isInteger(value) && value >= -0x80000000 && value <= 0xffffffff
+  )
+}
+const serverRedirect = 0x80000000
+const forwardBack = 0x01000000
+
 // Only replay recorded relationships. Missing links, unsupported entries
 // and uncertain transitions cut the chain. Never guess based on a domain,
 // a title or a visit to a matching address in another tab.
@@ -35,7 +45,7 @@ function navigation(rows: Stack): PageHistory {
     previous = visit
     if (!url || (last && last.time > visit.time)) reset()
     if (!url) continue
-    if (transition & 0x01000000) {
+    if (transition & forwardBack) {
       // A history traversal can skip entries and has no ordinary referrer.
       // Repeated URLs do not identify which occurrence was selected.
       const match = entries.findIndex((entry) => entry.url === url)
@@ -133,6 +143,46 @@ export function readTabVisits(
           'WHERE v.id=? AND u.id=v.url AND u.hidden=0' +
           local,
       )
+      // Chromium records server redirects as a run of visits, all at the
+      // same microsecond. Only the destination has tab context. Check
+      // equality inside SQLite (a Chromium time cannot fit a JS integer).
+      // The intermediate addresses and titles are never read.
+      const hop = db.prepare(
+        'SELECT v.transition AS kind, v.from_visit AS prior FROM main.visits AS v NOT INDEXED ' +
+          'CROSS JOIN main.urls AS u NOT INDEXED ' +
+          'LEFT JOIN main.context_annotations AS a NOT INDEXED ON a.visit_id=v.id ' +
+          // Name the tab column too. With just the INTEGER PRIMARY KEY,
+          // SQLite requests whole-table access from the column authorizer.
+          'WHERE v.id=? AND v.url=u.id AND u.hidden=0 AND a.visit_id IS NULL AND a.tab_id IS NULL ' +
+          'AND v.visit_time=(SELECT visit_time FROM main.visits NOT INDEXED WHERE id=?)' +
+          local,
+      )
+      let inspected = 0
+      function beforeRedirect(id: number, kind: number, from: number) {
+        const start = 0x10000000
+        const end = 0x20000000
+        const qualifiers = kind & 0x0fffffff
+        if ((kind | 0) !== (serverRedirect | end | qualifiers) || kind & forwardBack) return
+        let child = id
+        for (let count = 0; count < 20; count++) {
+          if (from <= 0 || from >= child || ++inspected > 100_000) return
+          const row = hop.get(from, id)
+          if (
+            !row ||
+            !transitionBits(row.kind) ||
+            typeof row.prior !== 'number' ||
+            !Number.isSafeInteger(row.prior) ||
+            row.prior < 0 ||
+            row.prior >= from
+          )
+            return
+          if (row.kind === (start | qualifiers)) return row.prior
+          if ((row.kind | 0) !== (serverRedirect | qualifiers)) return
+          child = from
+          from = row.prior
+        }
+        return undefined
+      }
       // Keep unrelated visits in SQLite when only a few tabs are open.
       // Use one bounded scan instead for very large workspaces.
       const ids = targets.size <= 900 ? Array.from(targets.keys()) : []
@@ -146,7 +196,6 @@ export function readTabVisits(
       )
       const stacks = new Map<number, { window: number; visits: Stack }>()
       let bytes = 0
-      let inspected = 0
       for (const row of query.iterate(...ids)) {
         const tab = row.tab_id
         const window = row.window_id
@@ -174,8 +223,7 @@ export function readTabVisits(
         const { stamp, kind, prior, address } = lookup.get(id) ?? {}
         const gap = { id, time: 0, from: 0, transition: 0, url: '', title: '' }
         if (
-          typeof kind !== 'number' ||
-          !Number.isInteger(kind) ||
+          !transitionBits(kind) ||
           typeof stamp !== 'number' ||
           !Number.isSafeInteger(stamp) ||
           typeof prior !== 'number' ||
@@ -185,21 +233,22 @@ export function readTabVisits(
           /[\x00-\x1f\x7f]/.test(address) ||
           typeof row.status !== 'number' ||
           (row.status !== 0 && (row.status < 200 || row.status >= 300)) ||
-          // Omit subframes, form submissions, blocked loads and redirects.
+          // Omit subframes, form submissions, blocked loads and client redirects.
           ![0, 1, 2, 5, 6, 8, 9, 10].includes(kind & 0xff) ||
-          kind & 0xc0800000
+          kind & 0x40800000
         ) {
           visits.push(gap)
           continue
         }
         const url = webURL(address)?.href
         const title = url && visitTitle(url, stamp)
-        if (!url || !title) {
+        const from = kind & serverRedirect ? beforeRedirect(id, kind, prior) : prior
+        if (!url || !title || from === undefined) {
           visits.push(gap)
           continue
         }
         bytes += 2 * (url.length + title.length)
-        visits.push({ id, time: stamp, from: prior, transition: kind, url, title })
+        visits.push({ id, time: stamp, from, transition: kind, url, title })
       }
       const result = new Map<string, PageHistory>()
       for (const [tab, { visits, window }] of stacks) {

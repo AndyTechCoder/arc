@@ -736,6 +736,7 @@ export function addTabVisits(
   current = url + 'parent',
   before = url + 'before',
   after = url + 'after',
+  { redirects = false }: { redirects?: boolean } = {},
 ) {
   const sidebar = join(root, 'StorableSidebar.json')
   const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
@@ -790,10 +791,23 @@ export function addTabVisits(
       match.run(id, 21, tab)
       return id
     }
+    // Chrome gives the whole server chain one timestamp. Only the end
+    // receives context_annotations. Exercise the signed values on disk.
+    const redirected = (to: string, from: number, hops: number, typed = false) => {
+      const flags = typed ? 0x08000001 : 0
+      for (let i = 0; i < hops; i++) {
+        const via = page.run(url + 'intermediate-' + tick + '-' + i, 'Redirect').lastInsertRowid
+        const part = i ? 0x80000000 : 0x10000000
+        from = Number(
+          visit.run(via, chromiumTime(base + 5000 + tick), part | flags, from).lastInsertRowid,
+        )
+      }
+      return add(31, to, from, 0xa0000000 | flags)
+    }
     // A real Chrome 159 trip Back used from_visit of the original referrer.
-    const first = add(31, before, 0, 0x38000001)
-    const second = add(31, current, first)
-    const third = add(31, after, second)
+    const first = redirects ? redirected(before, 0, 1, true) : add(31, before, 0, 0x38000001)
+    const second = redirects ? redirected(current, first, 2) : add(31, current, first)
+    const third = redirects ? redirected(after, second, 1) : add(31, after, second)
     const back = add(31, current, first, 0x31000000)
     const pane = add(32, url + 'before-a')
     add(32, url + 'a', pane)
