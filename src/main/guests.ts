@@ -222,7 +222,7 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   guest.on('before-input-event', preload.cancel)
   guest.on('update-target-url', (_, url) => {
     hovering = !!webURL(url)
-    trace('target '+(url?'link':'empty'))
+    trace('target '+(/^https:\/\/(off|away|brief|docs|local)\.example\.(?:org|com)\//.exec(url)?.[1]??(url?'link':'empty')))
     preload.target(url)
     notify()
   })
@@ -517,6 +517,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
             nodeIntegration: false,
             webviewTag: false,
             session: guest.session,
+            autoplayPolicy: 'document-user-activation-required',
             ...documentDefaults(
               source && ctx.store.data.profiles.find((p) => p.id === source.profileId),
             ),
@@ -783,9 +784,13 @@ function pagePreferences(
   const file = localFile(url)
   return {
     ...webFontPreferences(pageFontSettings(ctx, profileId, session), mac),
+    // Electron permits audible autoplay by default. Let Blink enforce
+    // the desktop browser policy for ordinary documents and their frames.
     ...(!file &&
-      !extensionDocumentId(url) &&
-      documentDefaults(ctx.store.data.profiles.find((p) => p.id === profileId))),
+      !extensionDocumentId(url) && {
+        autoplayPolicy: 'document-user-activation-required' as const,
+        ...documentDefaults(ctx.store.data.profiles.find((p) => p.id === profileId)),
+      }),
     nodeIntegration: false,
     nodeIntegrationInSubFrames: false,
     nodeIntegrationInWorker: false,

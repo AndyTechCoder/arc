@@ -65,6 +65,7 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     const trace = () => fixture.evaluate((read) => read())
     const source = 'https://news.example.org/'
     const hover = async (row: number) => {
+      await d.app.evaluate((_,row)=>(globalThis as {linkSample?:string[]}).linkSample?.push(Math.round(performance.now())+' requesting '+row),row)
       const box = (await p.locator('.page-frame.active webview').boundingBox())!
       await p.mouse.move(box.x + 70, box.y + 30 + 60 * row)
     }
@@ -115,6 +116,7 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     await expect.poll(async () => (await trace()).lookups).toEqual(['local.example.org'])
     console.log("TRACECONNECT",await d.app.evaluate(()=>(globalThis as {linkSample?:string[]}).linkSample?.join('|')))
     await hover(3)
+    await expect(p.locator('.status-pill')).toContainText('docs.example.org')
     await expect.poll(() => sockets.length).toBe(1)
     await hover(5)
     await hover(3)
