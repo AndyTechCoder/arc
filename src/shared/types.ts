@@ -395,6 +395,7 @@ export interface Preferences {
   captureGesture: boolean
   saveCaptureToLibrary: boolean
   offerGitHubFolder: boolean
+  offerPasteAndGo: boolean
   shortcuts: Record<string, string>
   askDownload: boolean
   restoreTabs: boolean

@@ -357,11 +357,23 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
       'New Space…': 'commandNewSpace',
       'Copy URL': 'commandCopy',
       'Manage Passwords': 'commandKey',
+      'Open File…': 'commandFold',
+      'Find Next': 'commandDown',
+      'Switch to Automatic Appearance': 'commandAutomatic',
+      'Cycle Tab Backward': 'commandPrevious',
+      'Open Picture in Picture': 'commandPiP',
+      'New Profile': 'commandPersonPlus',
+      'Site Control Center': 'commandSliders',
+      'Copy URL as Quote': 'commandQuote',
+      'Clear Browsing Data…': 'commandTrash',
+      'Manage Search Settings': 'commandGear',
+      'More Settings…': 'commandGear',
+      'New Note': 'commandNote',
     })
   }
   await d.snap(info.outputPath('actions-pinned.png'))
   if (process.platform === 'darwin') {
-    const rule = await p.addStyleTag({ content: '' })
+    const rule = await p.addStyleTag({ content: '/* label samples */' })
     const variants = [
       { name: 'control', heading: 600, field: 550, rest: 600, cap: 600, track: 1.75, letter: -.01, ink: 0 },
       { name: 'stroke1', heading: 600, field: 550, rest: 600, cap: 600, track: 1.75, letter: -.01, ink: .12 },

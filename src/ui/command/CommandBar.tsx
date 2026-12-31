@@ -141,12 +141,8 @@ function ResultIcon({
     ) : (
       <Puzzle size={size} />
     )
-  if (r.kind === 'command') {
-    const glyph = <CommandGlyph id={r.action.id} title={r.title} size={field ? 13 : size} />
-    if (r.action.id === 'history')
-      return <SystemSymbol name={field ? 'commandFieldBook' : 'commandBook'}>{glyph}</SystemSymbol>
-    return glyph
-  }
+  if (r.kind === 'command')
+    return <CommandGlyph id={r.action.id} title={r.title} size={field ? 13 : size} field={field} />
   if (field) return <Search size={size} strokeWidth={2.2} />
   return (
     <SystemSymbol name="commandGlass">

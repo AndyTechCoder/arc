@@ -593,6 +593,13 @@ export function Other(props: SectionProps) {
             }
           />
           <Setting label="Allow window dragging from the top of webpages" name="dragFromTop" />
+          {mac && (
+            <Setting
+              label="Offer Paste and Go"
+              name="offerPasteAndGo"
+              detail="Ask macOS if you copied a link when you open the Command Bar or hold ⌘ over New Tab. Choose Paste and Go to open the link."
+            />
+          )}
           <Setting
             label="Suggest GitHub Live Folders"
             name="offerGitHubFolder"

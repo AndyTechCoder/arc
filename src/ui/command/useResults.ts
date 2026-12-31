@@ -127,7 +127,8 @@ export function useResults(
   )
   const moving = bar.mode === 'move'
   const pasteChange = usePasteURLHint(
-    state.platform === 'darwin' &&
+    state.data.settings.offerPasteAndGo === true &&
+      state.platform === 'darwin' &&
       state.focused &&
       state.options.mode === 'browser' &&
       bar.mode === 'new' &&
