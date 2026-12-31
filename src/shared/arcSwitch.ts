@@ -190,6 +190,7 @@ export interface SwitchSearchShortcut {
 
 export interface SwitchProfile {
   preloadPages?: 'standard' | 'extended'
+  rtcPolicy?: import('./rtcPolicy').RtcPolicy
   searchShortcuts?: SwitchSearchShortcut[]
   contentRules?: SwitchContentRule[]
   bookmarkBackup?: 'missing' | 'unreadable'

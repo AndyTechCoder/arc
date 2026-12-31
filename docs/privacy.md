@@ -302,6 +302,17 @@ This starts off. New Incognito windows inherit the choice from the current Profi
 
 Changing either request switch affects subsequent network requests without reloading open pages. New top-level web documents and new service workers can read `navigator.globalPrivacyControl` as `true` when you opt out. Already running scripts may still see the choice from when they loaded. Embedded frames and other kinds of worker may only receive the HTTP signal. Arc Rebuilt keeps Node and the shell bridge out of these frames.
 
+## WebRTC IP handling
+
+If a Profile you switched from Arc had a restriction on WebRTC network routes, review it in **More Settings → Privacy and security → WebRTC IP handling**. The choice applies to new connections in that Profile. New Incognito windows start with the Profile's choice. Rejoin a call to be sure an existing connection uses the new setting.
+
+- **Browser default** lets Chromium consider available network interfaces.
+- **Default route only** uses the route your system selects for regular web traffic. This can include a private network address.
+- **Public interface only** uses that route without sharing local addresses.
+- **Block unproxied UDP** restricts WebRTC to TCP unless a proxy supports UDP. Calls can slow down or fail.
+
+This setting does not configure a proxy or hide your public IP address. Site-specific routing rules do not transfer. Check your network requirements before joining a call.
+
 ## Hyperlink auditing
 
 If your Arc Profile had hyperlink auditing turned off, **Switch from Arc → Profile preferences** keeps it off. In that Profile, use **More Settings → Privacy and security → Site requests → Allow hyperlink auditing** to change it. The choice takes effect on the next click. New Incognito windows inherit it.

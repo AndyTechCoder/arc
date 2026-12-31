@@ -4,7 +4,8 @@ import { execute } from '../browser/actions'
 import { useExtensions } from '../browser/Utility'
 import { patchWorkspace, useUI } from '../store'
 import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
-import { editProfile, Group, Jump, Setting, Switch, type SectionProps } from './Rows'
+import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
+import { isRtcPolicy, rtcPolicies, rtcPolicyLabels } from '../../shared/rtcPolicy'
 import { CookieLink, ThirdPartyCookies } from './ThirdPartyCookies'
 import { SecureDNS } from './SecureDNS'
 import { SafetyCheck } from './SafetyCheck'
@@ -70,6 +71,31 @@ function SiteRequests({ profile }: SectionProps) {
             })
           }
         />
+      )}
+      {isRtcPolicy(profile.rtcPolicy) && (
+        <Row
+          label="WebRTC IP handling"
+          icon="cr:security"
+          detail="Limit which network routes new voice and video calls can use. Restricting routes can affect call quality."
+        >
+          <select
+            aria-label="WebRTC IP handling"
+            value={profile.rtcPolicy}
+            onChange={(e) => {
+              const policy = e.target.value
+              if (isRtcPolicy(policy))
+                editProfile(profile.id, (p) => {
+                  p.rtcPolicy = policy
+                })
+            }}
+          >
+            {rtcPolicies.map((policy) => (
+              <option key={policy} value={policy}>
+                {rtcPolicyLabels[policy]}
+              </option>
+            ))}
+          </select>
+        </Row>
       )}
       {confirming && !profile.doNotTrack && (
         <SettingsDialog className="ws-site-confirm" title="Do Not Track" close={() => confirm(false)}>

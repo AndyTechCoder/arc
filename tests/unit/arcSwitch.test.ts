@@ -8408,3 +8408,34 @@ test('Cron and Notion Calendar preview defaults collapse to one separately revie
   assert.deepEqual(read(older + '<true/>', newer + '<false/>').previews, off)
   assert.deepEqual(read(older + '<true/>', newer + '<string>false</string>').previews, {})
 })
+
+test('Switch previews WebRTC routing for the right Profile and warns about site rules without copying them', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const original = JSON.parse(readFileSync(path, 'utf8'))
+  original.webrtc = {
+    ip_handling_policy: 'disable_non_proxied_udp',
+    ip_handling_url: [{ url: 'https://call.private.example', handling: 'default' }],
+  }
+  writeFileSync(path, JSON.stringify(original))
+  const before = hash()
+  const plan = read()
+  const studio = plan.preview.profiles.find((p) => p.directory === 'Profile 2')!
+  const home = plan.preview.profiles.find((p) => p.directory === 'Default')!
+  assert.equal(studio.rtcPolicy, 'disable_non_proxied_udp')
+  assert.equal(home.rtcPolicy, undefined)
+  assert.match(plan.preview.problems.join(' '), /Profile 2 · Site-specific WebRTC/)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const picked = prepareSwitch(plan, choice).data.profiles
+  assert.equal(picked.find((p) => p.id === studio.id)?.rtcPolicy, 'disable_non_proxied_udp')
+  assert.equal(picked.find((p) => p.id === home.id)?.rtcPolicy, undefined)
+  const skipped = prepareSwitch(plan, { ...choice, categories: [] }).data.profiles
+  assert.equal(skipped.find((p) => p.id === studio.id)?.rtcPolicy, undefined)
+  assert.doesNotMatch(JSON.stringify([plan.preview, picked]), /call\.private\.example/)
+  assert.deepEqual(hash(), before)
+})

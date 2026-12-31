@@ -74,3 +74,22 @@ test('Switch retains an explicit hyperlink auditing opt-out without treating fal
     assert.equal(result.count, 0)
   }
 })
+
+test('Switch understands the three restrictive Chromium WebRTC policies without guessing', () => {
+  const read = (ip_handling_policy: unknown) =>
+    profilePreferences({ webrtc: { ip_handling_policy } }, {})
+  for (const policy of [
+    'default_public_and_private_interfaces',
+    'default_public_interface_only',
+    'disable_non_proxied_udp',
+  ]) {
+    const prefs = read(policy)
+    assert.equal(prefs.changes.rtcPolicy, policy)
+    assert.equal(prefs.count, 1)
+  }
+  for (const invalid of ['default', 'ALL', ' disable_non_proxied_udp', false, null, {}, [], 1]) {
+    const prefs = read(invalid)
+    assert.equal(prefs.changes.rtcPolicy, undefined)
+    assert.equal(prefs.count, 0)
+  }
+})

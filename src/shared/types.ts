@@ -282,6 +282,7 @@ export interface Profile {
   blockProtocolHandlers?: boolean
   downloadPDFs?: boolean
   hyperlinkAuditing?: boolean
+  rtcPolicy?: import('./rtcPolicy').RtcPolicy
   doNotTrack?: boolean
   globalPrivacyControl?: boolean
   preloadPages?: 'off' | 'standard' | 'extended'

@@ -41,6 +41,7 @@ test('a private window copies the opening profile’s choices but no grants or s
   second.defaultEncoding = 'shift_jis'
   second.disableWebGL = true
   second.hyperlinkAuditing = false
+  second.rtcPolicy = 'disable_non_proxied_udp'
   second.doNotTrack = true
   root.profiles.push(second)
   const inc = separateWorkspace(root, 'incognito', second.id)
@@ -56,6 +57,7 @@ test('a private window copies the opening profile’s choices but no grants or s
   inc.profiles[0].caretBrowsing = false
   assert.equal(second.caretBrowsing, true)
   assert.equal(inc.profiles[0].hyperlinkAuditing, false)
+  assert.equal(inc.profiles[0].rtcPolicy, 'disable_non_proxied_udp')
   assert.equal(inc.profiles[0].doNotTrack, true)
   assert.deepEqual(inc.profiles[0].sites, {})
   assert.equal(inc.profiles[0].suggest, false)

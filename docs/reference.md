@@ -5176,3 +5176,9 @@ On the Apple Silicon runner, the same test gave 1.02 in that 40 × 40 crop. The 
 ### 0.135.0 · Space heading weight
 
 Against the same two 2× captures, the 16 pt lightning bolt covers about 69 square points. The unmodified [Ionicons mask](../src/ui/common/SymbolMark.tsx) covered 64 on the Mac. A 0.25 pt round stroke and a 1/16 pt upward correction bring the Linux render to 68.95. The test measures integrated coverage inside the full 16 pt square so changes in shape weight are visible even when the bounds stay the same. This adjustment is specific to the measured symbol size.
+
+### 0.135.0 · WebRTC routing on Switch
+
+Chromium [stores](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h) `webrtc.ip_handling_policy` and [applies](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/renderer_preferences_util.cc) a Profile default separately from per-URL exceptions. The planner retains [three recognized restrictions](https://github.com/chromium/chromium/blob/156.0.8078.159/third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h) and warns if the source has URL rules. Electron exposes [a single preference](https://github.com/electron/electron/blob/v45.8.3/shell/browser/api/electron_api_web_contents.cc) for a page. A session-scoped [listener](../src/main/rtcPolicy.ts) applies it at creation and updates open pages on edits. The choice in [Settings](../src/ui/webui/Privacy.tsx) appears only in affected Profiles. Its wording and placement are specific to this build.
+
+The [desktop test](../tests/e2e/siteRequests.spec.ts) checks Chromium's preference at navigation, during live edits, on a new tab, in another Profile and in a new private window. The [setup test](../tests/e2e/arcSwitch.spec.ts) covers review and import. These checks use synthetic data without starting peer connections. They do not measure transport behavior over a physical network.
