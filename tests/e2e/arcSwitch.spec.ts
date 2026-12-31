@@ -5784,6 +5784,61 @@ test('the switched Command Bar respects a removed Site Search after restart and 
   expect(await readFile(path)).toEqual(before)
 })
 
+test('an imported regional Site Search owns Tab even while the address field completes a global host', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Web Data')
+  const db = new DatabaseSync(path)
+  try {
+    db.exec(`
+      ALTER TABLE keywords ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+      INSERT INTO keywords VALUES('Amazon','amazon.com','https://www.amazon.com/s?k={searchTerms}',0,2);
+      INSERT INTO keywords VALUES('Amazon India','amazon.in','https://www.amazon.in/s?k={searchTerms}',0,1);
+    `)
+  } finally {
+    db.close()
+  }
+  const before = await readFile(path)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  const data = await d.snapshot()
+  const space = data.spaces.find((s) => s.name === 'Client work')!
+  await d.app.evaluate(({ session }, id) => {
+    session
+      .fromPartition('persist:arc-' + id)
+      .protocol.handle(
+        'https',
+        () => new Response('<title>Shopping test</title>', { headers: { 'Content-Type': 'text/html' } }),
+      )
+  }, space.profileId)
+  await p.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  await expect(p.locator('.space-name').first()).toHaveText('Client work')
+  const field = p.locator('.command input')
+  await p.keyboard.press(mod + '+t')
+  await field.fill('amazon')
+  await expect(field).toHaveValue('amazon.com')
+  await expect(p.locator('.site-hint')).toContainText('Amazon India')
+  await field.press('Tab')
+  await expect(p.locator('.command .scope')).toHaveText('Amazon India')
+  await field.fill('tea & coffee')
+  await field.press('Enter')
+  await d.ready('Shopping test')
+  const result = new URL((await d.guest('location.href')) as string)
+  expect(result.origin + result.pathname).toBe('https://www.amazon.in/s')
+  expect([...result.searchParams]).toEqual([['k', 'tea & coffee']])
+  expect(await readFile(path)).toEqual(before)
+})
+
 for (const mode of ['secure', 'off', 'custom']) {
   test(
     'Secure DNS review keeps the switch offline and separates the device setting · ' + mode,

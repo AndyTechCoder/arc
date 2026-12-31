@@ -4988,3 +4988,7 @@ The [reader](../src/main/visitCounts.ts) starts with one for the earliest remain
 The [Light and Dark comparison in Arc 1.174](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#the-empty-card-and-the-gradients-direction-arc-1174-21-nov-2026-issue-669-offline-arc) ties the empty card to **View → Appearance**. An imported Space with its own window appearance used to change the card as well. In Light the empty page now has a white veil and dark controls, even over a navy sidebar with white text. In Dark the same card adds about 20 to each channel of the Space color and uses the Space’s ink. The default Incognito card keeps its graphite material.
 
 The [window test](../tests/e2e/emptyCard.spec.ts) changes appearance over a fixed navy Space, switches to a fixed pastel Space and changes appearance again, checking the card pixels and address text. The combination of a fixed window appearance and the other browser appearance is inferred from the separate material measurements.
+
+### 0.113.0 · Regional search shortcuts
+
+I tried the [Amazon India case](https://github.com/crabrowser/cra/issues/3216) with a synthetic Arc Profile. After the switch and a restart, typing **amazon** completed the address **amazon.com**. Tab offered the active **Amazon India** shortcut. The [test](../tests/e2e/arcSwitch.spec.ts) accepts it, searches for “tea & coffee” and checks the exact origin, path and single decoded search term. The response comes from a local handler. The imported destination already won over the address completion.
