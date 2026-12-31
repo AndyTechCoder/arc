@@ -306,10 +306,10 @@ class Job {
         this.expire(15 * 60_000)
         this.sync = reviewSwitchSync(store)
         message.preview.syncEnabled = this.sync?.enabled
-        const prior = receipts(library, store.data)
+        const prior = receipts(library, store.data).flatMap(matchedProfiles)
         for (const row of message.preview.profiles) {
-          row.previous = prior.find((r) =>
-            r.profiles.some((p) => p.directory === row.directory && p.name === row.name),
+          row.previousProfileId = prior.find(
+            (p) => p.directory === row.directory && (p.sourceName ?? p.name) === row.name,
           )?.id
         }
         this.reply({ stage: 'review', preview: message.preview })

@@ -7610,3 +7610,88 @@ test('conflicting Auto-Archive records cannot shorten a Profile timer through ke
     [0, 0],
   )
 })
+
+test('a switch can name new copies without changing source identity, data or destination IDs', (t) => {
+  const { plan, choice, stage, store, lib, hash, before } = fixture(t)
+  const [a, b] = plan.profiles
+  assert.deepEqual([a.name, b.name], ['Home', 'Studio'])
+  const copyNames = { [a.id]: '  Studio  ', [b.id]: 'Home 🎒' }
+  const { tx, copy, bundle } = stage({ copyNames })
+  assert.deepEqual(
+    bundle.report.profiles.map((p) => [p.id, p.name, p.sourceName, p.directory]),
+    [
+      [a.id, 'Studio', 'Home', 'Default'],
+      [b.id, 'Home 🎒', 'Studio', 'Profile 2'],
+    ],
+  )
+  copy()
+  const receipt = tx.finish()
+  assert.deepEqual(
+    store.data.profiles.map((p) => [p.id, p.name]),
+    [
+      [a.id, 'Studio'],
+      [b.id, 'Home 🎒'],
+    ],
+  )
+  assert.deepEqual(
+    store.data.spaces.map((s) => s.profileId),
+    [a.id, b.id, a.id],
+  )
+  assert.ok(lib.history(a.id).length > 0)
+  assert.equal(lib.history(b.id).length, 0)
+  assert.deepEqual(
+    readReport(lib, store.data, receipt.id)?.profiles,
+    JSON.parse(JSON.stringify(receipt.profiles)),
+  )
+  assert.deepEqual(hash(), before)
+  assert.equal(a.name, 'Home')
+  const fallback = prepareSwitch(plan, { ...choice, copyNames: { [a.id]: '   ', [b.id]: 'Studio' } })
+  assert.deepEqual(
+    fallback.report.profiles.map((p) => [p.name, p.sourceName]),
+    [
+      ['Home', undefined],
+      ['Studio', undefined],
+    ],
+  )
+  const simple = prepareSwitch(plan, { ...choice, copyNames, categories: [] })
+  assert.deepEqual(
+    simple.data.profiles.map((p) => p.name),
+    ['Studio', 'Home 🎒'],
+  )
+})
+
+test('switch names are limited to clean, selected Profiles from the current scan', (t) => {
+  const { plan, choice, read } = fixture(t)
+  const [a, b] = plan.profiles
+  for (const bad of [
+    false,
+    null,
+    [],
+    42,
+    'x',
+    { [uid()]: 'Other' },
+    { [read().profiles[0].id]: 'Other' },
+    ...[
+      'a'.repeat(65),
+      '\0',
+      'alert\nname',
+      '\u2067hidden\u2069',
+      '\u202e',
+      '\u2028one',
+      '\ud800',
+      42,
+      null,
+      [],
+      {},
+    ].map((name) => ({ [a.id]: name })),
+  ]) {
+    assert.throws(
+      () => prepareSwitch(plan, { ...choice, copyNames: bad as SwitchChoice['copyNames'] }),
+      /names of the new Profiles/,
+    )
+  }
+  assert.throws(
+    () => prepareSwitch(plan, { ...choice, profiles: [a.id], copyNames: { [b.id]: 'Excluded' } }),
+    /names of the new Profiles/,
+  )
+})

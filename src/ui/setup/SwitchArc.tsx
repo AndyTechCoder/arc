@@ -17,12 +17,16 @@ import {
   MapPin,
   Notebook,
   PanelsTopLeft,
+  Pencil,
+  Undo2,
   ShieldCheck,
   SpellCheck,
   Star,
 } from 'lucide-react'
 import {
   countSwitch,
+  cleanCopyName,
+  switchCopyName,
   boostDestination,
   draftCategories,
   type DraftCategory,
@@ -219,17 +223,48 @@ function MembershipPreview({ card }: { card: SwitchedCard }) {
     </small>
   )
 }
+function duplicateCopies(preview: SwitchPreview, choice: SwitchChoice, existing: { name: string }[]) {
+  const key = (name: string) => name.trim().normalize().toLowerCase()
+  const names = new Set(preview.setup ? [] : existing.map((p) => key(p.name)))
+  for (const space of preview.recoverable ?? [])
+    if (choice.recover?.includes(space.id)) names.add(key('Recovered · ' + space.name))
+  const repeated = new Set<string>()
+  for (const p of preview.profiles) {
+    if (!choice.profiles.includes(p.id)) continue
+    const name = key(switchCopyName(p, choice))
+    if (names.has(name)) repeated.add(name)
+    names.add(name)
+  }
+  return (p: SwitchProfile) => repeated.has(key(switchCopyName(p, choice)))
+}
+
 function ProfileRow({
   p,
   appearance,
   selected,
   toggle,
+  duplicate,
+  previousName,
+  copyName,
+  rename,
 }: {
   p: SwitchProfile
   appearance?: SwitchPreview['appearance']
   selected: boolean
   toggle: () => void
+  duplicate: boolean
+  previousName?: string
+  copyName?: string
+  rename: (name?: string) => void
 }) {
+  const input = useRef<HTMLInputElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const editing = copyName !== undefined
+  const label = p.name + ' · ' + p.directory
+  function reset() {
+    rename()
+    button.current?.focus()
+  }
   const info = [
     p.favorites && quantity(p.favorites, 'Favorite'),
     p.counts.history && quantity(p.counts.history, 'visit'),
@@ -239,7 +274,7 @@ function ProfileRow({
     p.counts.extensions && quantity(p.counts.extensions, 'extension'),
   ].filter(Boolean)
   return (
-    <section className="switch-card">
+    <section className="switch-card switch-profile-row">
       <CheckBox
         label={
           <>
@@ -251,14 +286,73 @@ function ProfileRow({
         checked={selected}
         onChange={toggle}
       />
+      {selected && (
+        <button
+          type="button"
+          ref={button}
+          className="icon-btn switch-rename"
+          aria-label={(editing ? 'Use original name for ' : 'Rename copy of ') + label}
+          data-tip={editing ? 'Use Original Name' : 'Rename Copy'}
+          onClick={() => {
+            if (editing) return reset()
+            if (!duplicate) rename(p.name.length <= 64 ? cleanCopyName(p.name) : '')
+            requestAnimationFrame(() => {
+              input.current?.focus()
+              input.current?.select()
+            })
+          }}
+        >
+          {editing ? <Undo2 size={14} /> : <Pencil size={13} />}
+        </button>
+      )}
       <div className={'switch-spaces' + (!selected ? ' off' : '')}>
+        {selected && (editing || duplicate) && (
+          <div className="switch-copy-name">
+            <label>
+              <span>Copy as</span>
+              <input
+                ref={input}
+                className="field"
+                aria-label={'Name for copy of ' + label}
+                maxLength={64}
+                autoComplete="off"
+                spellCheck={false}
+                dir="auto"
+                placeholder={p.name}
+                value={copyName ?? ''}
+                onChange={(e) => rename(cleanCopyName(e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.defaultPrevented) return
+                  if (e.key === 'Escape' || e.key === 'Enter') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (e.key === 'Escape') reset()
+                    else button.current?.focus()
+                  }
+                }}
+              />
+            </label>
+            {duplicate && (
+              <small role="status">Another Profile has this name. They’ll stay separate.</small>
+            )}
+          </div>
+        )}
         {p.spaces.map((s, i) => (
           <Swatch space={s} index={i} key={i} appearance={appearance} />
         ))}
         {info.length > 0 && <small>{info.join(' · ')}</small>}
       </div>
-      {p.previous && (
-        <div className="switch-previous">Already imported. Selecting this creates a separate copy.</div>
+      {p.previousProfileId && (
+        <div className="switch-previous">
+          A previous switch included this name and folder.
+          {previousName && previousName !== p.name && (
+            <>
+              {' '}
+              The copy is called <bdi>{previousName}</bdi>.
+            </>
+          )}{' '}
+          Select this Profile to create another copy.
+        </div>
       )}
     </section>
   )
@@ -318,7 +412,7 @@ function Options({
 }) {
   const selected = preview.profiles
     .filter((p) => choice.profiles.includes(p.id))
-    .map((p) => ({ ...p, spaces: assignedSpaces(preview, choice, p) }))
+    .map((p) => ({ ...p, name: switchCopyName(p, choice), spaces: assignedSpaces(preview, choice, p) }))
   const sync = preview.syncEnabled && (
     <section className="switch-card switch-list">
       <CheckBox
@@ -1260,7 +1354,13 @@ function Receipt({
         {report.profiles.map((r) => (
           <div key={r.id}>
             <strong>
-              {r.name} · {r.recovered ? 'Separate Profile' : r.directory}
+              <bdi>{r.name}</bdi> · {r.recovered ? 'Separate Profile' : r.directory}
+              {!r.recovered && r.sourceName && r.sourceName !== r.name && (
+                <>
+                  {' '}
+                  · From <bdi>{r.sourceName}</bdi>
+                </>
+              )}
             </strong>
             <br />
             {[
@@ -1561,8 +1661,24 @@ export function SwitchArc() {
   const [progress, track] = useState<SwitchProgress>()
   const [preview, review] = useState<SwitchPreview>()
   const [choice, update] = useState<SwitchChoice>()
-  const [report, finish] = useState<SwitchReport>()
-  const [reports, listReports] = useState<SwitchReport[]>([])
+  const [storedReport, finish] = useState<SwitchReport>()
+  const [storedReports, listReports] = useState<SwitchReport[]>([])
+  const owners = useUI((s) => s.data.profiles)
+  // Follow-up choices always target an ID. Show its current label even
+  // if the user renamed it in Settings after saving the receipt.
+  const currentNames = useMemo(() => {
+    const names = new Map(owners.map((p) => [p.id, p.name]))
+    return (report: SwitchReport) => ({
+      ...report,
+      profiles: report.profiles.map((p) => {
+        const name = names.get(p.id)
+        return name && name !== p.name ? { ...p, sourceName: p.sourceName ?? p.name, name } : p
+      }),
+    })
+  }, [owners])
+  const report = useMemo(() => storedReport && currentNames(storedReport), [storedReport, currentNames])
+  const reports = useMemo(() => storedReports.map(currentNames), [storedReports, currentNames])
+  const duplicate = step === 'profiles' && preview && choice && duplicateCopies(preview, choice, owners)
   const [boards, setBoards] = useState<EaselReview>()
   const [words, setWords] = useState<WordSelection>()
   const pendingWords = useRef<WordPreview>(undefined)
@@ -1776,13 +1892,23 @@ export function SwitchArc() {
       preview?.profiles.map((p) => [p.directory, choice?.profiles.includes(p.id)]),
     )
     const profiles = plan.profiles
-      .filter((p) => previous.get(p.directory) ?? !p.previous)
+      .filter((p) => previous.get(p.directory) ?? !p.previousProfileId)
       .map((p) => p.id)
+    // A different sidebar or window backup gives the same source
+    // Profile a fresh ID. Keep edits only across an exact match.
+    const copyNames: Record<string, string> = {}
+    for (const p of plan.profiles) {
+      if (!profiles.includes(p.id)) continue
+      const old = preview?.profiles.find((row) => row.directory === p.directory && row.name === p.name)
+      const name = old && choice?.copyNames?.[old.id]
+      if (name !== undefined) copyNames[p.id] = name
+    }
     const single = plan.profiles.length === 1 && profiles.length === 1
     review(plan)
     update({
       ticket: plan.ticket,
       profiles,
+      copyNames,
       categories: plan.defaults,
       spaceTargets: plan.markdownSpaces?.map(() => (single ? plan.profiles[0].id : '')),
       reopen: false,
@@ -1993,6 +2119,19 @@ export function SwitchArc() {
                 p={preview.markdownSpaces ? { ...p, spaces: assignedSpaces(preview, choice, p) } : p}
                 key={p.id}
                 selected={choice.profiles.includes(p.id)}
+                duplicate={!!duplicate && duplicate(p)}
+                previousName={
+                  p.previousProfileId
+                    ? owners.find((owner) => owner.id === p.previousProfileId)?.name
+                    : undefined
+                }
+                copyName={choice.copyNames?.[p.id]}
+                rename={(name) => {
+                  const copyNames = { ...choice.copyNames }
+                  if (name === undefined) delete copyNames[p.id]
+                  else copyNames[p.id] = name
+                  update({ ...choice, copyNames })
+                }}
                 toggle={() => {
                   const profiles = change(choice.profiles, p.id)
                   const available = new Set(
@@ -2003,6 +2142,9 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    copyNames: Object.fromEntries(
+                      Object.entries(choice.copyNames ?? {}).filter(([id]) => profiles.includes(id)),
+                    ),
                     resumePins:
                       choice.resumePins &&
                       Object.fromEntries(
@@ -2117,7 +2259,7 @@ export function SwitchArc() {
                         .filter((p) => choice.profiles.includes(p.id))
                         .map((p) => (
                           <option value={p.id} key={p.id}>
-                            {p.name} · {p.directory}
+                            {switchCopyName(p, choice)} · {p.directory}
                           </option>
                         ))}
                       <option value="skip">Leave out</option>
@@ -2140,7 +2282,7 @@ export function SwitchArc() {
               onChange={(event) => {
                 setMessage('')
                 setLastProfile(undefined)
-                finish(reports.find((r) => r.id === event.target.value))
+                finish(storedReports.find((r) => r.id === event.target.value))
               }}
             >
               {reports.map((r) => (

@@ -36,6 +36,10 @@ Open the disk image, drag **Arc Rebuilt** to **Applications**, eject the image a
 
 ## Copy your workspace
 
+Each selected Profile becomes a separate copy. To give it a different name, click the pencil beside its folder and fill in **Copy as**. Clear the field or click the undo arrow to keep the original name. If two Profiles would have the same name, the field opens automatically. Spaces and browsing data stay with their original Profile.
+
+When a Profile name and folder both match a previous switch, the Profile starts unchecked. Two backups can share those labels. Check the Spaces before deciding whether to make another copy. You can rename your copy later under **Settings → Profiles**. The receipt uses its current name in **Destination Profile** and shows the original in **What was copied**.
+
 Use **⌘F** in the Profile picker, transfer options or receipt to find text in the current review. Press Return or ⇧Return to move between matches. When a match is on a control, Tab focuses it without changing your selection. Escape closes Find. Expand a section to include its text. For downloads, local files and Notes, ⌘F focuses the list’s own search field when available. Moving to the next step clears Find.
 
 1. Click the arrow on first launch and choose **Switch from Arc…**. In an existing window use **Arc → Switch from Arc…** or type **Switch from Arc** in the Command Bar. Use a regular window.

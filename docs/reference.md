@@ -4750,3 +4750,9 @@ The controls follow capabilities available here. The built-in filters and automa
 ### 0.103.0 · Find in the switch review
 
 This is a convenience for the local transfer. The browser’s Find command targets visible review text while the switch is open. It leaves hidden disclosures, background tabs and source files alone. On the receipt, opening and closing **What was copied** updates the count. The [browser tests](../tests/e2e/arcSwitch.spec.ts) exercise first launch, the native menu above a running page, search across 88 download matches and moving keyboard focus to a result without changing any selection.
+
+### 0.103.0 · Names for imported Profiles
+
+A switch creates fresh Profile IDs. **Copy as** changes the display name for a selected copy, including destination pickers for exported Spaces and Archive groups. It keeps the original name and directory on the local receipt so another scan can flag a possible repeat. Matching names alone never link records. When comparing a different saved version in the same scan, only selections with the same source name and folder retain an edited name. Unchecking a Profile clears its edit.
+
+The [switch tests](../tests/unit/arcSwitch.test.ts) exchange names on two Profiles and check the owner IDs in Spaces, history and the receipt. The [desktop tests](../tests/e2e/arcSwitch.spec.ts) change a sidebar version, switch into an occupied workspace, rename the result in Settings after restarting and check both the destination and a repeat scan.

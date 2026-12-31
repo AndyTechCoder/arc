@@ -200,7 +200,7 @@ export interface SwitchProfile {
   pinVisits?: number
   archiveNotes?: number
   optionalIcons?: { sources: SwitchCategory[]; count: number }[]
-  previous?: string
+  previousProfileId?: ID
 }
 export interface DatedSwitchFile {
   name: string
@@ -259,6 +259,8 @@ export interface SwitchPreview {
   defaults: SwitchCategory[]
 }
 export interface SwitchChoice {
+  // New display names only. Keys refer to this scan, never to an existing Profile.
+  copyNames?: Record<ID, string>
   recover?: ID[]
   resumePins?: Record<ID, ID[]>
   littleSites?: string[]
@@ -287,6 +289,18 @@ export interface SwitchChoice {
   spaceTargets?: (ID | null)[]
   archiveTargets?: (ID | null)[]
 }
+
+export function cleanCopyName(name: string) {
+  return name
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, '')
+    .slice(0, 64)
+    .toWellFormed()
+}
+
+export function switchCopyName(profile: Pick<SwitchProfile, 'name' | 'id'>, choice: SwitchChoice) {
+  return choice.copyNames?.[profile.id]?.trim() || profile.name
+}
+
 export interface SwitchProgress {
   ticket: ID
   stage: 'checking' | 'scanning' | 'copying' | 'finishing'
@@ -309,6 +323,7 @@ export interface SwitchExtension {
   nativeMessaging?: boolean
 }
 export interface SwitchDestination {
+  sourceName?: string
   usedBookmarkBackup?: true
   recovered?: true
   littleSiteCount?: number
