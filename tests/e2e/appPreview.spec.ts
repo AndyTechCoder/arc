@@ -757,3 +757,38 @@ test('Live Calendar ignores hidden calendars, event rows and meeting links until
   await expect(join).toHaveCount(0)
   await expect(tile.locator('.calendar-countdown')).toHaveCount(0)
 })
+
+for (const [service, home] of [
+  ['Google Calendar', calendarHome],
+  ['Notion Calendar', 'https://calendar.notion.so/'],
+  ['Outlook Calendar', 'https://outlook.office.com/calendar/0/view/day'],
+] as const) {
+  test(
+    service + ' reads local clocks and replies from the rendered calendar language',
+    async ({ desktop: d }) => {
+      const feeds = await fixture(
+        d,
+        `<div data-calendar-view lang="fr-CA">
+      <div role="button" aria-label="10 h 00 à 11 h 30, Accueil, Aujourd’hui" data-join-url="${meetingLink}">Event</div>
+      <div role="button" aria-label="10 h 35 à 11 h 20, Rendez-vous, Aujourd’hui, Refusé" data-join-url="${meetingLink}">Event</div>
+      <div data-eventid="chat" aria-label="10 h 40 à 11 h 45, Réunion, Aujourd’hui" data-join-url="${meetingLink}" data-response-status="Sans réponse">Event</div>
+      <div lang="de" data-day="Heute"><div data-eventid="later" aria-label="11:30 bis 12:00 Uhr, Atelier, Vielleicht">Event</div></div>
+    </div>`,
+      )
+      const p = d.page
+      await p.clock.setFixedTime(new Date().setHours(10, 45, 0, 0))
+      await enable(d, service)
+      const tile = await pin(d, home)
+      await expect(tile.locator('.calendar-countdown')).toHaveText('Now')
+      await tile.hover()
+      const card = p.getByRole('dialog', { name: service + ' Preview' })
+      await expect(card.locator('.calendar-block.accepted')).toContainText('Accueil')
+      await expect(card.locator('.calendar-block.invited')).toContainText('Réunion')
+      await expect(card.locator('.calendar-block.tentative')).toContainText('Atelier')
+      await expect(card).not.toContainText('Rendez-vous')
+      await expect(p.locator('.meeting-description')).toContainText('Accueil')
+      expect(await feeds()).toEqual([])
+      expect(JSON.stringify(await d.snapshot())).not.toMatch(/Accueil|Réunion|Rendez-vous|Atelier/)
+    },
+  )
+}

@@ -4878,3 +4878,9 @@ The [Little Arc window observations](https://github.com/crabrowser/cra/blob/main
 ### 0.107.0 · Swiping past a preview
 
 [The hover problem](https://github.com/crabrowser/cra/issues/3210) suggested checking both a title tip and the interactive card anchored to a sidebar row. In the reconstruction, opening a folder by hovering prevented a swipe into Library. The [test](../tests/e2e/previews.spec.ts) now opens and closes Library under the same pointer, checks the Archive search field and follows a discrete Mac swipe to the next Space. A search opened with the folder’s own button keeps its query and keyboard focus. A hover preview yields at the start of the swipe, including when a native gesture arrives without a wheel event.
+
+### 0.107.0 · Local calendar times and replies
+
+When a loaded calendar presents a visible time range, Arc Rebuilt can use the language of that event or its container. The [label reader](../src/shared/calendarLabels.ts) recognizes short and long month names, today and common response labels in Dutch, French, German, Italian, Portuguese and Spanish. It uses the browser’s local calendar data. A numeric date such as 8/9 remains ambiguous and a pair of numbers such as 10–11 needs a clock marker or a local time phrase. Explicit timestamps take precedence.
+
+[Calendar tests](../tests/unit/calendar.test.ts) exercise 144 month and language combinations, adjacent dates, overnight ranges and shared AM/PM markers. [Rendered fixtures](../tests/e2e/appPreview.spec.ts) mix French and German rows in Google, Outlook and Notion Calendar. The tests check which call appears, which invitations stay on the grid, whether a declined meeting is hidden and that titles stay out of the saved workspace.

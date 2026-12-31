@@ -1,7 +1,9 @@
+import { calendarDate, calendarReply, calendarWords } from './calendarLabels'
 import type { PreviewSource } from './appPreview'
 import { webURL } from './urls'
 
 export interface CalendarRow {
+  language?: string
   start?: string
   end?: string
   day?: string
@@ -93,13 +95,19 @@ function dayNumber(year: number, month: number, day: number) {
   if (d.getFullYear() === year && d.getMonth() === month && d.getDate() === day) return d.getTime()
   return undefined
 }
-function parseDay(value: string, now: number) {
+function parseDay(value: string, now: number, language?: string) {
   const iso = value.match(/\b(20\d{2})-?([01]\d)-?([0-3]\d)\b/)
   if (iso) return dayNumber(+iso[1], +iso[2] - 1, +iso[3])
   if (/^\d{7}$/.test(value)) {
     // Google Calendar's datekey has the local year, zero-based month and day.
     const n = Number(value)
     return dayNumber(n >> 9, (n >> 5) & 15, n & 31)
+  }
+  const words = calendarWords(language)
+  if (words) {
+    const local = calendarDate(value, words)
+    if (local === 'today') return new Date(now).setHours(0, 0, 0, 0)
+    if (local) return dayNumber(local.year ?? new Date(now).getFullYear(), local.month, local.day)
   }
   const date = value.match(
     /(?:\b(\d{1,2})(?:st|nd|rd|th)?\s+)?\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?(?:\s+(\d{1,2})(?:st|nd|rd|th)?\b)?(?:,?\s+(20\d\d))?/i,
@@ -140,10 +148,57 @@ function timestamp(value?: string) {
   return undefined
 }
 
+function clockParts(value: string) {
+  if (/\d\s+\d/.test(value)) return null
+  return value
+    .replace(/\s+/g, '')
+    .replace(/Uhr$/i, '')
+    .replace(/h$/i, ':00')
+    .match(/^(\d{1,2})(?:[:.h]([0-5]\d)(?::[0-5]\d)?)?([ap]\.?m\.?)?$/i)
+}
+
 function clockMinutes(value?: string) {
-  const match = value?.trim().match(/^(\d{1,2})(?:[:.h]([0-5]\d)(?::[0-5]\d)?)?\s*([ap]\.?m\.?)?$/i)
+  const match = value && clockParts(value)
   if (!match) return
   return clock(match[1], match[2], match[3])
+}
+
+// Both the isolated preview reader and the main process look for the
+// same pair of clocks. A numeric range alone could just be a line number.
+const face = String.raw`\d{1,2}(?:\s*h(?:\s*\d{1,2})?|(?:[:.]\d{1,2})?(?:\s*Uhr)?)(?:\s*[ap]\.?\s*m\.?)?`
+export const calendarRange = new RegExp(
+  String.raw`(?<![\p{L}\d:.-])(${face})\s*(to|until|[-–—]|bis|hasta|alle|tot|até|às|à|a)\s*(${face})(?![\p{L}\d:])`,
+  'iu',
+)
+function visibleRange(label: string, language?: string) {
+  const span = calendarRange.exec(label)
+  if (!span) return
+  const words = calendarWords(language)
+  const before = label.slice(0, span.index).trimEnd()
+  const hasFrom = words?.from.test(before)
+  const separator = span[2].toLowerCase()
+  if (!/^(?:to|until|[-–—])$/.test(separator) && !words?.until.includes(separator)) return
+  if (!/\D/.test(span[1] + span[3]) && !hasFrom) return
+  const start = clockParts(span[1])
+  const end = clockParts(span[3])
+  if (!start || !end) return
+  let a = clock(start[1], start[2], start[3] || end[3])
+  let b = clock(end[1], end[2], end[3] || start[3])
+  if (a === undefined || b === undefined) return
+  // A single AM/PM marker may describe a range across noon or midnight.
+  if (a > b) {
+    if (!start[3] && end[3]) a = (a + 720) % 1440
+    if (start[3] && !end[3]) b = (b + 720) % 1440
+  }
+  return {
+    from: a,
+    to: b,
+    before: (words ? before.replace(words.from, '') : before).replace(/[, ]+$/, ''),
+    after: label
+      .slice(span.index + span[0].length)
+      .replace(/^[ ,.:–—-]+/, '')
+      .split(',')[0],
+  }
 }
 
 function atMinute(day: number, minutes: number, start?: number) {
@@ -159,31 +214,17 @@ function times(row: CalendarRow, label: string, now: number) {
   const day =
     start !== undefined
       ? new Date(start).setHours(0, 0, 0, 0)
-      : (parseDay(row.day ?? '', now) ?? parseDay(label, now))
+      : (parseDay(row.day ?? '', now, row.language) ?? parseDay(label, now, row.language))
   if (day === undefined) return
   let from = clockMinutes(row.start)
   let to = clockMinutes(row.end)
   let title = row.title
-  // A date before the time (e.g. 2026-03-08) must not consume the match.
-  const span = label.match(
-    /(?<![\w:.-])(\d{1,2})(?:[:.h]([0-5]\d))?\s*([ap]\.?m\.?)?\s*(?:to|until|[-–—])\s*(\d{1,2})(?:[:.h]([0-5]\d))?\s*([ap]\.?m\.?)?(?!\w)/i,
-  )
-  if (span && (span[2] || span[3] || span[5] || span[6])) {
-    let a = clock(span[1], span[2], span[3] || span[6])
-    let b = clock(span[4], span[5], span[6] || span[3])
-    // Shared AM/PM markers can straddle noon or midnight in either direction.
-    if (a !== undefined && b !== undefined && a > b) {
-      if (!span[3] && span[6]) a = (a + 720) % 1440
-      if (span[3] && !span[6]) b = (b + 720) % 1440
-    }
-    from ??= a
-    to ??= b
-    const after = label
-      .slice(span.index! + span[0].length)
-      .replace(/^[ ,.:–—-]+/, '')
-      .split(',')[0]
-    const before = label.slice(0, span.index).replace(/[, ]+$/, '')
-    title ||= after && !parseDay(after, now) ? after : before
+  const span = visibleRange(label, row.language)
+  if (span) {
+    from ??= span.from
+    to ??= span.to
+    title ||=
+      span.after && parseDay(span.after, now, row.language) === undefined ? span.after : span.before
   }
   if (from !== undefined) start ??= atMinute(day, from)
   if (to !== undefined) end ??= atMinute(day, to, start)
@@ -228,6 +269,11 @@ type Reply = CalendarEvent['status']
 function attendance(row: CalendarRow, label: string): Reply | undefined {
   const reply = clean(row.response || '')
   const status = clean(row.status || '')
+  const words = calendarWords(row.language)
+  // Read only complete status fields from an accessible label. A word
+  // inside a meeting name does not indicate the attendee's response.
+  const parts = words ? label.split(/[,;|•]/).map((part) => calendarReply(words, part)) : []
+  if ([calendarReply(words, reply), calendarReply(words, status), ...parts].includes('excluded')) return
   if (
     /\b(?:declined|cancelled|canceled|delegated|not[ _-]?attending|all[- ]day)\b/i.test(
       [reply, status, label].join(' '),
@@ -235,6 +281,8 @@ function attendance(row: CalendarRow, label: string): Reply | undefined {
   )
     return
   const value = reply || status
+  const local = calendarReply(words, value)
+  if (local && local !== 'excluded') return local
   if (/^none$/i.test(value)) return 'invited'
   if (/\b(?:tentative(?:ly[ _-]?accepted)?|maybe)\b/i.test(value)) return 'tentative'
   if (
@@ -247,6 +295,8 @@ function attendance(row: CalendarRow, label: string): Reply | undefined {
   // Preserve the label fallback when the block describes the event but
   // has no attendee field. An unknown explicit RSVP is never a prompt.
   if (reply) return 'invited'
+  if (parts.includes('invited')) return 'invited'
+  if (parts.includes('tentative')) return 'tentative'
   if (/\b(?:tentative|maybe)\b/i.test(label)) return 'tentative'
   if (/\b(?:invited|needs[ -]?action|not responded|awaiting response|no response)\b/i.test(label))
     return 'invited'
