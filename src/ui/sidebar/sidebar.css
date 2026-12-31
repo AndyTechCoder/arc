@@ -1377,6 +1377,12 @@
   background: transparent;
   transform: none;
 }
+/* The tab stays active behind the New Tab search. Its fill and shadow
+   change hands with the placeholder in a single frame on both clicks. */
+.side-row.tab[data-active-tab],
+.side-row.new-tab {
+  transition: opacity 0.16s;
+}
 .side-row.new-tab {
   font-weight: 505;
   letter-spacing: -0.03em;

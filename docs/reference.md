@@ -5244,3 +5244,9 @@ The [browser test](../tests/e2e/extensionHistory.spec.ts) checks direct navigati
 A visit, a title change or an import can change a Profile’s ranking. Saving a window position or browsing in a different Profile cannot. The [background reader](../src/main/topSitesReader.ts) shares pending work and keeps results for up to four Profiles for 30 seconds or until the next local midnight. Deleting a visit discards both the cached list and outstanding replies for that Profile, including reads that a more recent request already replaced.
 
 The [desktop check](../tests/e2e/historySearch.spec.ts) holds a completed response from the SQL worker, removes one of two addresses and then lets the response reach the Command Bar. The late list is empty. The next request sees the surviving address. [Library tests](../tests/unit/topSitesCache.test.ts) exercise Profile switches, repeat imports, worker startup failure and midnight.
+
+### 0.146.0 · Clicking New Tab twice
+
+In the [Arc recording](https://github.com/crabrowser/cra/issues/3240) at 60 fps, the New Tab row lights up and the page loses its fill on frame 102, counting from zero. The rows exchange fills again on 163. The Command Bar is gone on 164. The same change repeats through nine more pairs of clicks. The [sidebar](../src/ui/sidebar/Sidebar.tsx) now keeps the open page’s identity separate from the highlighted row. Changes between those two fills and shadows take effect in one frame.
+
+The [outside-click handler](../src/ui/index.tsx) lets the button handle its own second click. Dismissing on press caused a second open on release. The [tests](../tests/e2e/command.spec.ts) check the styles when the selection first changes, restore a page’s text selection, cancel a typed search and release the pointer outside the row. Leaving the button before releasing keeps the search and its highlighted text available.

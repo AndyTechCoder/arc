@@ -881,6 +881,7 @@ function Row({
         }
         id={ringId(space.id, item.id)}
         data-item={item.id}
+        data-active-tab={tab?.id === item.id || undefined}
         data-row-page={page ? page.id : undefined}
         data-testid={folder ? 'folder' : 'tab'}
         style={{ marginLeft: offset, '--row-indent': offset + 'px' } as CSSProperties}
@@ -1209,7 +1210,11 @@ function NewTabRow({ spaceId, adding }: { spaceId: ID; adding: boolean }) {
         hold(e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey)
       }}
       onMouseLeave={() => hover(false)}
-      onMouseDown={(e) => press(e)}
+      onMouseDown={(e) => {
+        // Keep the search and selection intact if the pointer slides off.
+        if (adding && e.button === 0) e.preventDefault()
+        press(e)
+      }}
       onDoubleClick={(e) => e.stopPropagation()}
       onClick={(e) => {
         if (paste && e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey) void pasteAndGo(change)
