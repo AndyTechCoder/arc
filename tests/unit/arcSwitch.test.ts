@@ -2938,6 +2938,93 @@ test('Switch restores fixed HTTPS shortcuts only in their own Profile and keeps 
   assert.deepEqual(hash(), before)
 })
 
+test('Switch previews Site Search origins and binds each pause to an eligible row from this scan', (t) => {
+  const { root, read, hash } = fixture(t)
+  const folder = join(root, 'User Data/Profile 2')
+  const template = 'https://garden.example:8443/private-path?view=grid&token=secret'
+  const db = new DatabaseSync(join(folder, 'Web Data'))
+  try {
+    db.exec('ALTER TABLE keywords ADD COLUMN is_active INTEGER DEFAULT 1')
+    const add = db.prepare('INSERT INTO keywords VALUES(?,?,?,0,?)')
+    add.run('Private title', 'flowers', template, 1)
+    add.run('Archive', '@altwork', 'https://work.example/search?q={searchTerms}', 1)
+    add.run('Dormant', 'dormant', 'https://example.test/search?q={searchTerms}', 2)
+    add.run('Pasted URL', 'test/path?hidden=1', 'https://example.test/?q={searchTerms}', 1)
+  } finally {
+    db.close()
+  }
+  const file = join(folder, 'Preferences')
+  const prefs = JSON.parse(readFileSync(file, 'utf8'))
+  prefs.default_search_provider_data.template_url_data = {
+    short_name: 'Studio archive',
+    keyword: 'work',
+    url: 'https://work.example/search?q={searchTerms}',
+  }
+  writeFileSync(file, JSON.stringify(prefs))
+  const before = hash()
+  const plan = read()
+  const [home, studio] = plan.preview.profiles
+  const rows = studio.searchShortcuts!
+  assert.equal(rows.length, 5)
+  const [work, flowers, alias, dormant, pasted] = rows
+  assert.deepEqual(work, {
+    id: work.id,
+    keyword: 'work',
+    origin: 'https://work.example',
+    defaultCandidate: true,
+  })
+  assert.deepEqual(flowers, {
+    id: flowers.id,
+    keyword: 'flowers',
+    origin: 'https://garden.example:8443',
+    fixed: true,
+  })
+  assert.equal(alias.defaultCandidate, undefined)
+  assert.equal(dormant.inactive, true)
+  assert.equal(pasted.keyword, undefined)
+  const privateText = /private-path|view=grid|token=secret|Private title|hidden=1|search\?q=/
+  assert.doesNotMatch(JSON.stringify(rows), privateText)
+  const selection: SwitchChoice = {
+    profiles: [studio.id],
+    ticket: plan.preview.ticket,
+    categories: ['profile'],
+    reopen: false,
+    pausedSearches: [flowers.id, alias.id],
+    defaultSearchProfiles: [studio.id],
+  }
+  const copy = prepareSwitch(plan, selection)
+  const [p] = copy.data.profiles
+  assert.equal(copy.report.profiles[0].pausedSearchCount, 2)
+  assert.doesNotMatch(JSON.stringify(copy.report.profiles), privateText)
+  assert.equal(p.searches.find((s) => s.id === flowers.id)?.template, template)
+  assert.deepEqual(
+    p.searches.filter((s) => s.inactive).map((s) => s.keyword),
+    ['flowers', '@altwork', 'dormant'],
+  )
+  assert.equal(p.defaultSearchId, work.id)
+  const retry = prepareSwitch(plan, { ...selection, pausedSearches: [] })
+  assert.equal(retry.report.profiles[0].pausedSearchCount, undefined)
+  assert.equal(retry.data.profiles[0].searches.find((s) => s.id === flowers.id)?.inactive, undefined)
+  const stale = read().preview.profiles[1].searchShortcuts![0].id
+  for (const invalid of [
+    { categories: ['history' as const], defaultSearchProfiles: [] },
+    { profiles: [home.id], defaultSearchProfiles: [] },
+    { pausedSearches: [flowers.id, flowers.id] },
+    { pausedSearches: [work.id] },
+    { pausedSearches: [dormant.id] },
+    { pausedSearches: [stale] },
+    { pausedSearches: ['https://example.test'] },
+  ])
+    assert.throws(() => prepareSwitch(plan, { ...selection, ...invalid }), /Site Search shortcuts/)
+  const declined = prepareSwitch(plan, {
+    ...selection,
+    pausedSearches: [work.id],
+    defaultSearchProfiles: [],
+  })
+  assert.equal(declined.data.profiles[0].searches.find((s) => s.id === work.id)?.inactive, true)
+  assert.deepEqual(hash(), before)
+})
+
 test('a custom search recipient requires an explicit choice bound to one inspected Profile', (t) => {
   const { root, read, hash } = fixture(t)
   const file = join(root, 'User Data/Profile 2/Preferences')

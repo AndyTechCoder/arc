@@ -865,7 +865,8 @@ test('a three-column Calendar Favorite lines up with its preview on the 349-poin
   await tile.hover()
   const panel = p.getByRole('dialog', { name: 'Google Calendar Preview' })
   await expect(panel.locator('.calendar-now')).toBeVisible()
-  await d.snap(info.outputPath('calendar-grid.png'))
+  await panel.evaluate((card) => Promise.allSettled(card.getAnimations().map((a) => a.finished)))
+  const frame = info.outputPath('calendar-grid.png')
   const scale = await p.evaluate(() => devicePixelRatio)
   const positions = await tiles.evaluateAll((elements) =>
     elements.map((el) => {
@@ -880,23 +881,38 @@ test('a three-column Calendar Favorite lines up with its preview on the 349-poin
     expect(card).toEqual({ x: 225, y: 134, width: 238, height: 255 })
     // Compare the falloff against the unobscured page on the same scan
     // line. The sidebar color and the display profile can vary.
-    const attenuation = await d.app.evaluate(({ nativeImage }, file) => {
-      const strip = nativeImage.createFromPath(file).crop({ x: 463, y: 240, width: 60, height: 32 })
-      const { width, height } = strip.getSize()
-      const pixels = strip.toBitmap()
-      const green = (x: number) => {
-        let total = 0
-        for (let y = 0; y < height; y++) total += pixels[(y * width + x) * 4 + 1]
-        return total
-      }
-      return [2, 8, 16, 24].map((offset) => Math.round(1000 * (1 - green(offset) / green(56))))
-    }, info.outputPath('calendar-grid.png'))
+    const measure = () =>
+      d.app.evaluate(({ nativeImage }, file) => {
+        const strip = nativeImage.createFromPath(file).crop({ x: 463, y: 240, width: 60, height: 32 })
+        const { width, height } = strip.getSize()
+        const pixels = strip.toBitmap()
+        const green = (x: number) => {
+          let total = 0
+          for (let y = 0; y < height; y++) total += pixels[(y * width + x) * 4 + 1]
+          return total
+        }
+        return [2, 8, 16, 24].map((offset) => Math.round(1000 * (1 - green(offset) / green(56))))
+      }, frame)
+    // The Mac window server can still be presenting the frame from
+    // before hover. Wait for a non-flat scan, then check it as-is.
+    let attenuation: number[] = []
+    await expect
+      .poll(
+        async () => {
+          await d.snap(frame)
+          attenuation = await measure()
+          return attenuation.some((value) => value !== 0)
+        },
+        { timeout: 3000 },
+      )
+      .toBe(true)
     for (const [i, target] of [185, 127, 63, 27].entries())
       expect(Math.abs(attenuation[i] - target), JSON.stringify(attenuation)).toBeLessThan(16)
     const date = tile.locator('[data-tray-icon="calendar"]')
     await expect(date).toHaveText('25')
     expect(await date.boundingBox()).toEqual({ x: 168, y: 106, width: 14, height: 14 })
   } else {
+    await d.snap(frame)
     expect(positions.slice(0, 3).map((row) => row[0])).toEqual([8, 121.5, 235.5])
     expect(card.x).toBeCloseTo(positions[1][0] + positions[1][2] - 3)
   }

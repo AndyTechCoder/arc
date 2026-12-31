@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Mac search hint weight and check empty pages across fixed Spaces and Incognito
+      - name: Verify Mac Site Search review, inactive shortcuts and sidebar hint weight
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test emptyCard.spec.ts incognito.spec.ts appPreview.spec.ts addressSample.spec.ts -g 'emptyCard.spec.ts|incognito.spec.ts|three-column Calendar|measure the Mac sidebar search' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test appPreview.spec.ts arcSwitch.spec.ts emptyCard.spec.ts -g 'three-column Calendar|imported regional Site Search|switched Command Bar|custom search|Switch from Arc during setup|Profile preferences|site exceptions|fixed window appearance' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

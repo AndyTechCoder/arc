@@ -1378,6 +1378,14 @@
 /* A 1× panel snaps the same SF glyphs to whole pixels. The Space
    heading and tab label need different tracking at this density. */
 @media (resolution < 1.5dppx) {
+  /* Arc's single-density empty address hint uses the same baseline
+     as a host but a lighter, more openly spaced face. */
+  .mac .sidebar .address.empty .address-body span {
+    -webkit-font-smoothing: auto;
+    font-weight: 490;
+    letter-spacing: 0.02px;
+    color: rgb(var(--rgb) / 0.31);
+  }
   .mac .space-name {
     font-weight: 606;
     letter-spacing: -0.0086em;

@@ -215,6 +215,24 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     throw new SwitchError('Review the selected site exceptions again.')
   if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
     throw new SwitchError('Review the selected search engines again.')
+  if (
+    choice.pausedSearches !== undefined &&
+    !only(
+      choice.pausedSearches,
+      choice.categories.includes('profile')
+        ? selected.flatMap((p) =>
+            (p.summary.searchShortcuts ?? [])
+              .filter(
+                (site) =>
+                  !site.inactive &&
+                  !(site.defaultCandidate && choice.defaultSearchProfiles?.includes(p.id)),
+              )
+              .map((site) => site.id),
+          )
+        : [],
+    )
+  )
+    throw new SwitchError('Review the selected Site Search shortcuts again.')
   if (plan.detached.length) {
     const assignments = choice.spaceTargets
     if (
@@ -373,6 +391,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   }
   const resumePins = new Set(Object.values(choice.resumePins ?? {}).flat())
   const approvedContent = new Set(choice.contentRules)
+  const pausedSearches = new Set(choice.pausedSearches)
   const approvedSites = new Set(choice.littleSites)
   const littleSites = new Map<ID, string[]>()
   const choices = new Map<ID, CommandChoice[]>()
@@ -396,6 +415,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   for (const p of selected) {
     const profile = newProfile(switchCopyName(p, choice))
     profile.id = p.id
+    let pausedSearchCount = 0
     if (use('profile')) {
       if (p.profile.changes.icon) delete profile.avatarIndex
       Object.assign(profile, p.profile.changes)
@@ -403,11 +423,16 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       // user decision, including the case where every site was removed.
       if (p.tables.hasSearchList) profile.searches = []
       for (const site of p.tables.searches) {
+        const paused = pausedSearches.has(site.id)
         const entry = validateSearch(profile, {
           ...site,
+          ...(paused && { inactive: true }),
           id: profile.searches.find((s) => s.keyword === site.keyword)?.id ?? site.id,
         })
-        if (typeof entry !== 'string') upsertSearch(profile, entry)
+        if (typeof entry !== 'string') {
+          upsertSearch(profile, entry)
+          if (paused) pausedSearchCount++
+        }
       }
       // Apply the reviewed set together so exchanged shortcuts survive.
       if (p.tables.engineAliases.length)
@@ -489,6 +514,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       id: p.id,
       searchOrigin: profile.defaultSearchId ? p.profile.defaultSearch?.origin : undefined,
       ...(approved?.length && { contentRuleCount: approved.length }),
+      ...(pausedSearchCount && { pausedSearchCount }),
       ...(choice.reviewCookieProfiles?.includes(p.id) && { cookieReview: p.profile.cookieReview }),
       archiveHours: use('profile') ? p.summary.archiveHours : undefined,
       downloadFolder: use('profile') ? p.profile.downloadFolder : undefined,
