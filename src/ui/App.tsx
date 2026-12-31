@@ -243,7 +243,10 @@ export function App() {
       })
     }
   }, [shield, commandBar])
-  const empty = !primary && colors.dark && !little && !drafting
+  // The card follows View → Appearance even when an imported Space
+  // fixes its window material. The standard private card stays graphite.
+  const darkCard = appearanceDark || privatePalette
+  const empty = !primary && darkCard && !little && !drafting
   const blend = useSpaceBlend(
     root,
     space.id,
@@ -251,7 +254,7 @@ export function App() {
     target && destination
       ? {
           colors: destination,
-          empty: destination.dark && !current({ ...state, spaceId: target.id }).primary,
+          empty: darkCard && !current({ ...state, spaceId: target.id }).primary,
         }
       : undefined,
     data.settings.animations && !drafting && !settings && !little && !state.intro,

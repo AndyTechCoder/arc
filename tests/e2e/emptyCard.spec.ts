@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace } from '../../src/shared/workspace'
 import { test, expect, mod, type Desktop } from './browser'
 import { pick, applicationAction } from './nativeMenu'
 
@@ -229,4 +232,65 @@ test('an empty toolbar keeps the prompt centered between unavailable page contro
   await expect.poll(() => toolbar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
   await address.click()
   await expect(p.getByRole('combobox', { name: /Search or Enter URL/ })).toBeFocused()
+})
+
+test('the empty page follows browser appearance across Spaces with a fixed window appearance', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.toolbar = false
+  data.settings.appearance = 'light'
+  data.items = {}
+  const [personal, work] = data.spaces
+  personal.pinned = []
+  personal.activeId = null
+  personal.theme = {
+    ...personal.theme,
+    appearance: 'dark',
+    contentAppearance: 'dark',
+    intensity: 1,
+    grain: 0,
+    colors: ['#17334c'],
+  }
+  work.theme = {
+    ...work.theme,
+    appearance: 'light',
+    contentAppearance: 'light',
+    intensity: 1,
+    grain: 0,
+    colors: ['#fbecc3'],
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const root = p.locator('.app')
+  const card = p.locator('.panes>.empty-page')
+  const field = card.getByRole('button', { name: 'Search or Enter URL…' })
+  const lift = p.locator('.empty-lift')
+  await expect(card).toBeVisible()
+  await applicationAction(d, 'toolbar')
+  await expect(field).toBeVisible()
+  await expect(root).toHaveClass(/\bdark\b/)
+  await expect(root).toHaveClass(/\blight-ink\b/)
+  await d.snap(info.outputPath('empty-light-over-dark.png'))
+  await expect(lift).toHaveCount(0)
+  await expect(field).toHaveCSS('color', 'rgba(0, 0, 0, 0.6)')
+  const first = await colors(d)
+  expect(first[0][0]).toBeGreaterThan(168)
+  await applicationAction(d, 'dark')
+  await expect(lift).toBeVisible()
+  await expect(field).toHaveCSS('color', 'rgba(255, 255, 255, 0.75)')
+  await expect.poll(async () => (await colors(d))[0][0]).toBeLessThan(80)
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(root).not.toHaveClass(/\bdark\b/)
+  await expect(p.locator('.space-blend')).toHaveCount(0)
+  await expect(lift).toHaveCount(1)
+  await expect(field).toHaveCSS('color', 'rgba(0, 0, 0, 0.75)')
+  await d.snap(info.outputPath('empty-dark-over-light.png'))
+  await expect.poll(async () => (await colors(d))[0][2]).toBeLessThan(225)
+  await applicationAction(d, 'light')
+  await expect(lift).toHaveCount(0)
+  await expect.poll(async () => (await colors(d))[0][2]).toBeGreaterThan(230)
 })

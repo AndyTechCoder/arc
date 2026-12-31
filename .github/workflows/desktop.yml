@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac URL counts, extension events, worker search and switching with History
+      - name: Measure Mac search hint weight and check empty pages across fixed Spaces and Incognito
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts historyImport.spec.ts historySearch.spec.ts extensionHistory.spec.ts routing.spec.ts -g 'Switch from Arc during setup|historyImport.spec.ts|historySearch.spec.ts|extensionHistory.spec.ts|routed typed address' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test emptyCard.spec.ts incognito.spec.ts appPreview.spec.ts addressSample.spec.ts -g 'emptyCard.spec.ts|incognito.spec.ts|three-column Calendar|measure the Mac sidebar search' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
