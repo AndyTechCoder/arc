@@ -484,6 +484,7 @@ test('Space destinations in Actions follow the live tab and respect the other Pr
     await expect(focus.locator('[data-system-symbol="commandFocus"]')).toHaveCount(1)
   }
   await unpin.scrollIntoViewIfNeeded()
+  await expect(pin.locator('.target-glyph .symbol-mark')).toHaveCSS('opacity', '1')
   await d.snap(info.outputPath('actions-space-targets.png'))
   await unpin.click()
   await expect(field).toBeHidden()

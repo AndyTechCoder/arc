@@ -720,6 +720,17 @@
     mask-size: 105.5%;
   }
 }
+.centered.bar-dark .result:not(.selected) .move-target {
+  background: rgb(255 255 255 / 0.048);
+}
+.centered.bar-dark .result:not(.selected) .move-target strong {
+  color: rgb(255 255 255 / 0.64);
+}
+.centered.bar-dark .result:not(.selected) .target-glyph .symbol-mark,
+.centered.bar-dark .result:not(.selected) .target-dot {
+  color: rgb(255 255 255 / 0.92);
+  opacity: 1;
+}
 .centered.bar-dark .result.selected .target-glyph .symbol-mark {
   color: #b8b8b8;
   opacity: 0.68;
