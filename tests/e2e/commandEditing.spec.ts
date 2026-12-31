@@ -1,5 +1,5 @@
 import { test, expect, mod, primary, type Desktop } from './browser'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, focusNativeWindow } from './nativeMenu'
 import { sampleCommandLabels } from './commandLabels'
 import { activePage, tabById } from '../../src/shared/workspace'
 
@@ -712,7 +712,19 @@ test('Copy URL removes escaped trackers from text and Mac links and leaves the l
     })
     expect(contents).toMatchObject({ declared: true, link: { url } })
     expect(JSON.stringify(contents)).not.toContain('Budget')
-    const change = await d.page.evaluate(() => window.arc.request('pasteURLHint', undefined))
+    // A native link on the pasteboard does not turn on the optional hint.
+    const hint = () => d.page.evaluate(() => window.arc.request('pasteURLHint', undefined))
+    expect(await hint()).toBeNull()
+    await d.open('arc://settings/system')
+    const offer = d.page.getByRole('switch', { name: 'Offer Paste and Go', exact: true })
+    await expect(offer).toHaveAttribute('aria-checked', 'false')
+    await offer.click()
+    await expect(offer).toHaveAttribute('aria-checked', 'true')
+    await d.page.evaluate(() => window.arc.request('command', { id: 'close' }))
+    await expect(offer).toHaveCount(0)
+    await focusNativeWindow(d, d.page)
+    await d.ready(title)
+    const change = await hint()
     expect(typeof change).toBe('number')
     expect(await d.page.evaluate((change) => window.arc.request('pasteURL', { change }), change!)).toBe(
       url,

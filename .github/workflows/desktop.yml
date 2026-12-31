@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac autoplay and native hover event order
+      - name: Verify Mac link timing, Copy URL opt-in and window playback
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test preloading.spec.ts autoplay.spec.ts backgroundPage.spec.ts media.spec.ts -g 'muted video can autoplay|preloading warms|mini player follows real audio|Command-clicked videos' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandEditing.spec.ts preloading.spec.ts pasteAndGo.spec.ts handoff.spec.ts autoplay.spec.ts -g 'muted video can autoplay|preloading warms|Copy URL removes escaped|Arc starts with no automatic Paste|holding Command over New Tab|regular windows pass the current recording' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -1,6 +1,7 @@
 import { shortcutCode } from '../shared/shortcutCode'
 import { webFontPreferences } from '../shared/pageFonts'
 import { documentDefaults } from '../shared/pageDefaults'
+import { playAfterHandoff } from './playbackHandoff'
 import { bindScriptFonts } from './pageFonts'
 import { extensionFonts } from './extensionFonts'
 import { monitorCPU } from '../shared/backgroundCPU'
@@ -74,7 +75,7 @@ import { attachDiscard, deferNavigation, reserveDiscard, resumeDiscarded } from 
 import { startNavigation, forgetNavigationEntry, stepPageHistory } from './navigationGuest'
 import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
-import { linkPreloading } from './linkPreloading'
+import { hoveringOrigin, linkPreloading } from './linkPreloading'
 import { guestPreferences, launches, type Launch } from './guestInfo'
 import { appKit } from './appKit'
 import { toggleCaretBrowsing } from './caretBrowsing'
@@ -170,34 +171,33 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   const id = guest.id
   const embedded = guest.getType() === 'webview'
-  const trace = (mark: string) => {
-    const owner=globalThis as typeof globalThis & { linkSample?:string[] }
-    ;(owner.linkSample ??=[]).push(Math.round(performance.now())+' '+id+' '+mark)
-  }
-  const preload = linkPreloading(guest.session, () => {
-    const ctx = owner()
-    const info = guestPreferences.get(id)
-    const source = launches.get(guest)
-    trace('can/active/visible/peek/source/browser/shield/bar/focus/owns '+[info?.canPreload,info?.active,info?.visible,info?.peekPage,!!source,ctx.options.mode==='browser',ctx.shieldPages,ctx.commandBarShield!==undefined,ctx.window.isFocused(),source&&ownsPage(ctx,source)].map(x=>Number(!!x)).join(''))
-    if (
-      !info?.canPreload ||
-      !info.active ||
-      !info.visible ||
-      info.peekPage ||
-      !source ||
-      ctx.options.mode !== 'browser' ||
-      ctx.shieldPages ||
-      ctx.commandBarShield !== undefined ||
-      ctx.window.isDestroyed() ||
-      !ctx.window.isFocused() ||
-      guest.isDestroyed() ||
-      !ownsPage(ctx, source)
-    )
-      return
-    const level = ctx.store.data.profiles.find((p) => p.id === source.profileId)?.preloadPages
-    if (level !== 'standard' && level !== 'extended') return
-    return { level, page: guest.getURL() }
-  })
+  const preload = linkPreloading(
+    guest.session,
+    () => {
+      const ctx = owner()
+      const info = guestPreferences.get(id)
+      const source = launches.get(guest)
+      if (
+        !info?.canPreload ||
+        !info.active ||
+        !info.visible ||
+        info.peekPage ||
+        !source ||
+        ctx.options.mode !== 'browser' ||
+        ctx.shieldPages ||
+        ctx.commandBarShield !== undefined ||
+        ctx.window.isDestroyed() ||
+        !ctx.window.isFocused() ||
+        guest.isDestroyed() ||
+        !ownsPage(ctx, source)
+      )
+        return
+      const level = ctx.store.data.profiles.find((p) => p.id === source.profileId)?.preloadPages
+      if (level !== 'standard' && level !== 'extended') return
+      return { level, page: guest.getURL() }
+    },
+    (origin) => hoveringOrigin(guest, origin),
+  )
   let point: Events['linkPoint'] | undefined
   let hovering = false
   let queued: NodeJS.Timeout | undefined
@@ -222,12 +222,10 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   guest.on('before-input-event', preload.cancel)
   guest.on('update-target-url', (_, url) => {
     hovering = !!webURL(url)
-    trace('target '+(/^https:\/\/(off|away|brief|docs|local)\.example\.(?:org|com)\//.exec(url)?.[1]??(url?'link':'empty')))
     preload.target(url)
     notify()
   })
   return (input: Electron.MouseInputEvent) => {
-    trace('input '+input.type+' '+input.x+'/'+input.y)
     if (input.type === 'mouseLeave') return forget()
     if (input.type !== 'mouseMove') return preload.cancel()
     preload.move()
@@ -1044,6 +1042,10 @@ export async function operateGuest(
   const guest = ownedGuest(ctx, id)
   const history = guest.navigationHistory
   switch (op) {
+    case 'playAfterHandoff':
+      if (ctx.window.isFocused() && guestPreferences.get(id)?.active)
+        await playAfterHandoff(guest, expectedURL)
+      break
     case 'pictureInPicture': {
       const cancel = markPlayerOrigin(guest, playerOrigin)
       if (!(await picture(guest, 'toggle'))) {

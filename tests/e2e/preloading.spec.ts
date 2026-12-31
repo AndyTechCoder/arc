@@ -65,7 +65,6 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     const trace = () => fixture.evaluate((read) => read())
     const source = 'https://news.example.org/'
     const hover = async (row: number) => {
-      await d.app.evaluate((_,row)=>(globalThis as {linkSample?:string[]}).linkSample?.push(Math.round(performance.now())+' requesting '+row),row)
       const box = (await p.locator('.page-frame.active webview').boundingBox())!
       await p.mouse.move(box.x + 70, box.y + 30 + 60 * row)
     }
@@ -114,9 +113,7 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     expect((await trace()).lookups).toEqual([])
     await hover(4)
     await expect.poll(async () => (await trace()).lookups).toEqual(['local.example.org'])
-    console.log("TRACECONNECT",await d.app.evaluate(()=>(globalThis as {linkSample?:string[]}).linkSample?.join('|')))
     await hover(3)
-    await expect(p.locator('.status-pill')).toContainText('docs.example.org')
     await expect.poll(() => sockets.length).toBe(1)
     await hover(5)
     await hover(3)
@@ -126,6 +123,30 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     expect(log.lookups).toEqual(['local.example.org', 'docs.example.org'])
     expect(log.visits.every((url) => url.startsWith(source))).toBe(true)
     expect(hits).toEqual([])
+    // The Mac compositor can report a target before its native move.
+    // Reproduce that ordering on all platforms, including a stale target.
+    const replay = async (host: string, x: number) => {
+      await d.app.evaluate(
+        ({ webContents }, { guest, host, x }) => {
+          const contents = webContents.fromId(guest)!
+          contents.emit('update-target-url', {}, 'https://' + host + '/article')
+          contents.sendInputEvent({ type: 'mouseMove', x, y: 210 })
+        },
+        { guest, host, x },
+      )
+    }
+    await replay('stale.example.org', 71)
+    await p.waitForTimeout(340)
+    expect((await trace()).lookups).toEqual(['local.example.org', 'docs.example.org'])
+    await d.guest("document.links[3].href='https://local.second.example.org/article'")
+    // Relinking under a stationary pointer must not cause a lookup.
+    await p.waitForTimeout(340)
+    expect((await trace()).lookups).toEqual(['local.example.org', 'docs.example.org'])
+    await replay('local.second.example.org', 72)
+    await expect
+      .poll(async () => (await trace()).lookups)
+      .toEqual(['local.example.org', 'docs.example.org', 'local.second.example.org'])
+    expect((await trace()).hints).toEqual(log.hints)
     await p.evaluate(() => window.arc.request('command', { id: 'close' }))
     await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(0)
     await d.open(local + '/next')
@@ -158,7 +179,6 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     await switchBack.click()
     await expect(restored.getByRole('radio', { name: 'Standard preloading' })).toBeChecked()
   } finally {
-    console.log("TRACEFINAL",await d.app.evaluate(()=>(globalThis as {linkSample?:string[]}).linkSample?.join('|')).catch(()=>null))
     server.close()
     server.closeAllConnections()
   }

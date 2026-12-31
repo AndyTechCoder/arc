@@ -131,6 +131,7 @@ export interface Bootstrap extends Snapshot {
 }
 
 export type GuestOp =
+  | 'playAfterHandoff'
   | 'exitPlayer'
   | 'pictureInPicture'
   | 'back'
@@ -907,6 +908,7 @@ export interface Events {
   appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent' | 'legacyScrollers' | 'macOSMajor'>
   performanceNotice: import('./backgroundCPU').PerformanceNotice
   toast: string
+  playbackBlocked: { guestId: number; pageId: ID }
   historyTravel: number | null
   scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'
   swipe: { direction: 'left' | 'right'; x: number; y: number }

@@ -938,6 +938,15 @@ async function start() {
       })
   })
   on('toast', (message) => toast(message))
+  on('playbackBlocked', ({ guestId, pageId }) => {
+    const active = () => current().page?.id === pageId && current().status?.guestId === guestId
+    if (!active()) return
+    const expectedURL = current().page?.url
+    toast('Playback paused', 'Resume', () => {
+      if (active())
+        void request('guest', { id: guestId, op: 'playAfterHandoff', expectedURL }).catch(notifyError)
+    })
+  })
   on('performanceNotice', offerPerformanceReview)
   on('fullscreen', ({ active, remind }) => {
     update((s) => {

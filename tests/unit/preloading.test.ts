@@ -118,3 +118,47 @@ test('the speculative connection budget expires and stays local to the partition
   await over(one.session, 0)
   assert.equal(one.warmed.length, 7)
 })
+
+test('a late native move can warm only a still-hovered link after the pointer settles', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { session, hosts, warmed } = fixture()
+  const checked: string[] = []
+  let hovered = false
+  const link = linkPreloading(
+    session,
+    () => ({ level: 'standard', page }),
+    async (origin) => {
+      checked.push(origin)
+      return hovered
+    },
+  )
+  const settle = async (ms = 200) => {
+    t.mock.timers.tick(ms)
+    await new Promise<void>((ok) => setImmediate(ok))
+  }
+  // Focus alone, an expired target and an unrelated move all stay local.
+  link.target(target)
+  await settle(400)
+  link.move()
+  await settle()
+  assert.deepEqual(checked, [])
+  link.cancel()
+  link.target(target)
+  await settle(130)
+  link.move()
+  await settle()
+  assert.deepEqual(checked, ['https://photos.example.org'])
+  assert.deepEqual(hosts, [])
+  hovered = true
+  link.cancel()
+  link.target(target)
+  await settle(130)
+  link.move()
+  await settle(140)
+  link.move()
+  await settle(199)
+  assert.deepEqual(hosts, [])
+  await settle(1)
+  assert.deepEqual(hosts, ['photos.example.org'])
+  assert.deepEqual(warmed, ['https://photos.example.org'])
+})

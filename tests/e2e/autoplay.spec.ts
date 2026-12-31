@@ -29,7 +29,8 @@ test('muted video can autoplay while sound and Web Audio wait for a real interac
     await d.skip()
     const address = server.address()
     if (!address || typeof address === 'string') throw Error('Missing fixture address')
-    await d.open('http://127.0.0.1:' + address.port + '/room')
+    const room = 'http://127.0.0.1:' + address.port + '/room'
+    await d.open(room)
     // Desktop.ready() grants user activation when querying the title.
     const read = (script: string) =>
       d.page
@@ -39,6 +40,12 @@ test('muted video can autoplay while sound and Web Audio wait for a real interac
     await expect.poll(() => read('document.title')).toBe('Listening room')
     await expect.poll(() => read('film.currentTime')).toBeGreaterThan(0)
     expect(await read('window.starting')).toBe('NotAllowedError')
+    // A stale Resume click without a matching blocked handoff cannot
+    // grant activation, even if the new document has the same URL.
+    await d.page.locator('.page-frame.active webview').evaluate(async (node, expectedURL) => {
+      const id = (node as Electron.WebviewTag).getWebContentsId()
+      await window.arc.request('guest', { id, op: 'playAfterHandoff', expectedURL })
+    }, room)
     expect(
       await read('[window.prompted,navigator.userActivation.hasBeenActive,sound.paused,context.state]'),
     ).toEqual([false, false, true, 'suspended'])
