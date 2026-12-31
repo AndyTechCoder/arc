@@ -5198,3 +5198,9 @@ A native tab can deliver its first video frame and stop updating without reporti
 The [Peek tests](../tests/e2e/peek.spec.ts) freeze the first frame, change the page color and check the new image, live handoff, final cleanup and clipping during the spring. The [native page tests](../tests/e2e/nativePages.spec.ts) also hold back the entire video during a reconnect. These recovery timings come from testing this renderer.
 
 The [Cast fixture](../tests/fixtures/castRoom.ts) now uses the same [Electron bundling settings](../scripts/electron-target.json) as the app, including the loader for built-in site icons. The Little Arc download test waits for the first chunk before pausing and comparing both windows.
+
+### 0.138.0 · Pinned tab navigation and Developer Mode
+
+The [2× pinned tab comparison](https://github.com/crabrowser/cra/issues/139) puts the navigation slash 4 pt past the favicon in a 4 × 15 pt box. The [sidebar](../src/ui/sidebar/sidebar.css) draws it with a rounded 2 pt stroke at 30% opacity. A resting Retina label now ends 10 pt from the row edge, with the [trailing controls](https://github.com/crabrowser/cra/issues/243) retaining their separate spacing.
+
+The [hover report](https://github.com/crabrowser/cra/issues/189) estimates 160 ms for the title slide and subtitle fade. Holding Command changes the words in place. In Developer Mode, the host and port now also appear on pins inside folders. Hovering the favicon replaces that line while the title stays at the same height. A live pull request that shows its author keeps that byline. The [desktop measurements](../tests/e2e/sidebarDetails.spec.ts) cover both transitions, the marker, the nested row and reduced motion.

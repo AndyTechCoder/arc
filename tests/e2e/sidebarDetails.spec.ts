@@ -1042,3 +1042,131 @@ test('closed folders share the Space symbol tint and keep their two panels on th
     await session.detach()
   }
 })
+
+test('a pinned tab marks navigation with a slash and slides its title for the reset preview', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.settings.appearance = 'dark'
+  data.settings.animations = true
+  data.settings.sidebarWidth = 229
+  data.onboarded = true
+  data.profiles[0].dismissedFavorites = true
+  const space = data.spaces[0]
+  space.theme = {
+    ...emptyTheme,
+    appearance: 'dark',
+    colors: ['#2c2c2c'],
+    intensity: 1,
+    palette: primaryPalette('#000000'),
+  }
+  const pos = { spaceId: space.id, zone: 'pinned' as const }
+  const away = openTab(data, 'https://docs.example/page', pos, 'Developer bar: Console logs', false)
+  away.sleeping = true
+  away.pages[0].home = { url: 'https://docs.example/home', title: 'Docs' }
+  const folder = newFolder('Project')
+  space.pinned.push(folder.id)
+  data.items[folder.id] = folder
+  const child = openTab(data, d.url + 'next', { ...pos, folderId: folder.id })
+  child.pages[0].home = { url: d.url, title: 'Home' }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Italian Gardens')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  // Start far enough from 229 pt to cross the handle's drag threshold.
+  await d.resizeSidebar(245)
+  await d.resizeSidebar(229)
+  await p.mouse.move(400, 326)
+  const pin = p.locator('.side-row.away:not(.developer)')
+  const nested = p.locator('.side-row.away.current.developer')
+  const label = pin.locator('.row-title')
+  const icon = pin.locator('.return-pin')
+  const subtitle = pin.locator('.pin-subtitle')
+  const host = nested.locator('.row-title small')
+  await expect(label).toHaveText('Developer bar: Console logs')
+  await expect(host).toHaveText(new URL(d.url).host)
+  await expect(nested.locator('.developer-outline')).toHaveCount(1)
+  const session = await p.context().newCDPSession(p)
+  try {
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      mobile: false,
+      width: 1024,
+      height: 640,
+      deviceScaleFactor: 2,
+    })
+    await expect.poll(() => p.evaluate(() => devicePixelRatio)).toBe(2)
+    await pin.evaluate(async (row) => {
+      await Promise.allSettled(row.getAnimations().map((anim) => anim.finished))
+    })
+    const bounds = (await pin.boundingBox())!
+    expect(bounds).toMatchObject({ x: 8, width: 213, height: 36 })
+    expect(await nested.boundingBox()).toMatchObject({ x: 24, width: 197, height: 36 })
+    const slash = pin.locator('.pin-slash')
+    await expect(slash).toHaveCSS('color', 'rgba(255, 255, 255, 0.3)')
+    expect(await slash.boundingBox()).toEqual({ x: 38, y: bounds.y + 10.5, width: 4, height: 15 })
+    const title = (await label.boundingBox())!
+    expect(title.x).toBe(44)
+    expect(bounds.x + bounds.width - title.x - title.width).toBe(8)
+    await expect(label).toHaveCSS('padding-right', '2px')
+    const png = await sidebarPixels(d, session, 2, 229, 140, bounds.y - 5)
+    await writeFile(info.outputPath('away-pin-2x.png'), Buffer.from(png, 'base64'))
+    // Listen from before pointer entry so even a busy host that skips
+    // animation frames can confirm both directions ran.
+    const moves = await pin.evaluateHandle((row) => {
+      const events: string[] = []
+      row.addEventListener('transitionrun', (event) => {
+        if (!(event instanceof TransitionEvent) || !(event.target instanceof Element)) return
+        if (event.target.matches('.row-title') && event.propertyName === 'transform')
+          events.push('title')
+        if (event.target.matches('.pin-subtitle') && event.propertyName === 'opacity')
+          events.push('subtitle')
+      })
+      return events
+    })
+    await expect(label).toHaveCSS('transition-duration', '0.16s')
+    await expect(subtitle).toBeHidden()
+    await icon.hover()
+    await expect(label).toHaveCSS('transform', 'matrix(1, 0, 0, 1, -2, -6)')
+    await expect(subtitle).toHaveCSS('opacity', '0.58')
+    await expect(slash).toHaveCSS('opacity', '0')
+    await expect(pin.locator('.row-close')).toBeHidden()
+    expect(await subtitle.boundingBox()).toMatchObject({
+      x: 44,
+      y: bounds.y + 20.5,
+      width: 167,
+      height: 12,
+    })
+    await label.hover()
+    await expect(label).toHaveCSS('transform', 'none')
+    await expect(subtitle).toBeHidden()
+    await expect(slash).toHaveCSS('opacity', '1')
+    const button = (await pin.locator('.row-close').boundingBox())!
+    const body = (await label.boundingBox())!
+    expect(button.x - body.x - body.width).toBe(13)
+    expect(await moves.evaluate((events) => events.slice().sort())).toEqual([
+      'subtitle',
+      'subtitle',
+      'title',
+      'title',
+    ])
+    await moves.dispose()
+    // The compact two-line variant trades the host for the action in
+    // place. Reduced Motion also needs the same final positions.
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    const childLabel = nested.locator('.row-title')
+    const y = (await childLabel.boundingBox())!.y
+    await nested.locator('.return-pin').hover()
+    await expect(host).toBeHidden()
+    await expect(nested.locator('.pin-subtitle')).toBeVisible()
+    expect((await childLabel.boundingBox())!.y).toBe(y)
+    await p.mouse.move(400, 326)
+    await expect(host).toBeVisible()
+    await expect(nested.locator('.pin-subtitle')).toBeHidden()
+    expect((await childLabel.boundingBox())!.y).toBe(y)
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+  }
+})

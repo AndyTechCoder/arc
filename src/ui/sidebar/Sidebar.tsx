@@ -630,17 +630,17 @@ function PinIcon({
   icon?: string
   inactive: boolean
 }) {
-  const [hover, setHover] = useState<'reset' | 'separate'>()
+  const [hover, setHover] = useState(false)
+  const [separate, setSeparate] = useState(false)
   useEffect(() => {
     if (!hover) return
-    const modifier = (e: globalThis.KeyboardEvent) =>
-      setHover(e.metaKey || e.ctrlKey ? 'separate' : 'reset')
-    const leave = () => setHover(undefined)
+    const modifier = (e: globalThis.KeyboardEvent) => setSeparate(e.metaKey || e.ctrlKey)
+    const leave = () => setHover(false)
     const start = window.arc.on('shortcutPress', (key) => {
-      if (key === 'Meta' || key === 'Control') setHover('separate')
+      if (key === 'Meta' || key === 'Control') setSeparate(true)
     })
     const stop = window.arc.on('shortcutRelease', (key) => {
-      if (key === 'Meta' || key === 'Control') setHover('reset')
+      if (key === 'Meta' || key === 'Control') setSeparate(false)
     })
     window.addEventListener('keydown', modifier, true)
     window.addEventListener('keyup', modifier, true)
@@ -652,7 +652,7 @@ function PinIcon({
       window.removeEventListener('keyup', modifier, true)
       window.removeEventListener('blur', leave)
     }
-  }, [!!hover])
+  }, [hover])
   function reset(e: MouseEvent) {
     e.stopPropagation()
     if (e.metaKey || e.ctrlKey) separatePinned(id)
@@ -661,27 +661,36 @@ function PinIcon({
       focusTab(id)
     }
   }
-  const label = hover === 'separate' ? 'Separate From Pinned Tab' : 'Back to Pinned URL'
+  const back = 'Back to Pinned URL'
+  const label = separate ? 'Separate From Pinned Tab' : back
   return (
-    <button
-      className="row-icon return-pin"
-      aria-label={label}
-      onMouseEnter={(e) => setHover(e.metaKey || e.ctrlKey ? 'separate' : 'reset')}
-      onMouseLeave={() => setHover(undefined)}
-      onClick={reset}
-    >
-      {hover === 'reset' ? (
-        <Favicon placeholder {...(page.home ?? page)} icon={icon} />
-      ) : (
-        <InactiveIcon inactive={inactive}>
-          <Favicon placeholder {...page} />
-        </InactiveIcon>
-      )}
-      <span className="pin-slash" aria-hidden>
-        /
+    <>
+      <button
+        className="row-icon return-pin"
+        aria-label={hover ? label : back}
+        data-preview={hover || undefined}
+        onMouseEnter={(e) => {
+          setSeparate(e.metaKey || e.ctrlKey)
+          setHover(true)
+        }}
+        onMouseLeave={() => setHover(false)}
+        onClick={reset}
+      >
+        {hover && !separate ? (
+          <Favicon placeholder {...(page.home ?? page)} icon={icon} />
+        ) : (
+          <InactiveIcon inactive={inactive}>
+            <Favicon placeholder {...page} />
+          </InactiveIcon>
+        )}
+        <svg className="pin-slash" width="4" height="15" viewBox="0 0 4 15" aria-hidden>
+          <path d="M1 14 3 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </button>
+      <span className="pin-subtitle truncate" aria-hidden>
+        {label}
       </span>
-      {hover && <span className="pin-subtitle">{label}</span>}
-    </button>
+    </>
   )
 }
 
@@ -841,7 +850,7 @@ function Row({
       ? (item.pages.find((p) => !p.muted && s.awake[p.id]?.audible) ?? item.pages.find((p) => p.muted))
       : (page.muted || status?.audible) && page)
   const icon = item.icon
-  const dev = today && page && developer(page, s)
+  const dev = page && !byline && developer(page, s)
   const classes = [
     'side-row',
     selected ? 'current' : '',
@@ -1537,8 +1546,7 @@ export function DragPreview() {
         ).frame(0, devicePixelRatio).width
       : undefined
   const page = item.kind === 'tab' ? activePage(item) : undefined
-  const developerPage = page && developer(page, s)
-  const dev = developerPage && locate(s.data, item.id, s.spaceId)?.zone === 'today'
+  const dev = page && developer(page, s)
   const tile = s.drag.tileWidth ?? targetWidth
   const icon = page ? (
     <Favicon placeholder {...page} icon={item.icon ?? page.pane?.icon} />
@@ -1575,7 +1583,7 @@ export function DragPreview() {
             {titleOf(item)}
             {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
           </span>
-          {developerPage && ids.length === 1 && current(s).tab?.id === item.id && <DeveloperHighlight />}
+          {dev && ids.length === 1 && current(s).tab?.id === item.id && <DeveloperHighlight />}
           {ids.length === 1 && page && (
             <span className="drag-close" aria-hidden>
               <ArchiveIcon keep={!!page.home} />
