@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace } from '../../src/shared/workspace'
-import { test, expect, mod, type Desktop } from './browser'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import { sampleEntrance } from './entrance'
 import { applicationAction, pick } from './nativeMenu'
 
@@ -40,6 +40,10 @@ async function pin(d: Desktop, url: string) {
 
 async function fixture(d: Desktop, body = '') {
   await d.skip()
+  return interceptPreview(d, body)
+}
+
+async function interceptPreview(d: Desktop, body: string) {
   const id = (await d.snapshot()).profiles[0].id
   await d.app.evaluate(
     ({ session }, { id, body }) => {
@@ -803,3 +807,82 @@ for (const [service, home] of [
     },
   )
 }
+
+test('a three-column Calendar Favorite lines up with its preview on the 349-point sidebar', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  data.items = {}
+  space.pinned = []
+  space.activeId = null
+  space.name = 'test'
+  space.collapsed = true
+  openTab(
+    data,
+    'https://pin.example.org/',
+    { spaceId: space.id, zone: 'pinned' },
+    'Pin',
+    false,
+  ).sleeping = true
+  space.theme = { ...space.theme, colors: ['#fbecc3'], appearance: 'light', grain: 0, intensity: 1 }
+  data.settings.toolbar = false
+  data.settings.sidebarWidth = 349
+  data.settings.appearance = 'light'
+  data.settings.googleCalendarPreview = true
+  data.onboarded = true
+  const favorites = [
+    mailBase + '#inbox',
+    calendarHome,
+    'https://app.slack.com/client',
+    'https://www.youtube.com/',
+    'https://preview.example.org/',
+    'https://departments.example.org/',
+    'https://scholar.google.com/',
+    'https://tasks.google.com/',
+    'https://example.net/',
+  ]
+  for (const [index, url] of favorites.entries()) {
+    const tab = openTab(data, url, { spaceId: space.id, zone: 'favorites', index }, '', false)
+    tab.sleeping = true
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await interceptPreview(d, '<div role="main"><div data-calendar-view></div></div>')
+  const p = d.page
+  await p.clock.setFixedTime(new Date(2030, 11, 25, 16, 42))
+  await p.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await d.resizeSidebar(349)
+  const tiles = p.locator('.favorite')
+  await expect(tiles).toHaveCount(9)
+  const tile = tiles.nth(1)
+  await tile.click()
+  await d.ready('Inbox')
+  await d.guestKey('W', [primary])
+  await expect(tile).not.toHaveClass(/\bcurrent\b/)
+  await p.mouse.move(656, 400)
+  await tile.hover()
+  const panel = p.getByRole('dialog', { name: 'Google Calendar Preview' })
+  await expect(panel.locator('.calendar-now')).toBeVisible()
+  await d.snap(info.outputPath('calendar-grid.png'))
+  const scale = await p.evaluate(() => devicePixelRatio)
+  const positions = await tiles.evaluateAll((elements) =>
+    elements.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return [x, y, width, height]
+    }),
+  )
+  const card = (await panel.boundingBox())!
+  if (scale === 1) {
+    for (let n = 0; n < 9; n++)
+      expect(positions[n]).toEqual([[8, 122, 235][n % 3], 90 + Math.floor(n / 3) * 55, 106, 47])
+    expect(card).toEqual({ x: 225, y: 134, width: 238, height: 255 })
+    const date = tile.locator('[data-tray-icon="calendar"]')
+    await expect(date).toHaveText('25')
+    expect(await date.boundingBox()).toEqual({ x: 168, y: 106, width: 14, height: 14 })
+  } else {
+    expect(positions.slice(0, 3).map((row) => row[0])).toEqual([8, 121.5, 235.5])
+    expect(card.x).toBeCloseTo(positions[1][0] + positions[1][2] - 3)
+  }
+})

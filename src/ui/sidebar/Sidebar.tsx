@@ -435,13 +435,19 @@ function Favorites() {
   const s = useUI()
   const { profile } = useListSelection()
   const ids = profile.favorites
-  const [actual, measure] = useState(innerWidth)
+  const [viewport, measure] = useState(() => ({ width: innerWidth, scale: devicePixelRatio }))
   useEffect(() => {
-    const resized = () => measure(innerWidth)
+    // Moving to a Retina display can change the scale without a resize.
+    const standard = matchMedia('(resolution: 1dppx)')
+    const resized = () => measure({ width: innerWidth, scale: devicePixelRatio })
     window.addEventListener('resize', resized)
-    return () => window.removeEventListener('resize', resized)
+    standard.addEventListener('change', resized)
+    return () => {
+      window.removeEventListener('resize', resized)
+      standard.removeEventListener('change', resized)
+    }
   }, [])
-  const width = Math.min(s.layout.sidebarWidth, actual / 2)
+  const width = Math.min(s.layout.sidebarWidth, viewport.width / 2)
   const drag = s.drag
   const slot = drag?.slot
   const order = slot !== undefined && drag ? favoriteDrop(ids, drag.ids[0] ?? '', slot).order : ids
@@ -486,7 +492,7 @@ function Favorites() {
       ) : (
         ids.map((id) => {
           const item = tabById(s.data, id)
-          const frame = grid.frame(order.indexOf(id))
+          const frame = grid.frame(order.indexOf(id), viewport.scale)
           return (
             item && (
               <div
@@ -1502,7 +1508,7 @@ export function DragPreview() {
       ? favoriteGrid(
           Math.min(s.layout.sidebarWidth, innerWidth / 2),
           count + (s.drag.tileWidth ? 0 : 1),
-        ).frame(0).width
+        ).frame(0, devicePixelRatio).width
       : undefined
   const page = item.kind === 'tab' ? activePage(item) : undefined
   const developerPage = page && developer(page, s)

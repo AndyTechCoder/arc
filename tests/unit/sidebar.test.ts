@@ -52,6 +52,18 @@ test('Favorite rows keep equal width across the 228 pt breakpoint and incomplete
   assert.deepEqual(favoriteGrid(347, 4).frame(1), { left: 85, top: 0, width: 76.75, height: 47 })
   assert.equal(favoriteGrid(347, 4).frame(3).left, 254.5)
   assert.equal(favoriteGrid(228, 5).slot(203, 95), 4)
+  const thirds = favoriteGrid(349, 9)
+  assert.deepEqual(
+    [0, 1, 2].map((i) => thirds.frame(i, 1).left),
+    [0, 114, 227],
+  )
+  assert.equal(thirds.frame(1, 1).width, 106)
+  assert.deepEqual(
+    [0, 1, 2].map((i) => thirds.frame(i, 2).left),
+    [0, 113.5, 227.5],
+  )
+  assert.equal(thirds.frame(1, 2).width, 341 / 3 - 8)
+  assert.equal(favoriteGrid(230, 4).frame(1, 1).width, 47.5)
   assert.deepEqual(favoriteDrop(['a', 'b', 'c', 'd'], 'b', 3), { order: ['a', 'c', 'd', 'b'], index: 4 })
   assert.deepEqual(favoriteDrop(['a', 'b', 'c', 'd'], 'e', 1), {
     order: ['a', 'e', 'b', 'c', 'd'],

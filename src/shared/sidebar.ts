@@ -58,11 +58,16 @@ export function favoriteGrid(width: number, count: number) {
   const columns = rows ? Math.ceil(count / rows) : 1
   const tileWidth = (width - 8) / columns - 8
   const height = rows ? rows * 55 - 8 : 0
-  function frame(i: number) {
+  function frame(i: number, scale = 2) {
+    // At 1×, round thirds independently from the original grid. At
+    // 349pt the visible tiles begin at 8, 122 and 235 and span 106px.
+    // Rounding half-point origins again shifts the last tile right.
+    const left = (i % columns) * (tileWidth + 8)
+    const thirds = columns === 3 && scale === 1
     return {
-      left: Math.round((i % columns) * (tileWidth + 8) * 2) / 2,
+      left: thirds ? Math.round(left) : Math.round(left * 2) / 2,
       top: Math.floor(i / columns) * 55,
-      width: tileWidth,
+      width: thirds ? Math.round(tileWidth) : tileWidth,
       height: 47,
     }
   }

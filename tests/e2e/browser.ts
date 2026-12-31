@@ -299,6 +299,21 @@ export class Desktop {
   async snapshot(): Promise<Workspace> {
     return this.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).data)
   }
+  // A window restored from the previous launch keeps its own width.
+  async resizeSidebar(target: number) {
+    const p = this.page
+    const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+    const width = Number(await grip.getAttribute('aria-valuenow'))
+    if (width !== target) {
+      const rect = (await grip.boundingBox())!
+      const x = rect.x + rect.width / 2
+      await p.mouse.move(x, 190)
+      await p.mouse.down()
+      await p.mouse.move(x + target - width, 190, { steps: 4 })
+      await p.mouse.up()
+    }
+    await expect(grip).toHaveAttribute('aria-valuenow', String(target))
+  }
   async open(url = this.url) {
     // Opening the Command Bar doesn't navigate the test window. A
     // startup navigation can still be pending in a guest. Wait for the
