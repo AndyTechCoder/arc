@@ -179,6 +179,7 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     await switchBack.click()
     await expect(restored.getByRole('radio', { name: 'Standard preloading' })).toBeChecked()
   } finally {
+    console.log("TRACEFINAL",await d.app.evaluate(()=>(globalThis as {linkSample?:string[]}).linkSample?.join('|')).catch(()=>null))
     server.close()
     server.closeAllConnections()
   }
