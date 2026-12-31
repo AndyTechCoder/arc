@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify edited engines and inactive shortcut menus in narrow panes and across restart
+      - name: Verify Cocoa mouse history, Live Calendar replies, Microsoft account changes and the search picker
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test searchEngines.spec.ts searchDiscovery.spec.ts arcSwitch.spec.ts searchProvider.spec.ts extensionManager.spec.ts historyPage.spec.ts commandActions.spec.ts pageMenu.spec.ts -g 'engine table|renaming a built|deleting a different|clicking the editor backdrop|Switch previews the custom search|both Site Search editors|a stale Site Search draft|deleting a discovery|visiting a search homepage|Pack extension uses|range selection can be|Manage Search Settings and|image search follows' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test appPreview.spec.ts searchPicker.spec.ts extensionSearch.spec.ts arcSwitch.spec.ts nativePages.spec.ts referrer.spec.ts edgeMotion.spec.ts linkPreview.spec.ts sidebarInput.spec.ts -g 'Outlook |cloud.microsoft calendar|Live Calendar|the Calendar grid|Join Meeting opens|restores the calendar choices|engine picker|picker shows|three search providers|search destination requires|previous Site Search|mouse history|Cocoa history|passive link label|clicking the exposed Mac border|a middle click on a page|side buttons take effect' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -327,6 +327,12 @@ test('native mouse history commands stay within the current page, even at the op
       ])
       return handled
     }, dir)
+  await d.guestKey('T', [primary])
+  await expect(d.page.locator('.command input')).toBeFocused()
+  expect(await mouse('backward')).toBe(true)
+  await d.page.keyboard.press('Escape')
+  await expect(d.page.locator('.command')).toHaveCount(0)
+  await d.ready('Italian Gardens')
   expect(await mouse('backward')).toBe(true)
   await d.ready('Around Rome')
   expect(await mouse('backward')).toBe(true)

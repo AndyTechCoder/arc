@@ -9,6 +9,7 @@ export interface CalendarRow {
   title?: string
   label?: string
   status?: string
+  response?: string
   color?: string
   id?: string
   links?: string[]
@@ -219,6 +220,39 @@ function eventColor(value?: string) {
   return '#6aabff'
 }
 
+type Reply = CalendarEvent['status']
+
+// A provider may expose both the event's state and the attendee's reply.
+// A confirmed event does not imply acceptance by this attendee, and a
+// canceled event can still carry their earlier "accepted" reply.
+function attendance(row: CalendarRow, label: string): Reply | undefined {
+  const reply = clean(row.response || '')
+  const status = clean(row.status || '')
+  if (
+    /\b(?:declined|cancelled|canceled|delegated|not[ _-]?attending|all[- ]day)\b/i.test(
+      [reply, status, label].join(' '),
+    )
+  )
+    return
+  const value = reply || status
+  if (/^none$/i.test(value)) return 'invited'
+  if (/\b(?:tentative(?:ly[ _-]?accepted)?|maybe)\b/i.test(value)) return 'tentative'
+  if (
+    /\b(?:invited|needs[ _-]?action|not[ _-]?responded|awaiting[ _-]?response|no[ _-]?response)\b/i.test(
+      value,
+    )
+  )
+    return 'invited'
+  if (/^(?:accepted|organizer)$/i.test(value)) return 'accepted'
+  // Preserve the label fallback when the block describes the event but
+  // has no attendee field. An unknown explicit RSVP is never a prompt.
+  if (reply) return 'invited'
+  if (/\b(?:tentative|maybe)\b/i.test(label)) return 'tentative'
+  if (/\b(?:invited|needs[ -]?action|not responded|awaiting response|no response)\b/i.test(label))
+    return 'invited'
+  return 'accepted'
+}
+
 export function calendarEvents(
   source: PreviewSource,
   rows: CalendarRow[],
@@ -228,19 +262,27 @@ export function calendarEvents(
   const today = new Date(now).setHours(0, 0, 0, 0)
   const tomorrow = new Date(now).setHours(24, 0, 0, 0)
   const known = new Map<string, CalendarEvent>()
+  const excluded = new Set<string>()
   for (const row of rows.slice(0, 600)) {
     if (row.allDay) continue
     const label = clean((row.label || '').slice(0, 1200))
-    const status = row.status || label
-    if (/\b(?:declined|cancelled|canceled|not attending|all[- ]day)\b/i.test(status + ' ' + label))
-      continue
     const parsed = times(row, label, now)
     if (!parsed || parsed.start >= tomorrow || parsed.end <= today) continue
     const title = clean((parsed.title || '').slice(0, 200)) || '(No title)'
     const key = JSON.stringify([row.id || title, parsed.start, parsed.end])
+    if (excluded.has(key)) continue
+    const status = attendance(row, label)
+    if (!status) {
+      // A day view and an agenda can both render this occurrence. A
+      // second copy without the response must not restore a declined call.
+      excluded.add(key)
+      known.delete(key)
+      continue
+    }
     const meeting = row.links?.slice(0, 12).map(meetingURL).find(Boolean)
     const existing = known.get(key)
     if (existing) {
+      if (status === 'invited' || existing.status === 'accepted') existing.status = status
       existing.meeting ??= meeting
       continue
     }
@@ -248,11 +290,7 @@ export function calendarEvents(
       start: parsed.start,
       end: parsed.end,
       title,
-      status: /\b(?:tentative|maybe)\b/i.test(status)
-        ? 'tentative'
-        : /\b(?:invited|needsaction|not responded|awaiting response|no response)\b/i.test(status)
-          ? 'invited'
-          : 'accepted',
+      status,
       color: eventColor(row.color),
       meeting,
       href: eventURL(source, row.id),

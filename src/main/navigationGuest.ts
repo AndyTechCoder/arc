@@ -5,10 +5,27 @@ import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { forgetTransfers, ownsPage, type Handoff } from './ownership'
 import { fromGuest, type WindowContext } from './windows'
+import { returningFromWarning } from './secureConnection'
 import { navigationSnapshot, ReadingPositions, type ScrollOffset } from './navigation'
 
 type Launch = Requests['prepareGuest'][0]
 const live = new WeakMap<WebContents, { profileId: string; positions: ReadingPositions }>()
+
+// Mouse buttons only move inside this document's Back/Forward list.
+// A caller that also supports returning to an opener handles false itself.
+export function stepPageHistory(guest: WebContents, direction: 'back' | 'forward') {
+  const history = guest.navigationHistory
+  if (direction === 'back' && history.canGoBack()) {
+    returningFromWarning(guest, history.getActiveIndex() - 1)
+    history.goBack()
+    return true
+  }
+  if (direction === 'forward' && history.canGoForward()) {
+    history.goForward()
+    return true
+  }
+  return false
+}
 
 export function forgetNavigationEntry(guest: WebContents, index: number) {
   live.get(guest)?.positions.forget(index)

@@ -2492,6 +2492,162 @@
   cursor: default;
   filter: none;
 }
+.ws-search-provider {
+  padding: 12px 20px 0;
+}
+.ws-search-provider .ws-detail {
+  line-height: inherit;
+}
+.ws-current-engine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 55px;
+  padding-block: 8px;
+}
+.ws-current-engine .ws-exception-icon,
+.ws-engine-picker .ws-exception-icon {
+  margin: 0;
+}
+.ws-current-engine .ws-button {
+  flex: none;
+}
+.ws-current-engine .ws-name {
+  min-width: 0;
+}
+.ws-engine-picker {
+  display: flex;
+  flex-direction: column;
+}
+.ws-picker-title {
+  padding: 16px;
+  font-size: 12px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.web-settings .ws-engine-picker h2 {
+  margin: 0 0 16px;
+  padding: 0;
+  line-height: 24px;
+  font-size: 16px;
+  font-weight: 500;
+  outline: none;
+}
+.ws-picker-title > div {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.ws-picker-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: 360px;
+  min-height: 48px;
+  scrollbar-gutter: stable;
+  container-type: scroll-state;
+}
+.ws-picker-scroll:not(:hover):not(:focus-within)::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+.ws-picker-scroll [role='radiogroup'] {
+  /* Reserve the same trailing inset with the 8px shell scrollbar. */
+  margin-inline: 16px 8px;
+}
+.ws-picker-scroll::before,
+.ws-picker-scroll::after {
+  content: '';
+  display: block;
+  position: sticky;
+  height: 1px;
+  z-index: 1;
+  pointer-events: none;
+}
+.ws-picker-scroll::before {
+  top: 0;
+  margin-bottom: -1px;
+}
+.ws-picker-scroll::after {
+  bottom: 0;
+  margin-top: -1px;
+}
+@container scroll-state(scrollable:top) {
+  .ws-picker-scroll::before {
+    background: light-dark(#d7dce0, #454746);
+  }
+}
+@container scroll-state(scrollable:bottom) {
+  .ws-picker-scroll::after {
+    background: light-dark(#d7dce0, #454746);
+  }
+}
+.ws-engine-picker label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  margin-inline: 16px;
+  cursor: pointer;
+}
+.ws-engine-picker label bdi {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.web-settings .ws-engine-picker input[type='radio'] {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--ws-toggle);
+  border-radius: 50%;
+  background-clip: content-box;
+  padding: 3px;
+  margin: 0;
+  transition:
+    box-shadow 150ms ease,
+    border-color 150ms ease;
+}
+.web-settings .ws-engine-picker input:checked {
+  border-color: var(--ws-accent);
+  background-color: var(--ws-accent);
+}
+.ws-engine-picker label:hover input {
+  box-shadow: 0 0 0 10px var(--ws-hover);
+}
+.ws-engine-picker input:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 4px;
+}
+.ws-engine-picker .ws-actions {
+  gap: 12px;
+  padding: 24px;
+  flex-wrap: wrap;
+}
+.web-settings .ws-engine-picker .ws-button {
+  white-space: nowrap;
+}
+.web-settings .ws-engine-picker .ws-button.main {
+  padding-inline: 15px;
+}
+@container (max-width: 430px) {
+  .ws-engine-picker label {
+    margin-inline: 8px;
+  }
+  .ws-engine-picker .ws-actions {
+    padding: 16px;
+  }
+}
+@container (max-height: 360px) {
+  .ws-engine-picker .ws-actions {
+    padding-block: 12px;
+  }
+  .ws-picker-title {
+    padding-block: 10px;
+  }
+  .web-settings .ws-engine-picker h2 {
+    margin-bottom: 4px;
+  }
+}
 .ws-exception {
   margin: 0 20px 0 60px;
   min-height: 48px;

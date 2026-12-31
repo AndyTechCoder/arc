@@ -56,12 +56,23 @@ export function AppPreview({ panel }: { panel: AppPanel }) {
       }),
     [profileId, panel],
   )
-  if (!source) return null
+  if (!source || !pinned) return null
+  const { page } = pinned
+  const key = [profileId, source.base, id, page.id]
   if (source.kind === 'calendar')
-    return (
-      <CalendarPreview key={profileId + source.base} source={source} id={id} profileId={profileId} />
-    )
-  return <MailPreview key={profileId + source.base} source={source} id={id} profileId={profileId} />
+    return <CalendarPreview key={JSON.stringify(key)} source={source} id={id} profileId={profileId} />
+  // Outlook reads a rendered inbox. A history replacement can switch
+  // account slots without replacing the document or ending this hover.
+  // Drop both the current rows and any outstanding read on navigation.
+  // The Gmail feed uses the fixed pin, independent of the loaded page.
+  const guest = s.awake[page.id]
+  const inbox =
+    source.app === 'outlookMailPreview'
+      ? [page.url, guest?.guestId, guest?.loadStart, guest?.loading]
+      : undefined
+  return (
+    <MailPreview key={JSON.stringify([...key, inbox])} source={source} id={id} profileId={profileId} />
+  )
 }
 
 export function AppCard({

@@ -107,3 +107,28 @@ test('captured Calendar and Gmail cards start three points inside the Favorite a
     height: 255,
   })
 })
+
+test('Outlook cloud previews preserve the exact host and numeric account slot for both views', () => {
+  const origin = 'https://outlook.cloud.microsoft'
+  assert.deepEqual(previewSource(origin + '/calendar/3/view/day?foo=discard'), {
+    app: 'outlookCalendarPreview',
+    kind: 'calendar',
+    base: origin + '/calendar/3/',
+    root: origin + '/calendar/3/view/day',
+    compose: origin + '/calendar/3/deeplink/compose',
+  })
+  const mail = previewSource(origin + '/mail/1/inbox?id=discard')!
+  assert.equal(mail.root, origin + '/mail/1/inbox')
+  assert.equal(mail.compose, origin + '/mail/1/deeplink/compose')
+  assert.equal(previewSource(origin + '/mail/inbox')?.base, origin + '/mail/0/')
+  assert.notEqual(mail.base, office.base)
+  for (const url of [
+    origin,
+    origin + '.example.org/mail/1/',
+    origin + '/mail/person@example.org/',
+    origin + '/calendar/100/view/day',
+    'https://office.cloud.microsoft/mail/1/',
+    'http://outlook.cloud.microsoft/mail/1/',
+  ])
+    assert.equal(previewSource(url), undefined)
+})

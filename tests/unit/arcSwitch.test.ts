@@ -3852,6 +3852,32 @@ test('current Live Calendar IDs and host choices restore on the matching pins in
   assert.deepEqual(hash(), before)
 })
 
+test('Switch restores cloud Outlook calendar choices without enabling a service or waking its Favorite', (t) => {
+  const { root, read, hash } = fixture(t)
+  addCalendarFixture(root)
+  const path = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  const address = 'https://outlook.cloud.microsoft/calendar/3/view/day'
+  raw.sidebar.containers[1].items.studio.data.tab.savedURL = address
+  writeFileSync(path, JSON.stringify(raw))
+  const before = hash()
+  const plan = read()
+  const work = plan.preview.profiles[1]
+  assert.equal(work.counts.calendars, 2)
+  const { data } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [work.id],
+    categories: ['calendars'],
+    reopen: false,
+  })
+  assert.equal(data.settings.outlookCalendarPreview, false)
+  const favorite = tabById(data, data.profiles[0].favorites[0])!
+  assert.equal(favorite.pages[0].url, address)
+  assert.equal(favorite.sleeping, true)
+  assert.deepEqual(favorite.calendar, { hover: true, countdown: false, lead: 0 })
+  assert.deepEqual(hash(), before)
+})
+
 test('repeated calendar IDs cannot connect preferences between Profiles', (t) => {
   const { root, read } = fixture(t)
   addCalendarFixture(root)

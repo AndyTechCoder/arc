@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect, primary } from './browser'
 
+import { buildFixture } from './macFixture'
+import { focusNativeWindow } from './nativeMenu'
 import { windowPixel } from './windowCapture'
 
 test.skip(process.env.ARC_NATIVE_PAGES === '0', 'This group exercises native movable pages')
@@ -132,6 +134,116 @@ test('a click through a passive link label reaches precisely one target', async 
   await expect(view.locator('iframe,video')).toHaveCount(0)
   expect(await d.guest('window.hits')).toBe(1)
 })
+
+test('mouse history buttons over a link preview never press the link and only travel on release', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const view = p.locator('.page-frame.active webview')
+  const id = await view.evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  const link = await d.guest<{ x: number; y: number }>(`(()=>{
+    history.pushState({}, "", "#first")
+    history.pushState({}, "", "#second")
+    window.linkEvents=[]
+    const link=document.querySelector("#link")
+    for (const type of ["click", "mousedown", "mouseup"])
+      link.addEventListener(type, e=>{
+        if(e.button===0) window.linkEvents.push(type)
+        if(type==="click") e.preventDefault()
+      })
+    const rect=link.getBoundingClientRect()
+    return {x:Math.round(rect.left+8),y:Math.round(rect.top+8)}
+  })()`)
+  const box = (await view.boundingBox())!
+  const session = await p.context().newCDPSession(p)
+  const hover = async () => {
+    // The address change hides the label even if the pointer has
+    // remained on the link. Cross its boundary again for Forward.
+    const move = (point: { x: number; y: number }) =>
+      d.app.evaluate(
+        ({ webContents }, { point, id }) =>
+          webContents.fromId(id)!.sendInputEvent({ type: 'mouseMove', ...point }),
+        { point, id },
+      )
+    await move({ x: 10, y: 12 })
+    await expect.poll(() => d.guest("!!document.querySelector('#link:hover')")).toBe(false)
+    await move(link)
+    await expect(p.locator('.status-pill')).toBeVisible()
+    await expect(view.locator('video.page-layer.painted')).toBeVisible()
+  }
+  const mouse = (button: 'back' | 'forward', type: 'mousePressed' | 'mouseReleased') =>
+    session.send('Input.dispatchMouseEvent', {
+      x: box.x + link.x,
+      y: box.y + link.y,
+      type,
+      button,
+      buttons: type === 'mouseReleased' ? 0 : button === 'back' ? 8 : 16,
+      clickCount: 1,
+    })
+  const state = () => d.guest('[location.hash, window.linkEvents]')
+  try {
+    await hover()
+    await mouse('back', 'mousePressed')
+    expect(await state()).toEqual(['#second', []])
+    await mouse('back', 'mouseReleased')
+    await expect.poll(state).toEqual(['#first', []])
+    await hover()
+    await mouse('forward', 'mousePressed')
+    expect(await state()).toEqual(['#first', []])
+    await mouse('forward', 'mouseReleased')
+    await expect.poll(state).toEqual(['#second', []])
+  } finally {
+    await session.detach()
+  }
+})
+
+if (process.platform === 'darwin') {
+  test('Cocoa history buttons reach the native page over a link without closing its child tab', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await d.guestClick('#new')
+    await d.ready('Around Rome')
+    const path = buildFixture(d)
+    await focusNativeWindow(d, d.page)
+    const page = (await d.page.locator('.page-frame.active webview').boundingBox())!
+    const link = await d.guest<{ x: number; y: number }>(`(()=>{
+      window.linkHits = 0
+      const link = document.querySelector('#link')
+      link.addEventListener('click', e=>{ e.preventDefault(); window.linkHits++ })
+      const box = link.getBoundingClientRect()
+      history.pushState({}, "", "#second")
+      return { x:box.x + 12, y:box.y + box.height/2 }
+    })()`)
+    // Send only to this fixture's key window. Let AppKit hit-test the
+    // real WebContentsView rather than calling the browser's page API.
+    const click = async (button: 3 | 4) => {
+      expect(
+        await d.app.evaluate(
+          async (_, { path, x, y, button }) => {
+            const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
+            await new Promise<void>((done) => setImmediate(done))
+            return fixture.editorClick(x, y, button)
+          },
+          { path, x: Math.round(page.x + link.x), y: Math.round(page.y + link.y), button },
+        ),
+      ).toBe(true)
+    }
+    const state = () => d.guest('[location.hash, window.linkHits]')
+    await click(3)
+    await expect.poll(state).toEqual(['', 0])
+    await click(3)
+    await click(4)
+    await expect.poll(state).toEqual(['#second', 0])
+    expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+    expect((await d.snapshot()).archive).toHaveLength(0)
+  })
+}
 
 async function follow(d: import('./browser').Desktop, name: string) {
   const next = d.app.waitForEvent('window')

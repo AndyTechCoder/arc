@@ -134,7 +134,7 @@ test('clicking the exposed Mac border activates that window and its Command Bar 
           await new Promise<void>((done) => setImmediate(done))
           const req = process.getBuiltinModule('node:module')!.createRequire(b)
           const id = Number(/^window:([1-9]\d*):/.exec(win.getMediaSourceId())?.[1])
-          return req(b).editorClick(x, y, false, id)
+          return req(b).editorClick(x, y, 0, id)
         },
         { b, x, y },
       )

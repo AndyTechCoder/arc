@@ -417,7 +417,7 @@ test('a middle click on a page link opens one background tab without leaving the
           const req = process.getBuiltinModule('node:module')!.createRequire(path)
           const fixture = req(path)
           await new Promise<void>((done) => setImmediate(done))
-          return fixture.editorClick(x, y, true)
+          return fixture.editorClick(x, y, 2)
         },
         { path, x: Math.round(page.x + link.x + 14), y: Math.round(page.y + link.y + link.height / 2) },
       ),

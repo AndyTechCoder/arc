@@ -308,6 +308,17 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
           : e.type === 'mouseleave'
             ? 'mouseLeave'
             : 'mouseMove'
+    // Electron's sendInputEvent only understands the first three
+    // buttons. Do not turn a history press over a covered link into
+    // a left click. Like Chromium, act once, on release, in this pane.
+    if (e.button > 2) {
+      e.preventDefault()
+      if (e.button !== 3 && e.button !== 4) return
+      if (type === 'mouseDown') void send({ op: 'focus' })
+      if (type === 'mouseUp')
+        void send({ op: 'historyButton', value: e.button === 3 ? 'back' : 'forward' })
+      return
+    }
     const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left'
     if (type === 'mouseDown') {
       e.preventDefault()

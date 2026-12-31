@@ -515,3 +515,207 @@ test('the Calendar grid, clock and gears use the active appearance and track the
     await expect(panel).toHaveCount(0)
   }
 })
+
+test('Outlook keeps pending replies out of Join Meeting and refreshes a changed RSVP', async ({
+  desktop: d,
+}, info) => {
+  const now = Date.now()
+  const invitation = (name: string, status: string, id: string, response: string = '') =>
+    '<div style="width:60px;height:40px" data-title="' +
+    name +
+    '" data-itemid="' +
+    id +
+    '" data-start="' +
+    (now - 60_000) +
+    '" data-end="' +
+    (now + 55 * 60_000) +
+    '" data-status="' +
+    status +
+    '" data-response-status="' +
+    response +
+    '"><a href="' +
+    meetingLink +
+    '">Video</a></div>'
+  await fixture(
+    d,
+    '<div role="main"><div data-calendar-view>' +
+      invitation('Open review', 'confirmed', 'review', 'notResponded') +
+      invitation('Museum tour', 'confirmed', 'tour', 'tentativelyAccepted') +
+      invitation('Cancelled tour', 'cancelled', 'cancel', 'accepted') +
+      invitation('Old copy', 'confirmed', 'decline') +
+      invitation('Old copy', 'confirmed', 'decline', 'declined') +
+      '</div></div>',
+  )
+  await enable(d, 'Outlook Calendar')
+  const p = d.page
+  const tile = await pin(d, 'https://outlook.office.com/calendar/0/view/day')
+  const card = p.getByRole('dialog', { name: 'Outlook Calendar Preview' })
+  const join = p.getByRole('button', { name: 'Join Meeting', exact: true })
+  const countdown = tile.locator('.calendar-countdown')
+  await tile.hover()
+  await expect(card).toContainText('Open review')
+  await expect(card.locator('.calendar-block.invited')).toContainText('Open review')
+  await expect(card.locator('.calendar-block.tentative')).toContainText('Museum tour')
+  await expect(card).not.toContainText('Cancelled tour')
+  await expect(card).not.toContainText('Old copy')
+  await expect(card.locator('.calendar-block')).toHaveCount(2)
+  await d.snap(info.outputPath('calendar-responses.png'))
+  await expect(join).toHaveCount(0)
+  await expect(countdown).toHaveCount(0)
+  await p.mouse.move(30, 555)
+  await expect(card).toHaveCount(0)
+  const shortcut = () => p.evaluate(() => window.arc.request('command', { id: 'joinMeeting' }))
+  await shortcut()
+  await expect(p.locator('.toast')).toHaveText('No upcoming meetings with a video link.')
+  await d.guest(
+    "document.querySelector('[data-itemid=review]').dataset.responseStatus='accepted'",
+    '.page-frame.sleep webview',
+  )
+  await tile.hover()
+  await pick(d, card.getByRole('button', { name: 'Calendar Settings' }), ['Refresh'], false, 'left')
+  await expect(card.locator('.calendar-block.accepted')).toContainText('Open review')
+  await expect(countdown).toHaveText('Now')
+  await expect(join).toBeVisible()
+  await expect(p.locator('.meeting-description')).toContainText('Open review')
+  await p.mouse.move(30, 555)
+  await shortcut()
+  await expect.poll(() => d.guest('location.href')).toBe(meetingLink)
+  expect(JSON.stringify(await d.snapshot())).not.toContain('Open review')
+})
+
+test('Outlook clears a visible inbox preview immediately when the pinned page changes accounts', async ({
+  desktop: d,
+}) => {
+  const feeds = await fixture(
+    d,
+    `<div role="listbox"><div role="option" data-is-unread="true" data-convid="some456"><span data-testid="Sender">Nadia</span><span data-testid="Subject">Itinerary</span></div></div>`,
+  )
+  await enable(d, 'Outlook Mail')
+  const tile = await pin(d, 'https://outlook.office.com/mail/1/inbox')
+  const p = d.page
+  await tile.hover()
+  const card = p.getByRole('dialog', { name: 'Outlook Mail Preview' })
+  await expect(card).toContainText('Nadia')
+  const account = (id: number, name: string) =>
+    d.guest(
+      `document.querySelector('[data-testid=Sender]').textContent=${JSON.stringify(name)};history.replaceState(null,'','/mail/${id}/inbox');location.href`,
+      '.page-frame.sleep webview',
+    )
+  expect(await account(2, 'Private appointment')).toBe('https://outlook.office.com/mail/2/inbox')
+  await expect(card.getByRole('button', { name: 'Open Outlook Mail' })).toBeVisible({ timeout: 4000 })
+  await expect(card).not.toContainText('Nadia')
+  await expect(card).not.toContainText('Private appointment')
+  expect(await account(1, 'Bianca')).toBe('https://outlook.office.com/mail/1/inbox')
+  await expect(card).toContainText('Bianca', { timeout: 4000 })
+  await expect(card).not.toContainText('Nadia')
+  await card.locator('.mail-letter').click()
+  await expect
+    .poll(() => d.guest('location.href'))
+    .toBe('https://outlook.office.com/mail/1/inbox/id/some456')
+  expect(await feeds()).toEqual([])
+})
+
+test('cloud.microsoft calendar and inbox previews use the approved Outlook origin and account path', async ({
+  desktop: d,
+}) => {
+  const origin = 'https://outlook.cloud.microsoft'
+  const inbox =
+    '<div role="listbox"><div role="option" data-is-unread="true" data-convid="AAMk=/A"><span data-testid="Sender">Nadia</span><span data-testid="Subject">Itinerary</span></div></div>'
+  const feeds = await fixture(d, inbox + calendar())
+  await enable(d, 'Outlook Calendar')
+  await enable(d, 'Outlook Mail')
+  const p = d.page
+  const tile = await pin(d, origin + '/calendar/3/view/day')
+  await expect(tile.locator('.calendar-countdown')).toHaveText('Now')
+  await tile.hover()
+  const card = p.getByRole('dialog', { name: 'Outlook Calendar Preview' })
+  await expect(card).toContainText('Meet in Rome')
+  await card.getByRole('button', { name: 'New Event' }).click()
+  await expect.poll(() => d.guest('location.href')).toBe(origin + '/calendar/3/deeplink/compose')
+  await d.open(origin + '/mail/1/inbox')
+  await d.ready('Inbox')
+  await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  const mail = p.locator('.favorite.current')
+  await expect(mail).toHaveCount(1)
+  const index = await mail.evaluate((el) => [...document.querySelectorAll('.favorite')].indexOf(el))
+  await p.locator('.side-row.tab').filter({ hasText: 'Getting Started' }).click()
+  await p.locator('.favorite').nth(index).hover()
+  const messages = p.getByRole('dialog', { name: 'Outlook Mail Preview' })
+  await expect(messages).toContainText('Nadia')
+  await messages.locator('.mail-letter').click()
+  await expect.poll(() => d.guest('location.href')).toBe(origin + '/mail/1/inbox/id/AAMk%3D%2FA')
+  expect(await feeds()).toEqual([])
+})
+
+test('Outlook reads visible unread inbox rows and ignores listbox actions, explicit read markers and other folders', async ({
+  desktop: d,
+}) => {
+  const messages = `<div role="listbox" aria-label="Contacts"><div role="option" aria-label="Unread, contact"><span data-testid="Subject">Directory</span></div></div>
+  <div data-app-section="MailList">
+   <div role="option" data-itemid="ex1" aria-label="Unread, Reference" data-is-unread="false"><span data-testid="Subject">Already read</span></div>
+   <div role="option" data-itemid="ex2" aria-label="Sender, Mark as unread"><span data-testid="Subject">Action</span></div>
+   <div role="option" data-itemid="ex3" aria-label="Unseen previously"><button aria-label="Mark as unread"><i data-icon-name="MailUnread"></i></button><span data-testid="Subject">Flag</span></div>
+   <div role="option" data-itemid="ex4" data-is-unread="true" style="visibility:hidden"><span data-testid="Subject">Hidden</span></div>
+   <div style="opacity:0"><div role="option" data-itemid="ex7" data-is-unread="true"><span data-testid="Subject">Transparent</span></div></div>
+   <div role="option" data-itemid="ex5" data-is-unread="true"><span data-testid="Sender">Marta</span><span data-testid="Subject" hidden>Stale subject</span><span data-testid="Subject">Welcome</span><span style="opacity:0" data-testid="Preview">Stale preview</span></div>
+   <div role="option" data-itemid="ex6" aria-label="Unread, Info"><span data-testid="Sender">Aki</span><span data-testid="Subject">Info</span></div>
+  </div>`
+  const feeds = await fixture(d, messages)
+  await enable(d, 'Outlook Mail')
+  const tile = await pin(d, 'https://outlook.live.com/mail/1/inbox')
+  const card = d.page.getByRole('dialog', { name: 'Outlook Mail Preview' })
+  await tile.hover()
+  await expect(card).toContainText('Welcome')
+  await expect(card).not.toContainText('Stale')
+  await expect(card).toContainText('Info')
+  await expect(card.locator('.mail-letter')).toHaveCount(2)
+  await d.guest("history.replaceState(null,'','/mail/1/drafts');true", '.page-frame.sleep webview')
+  await expect(card.getByRole('button', { name: 'Open Outlook Mail' })).toBeVisible()
+  await expect(card.locator('.mail-letter')).toHaveCount(0)
+  expect(await feeds()).toEqual([])
+})
+
+test('Live Calendar ignores hidden calendars, event rows and meeting links until they are shown', async ({
+  desktop: d,
+}) => {
+  const now = Date.now()
+  const block = (name: string, extra = '', link = '') =>
+    `<div data-title="${name}" data-start="${now - 60_000}" data-end="${now + 50 * 60_000}" ${extra}>${name}
+      <span style="opacity:0">${meetingLink}</span><a ${link} href="${meetingLink}">Video</a></div>`
+  await fixture(
+    d,
+    `<main><div data-calendar-view>
+    <div style="visibility:hidden">${block('Dormant')}</div>
+    <div style="opacity:0">${block('Transparent')}</div>
+    ${block('Hidden', 'aria-hidden="true"')}
+    ${block('Pending', 'data-response-status="notResponded"')}
+    ${block('On site', 'id="visible"', 'style="visibility:hidden"')}
+  </div></main>`,
+  )
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  const p = d.page
+  const card = p.getByRole('dialog', { name: 'Google Calendar Preview' })
+  const join = p.getByRole('button', { name: 'Join Meeting', exact: true })
+  const refresh = () =>
+    pick(d, card.getByRole('button', { name: 'Calendar Settings' }), ['Refresh'], false, 'left')
+  await tile.hover()
+  await expect(card).toContainText('On site')
+  await expect(card).toContainText('Pending')
+  await expect(card.locator('.calendar-block')).toHaveCount(2)
+  await expect(card.getByRole('button', { name: 'Join On site' })).toHaveCount(0)
+  await expect(join).toHaveCount(0)
+  await d.guest(
+    "document.querySelector('#visible a').style.visibility='visible'",
+    '.page-frame.sleep webview',
+  )
+  await refresh()
+  await expect(join).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Join On site' })).toBeVisible()
+  await d.guest("document.querySelector('main').style.opacity='0'", '.page-frame.sleep webview')
+  await refresh()
+  await expect(card.getByRole('button', { name: 'Open Google Calendar' })).toBeVisible()
+  await expect(card.locator('.calendar-block')).toHaveCount(0)
+  await expect(join).toHaveCount(0)
+  await expect(tile.locator('.calendar-countdown')).toHaveCount(0)
+})

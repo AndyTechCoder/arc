@@ -18,7 +18,8 @@ import type {
 import type { WindowOptions } from '../shared/bridge'
 import { watchFocusHighlight } from './focusHighlight'
 import { paintedFrame } from './paint'
-import { returningFromWarning } from './secureConnection'
+import { stepPageHistory } from './navigationGuest'
+import { sheetActive } from './sheets'
 import { reloadPage } from './resubmission'
 import { canFocusChild, closingControls, focusChild, foreground } from './desktopFrame'
 import { webURL } from '../shared/urls'
@@ -508,11 +509,18 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       g.stop()
       break
     case 'back':
-      returningFromWarning(g, g.navigationHistory.getActiveIndex() - 1)
-      g.navigationHistory.goBack()
-      break
     case 'forward':
-      g.navigationHistory.goForward()
+      stepPageHistory(g, action.op)
+      break
+    case 'historyButton':
+      if (
+        page.last?.visible &&
+        canFocusChild(ctx.window) &&
+        !ctx.shieldPages &&
+        ctx.commandBarShield === undefined &&
+        !sheetActive(ctx)
+      )
+        stepPageHistory(g, action.value)
       break
     case 'zoom':
       g.setZoomFactor(action.value)
