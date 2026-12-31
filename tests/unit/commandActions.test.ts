@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { commandBarActions, creationURL, documentURLs, shortcutIndex } from '../../src/shared/commands'
 import { matches, resultKey, resultPreview, actionQuery } from '../../src/shared/ranking'
-import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
 import { resultTravel } from '../../src/ui/command/useResultScroll'
 
 test('keyboard travel keeps up with a held arrow and caps a long wrap', () => {
@@ -343,4 +343,62 @@ test('Actions shows other Spaces, pin targets and the current unpin shortcut wit
       windowMode,
     )
   }
+})
+
+test('Join Meeting needs a live calendar target even if the command has been used before', () => {
+  const { data, space } = actions()
+  for (const actionsOnly of [false, true]) {
+    const present = (canJoinMeeting: boolean, windowMode: 'incognito' | 'browser' = 'browser') =>
+      matches({
+        data,
+        space,
+        input: 'Join Meeting',
+        actionsOnly,
+        canJoinMeeting,
+        windowMode,
+        mode: 'new',
+        history: [],
+        suggestions: [],
+        recent: [],
+        memory: { choice: 'action:joinMeeting', usage: { joinMeeting: 14 } },
+      })
+        .map(resultKey)
+        .includes('action:joinMeeting')
+    assert.ok(!present(false))
+    assert.ok(present(true))
+    assert.ok(!present(true, 'incognito'))
+  }
+})
+
+test('Reset in Actions follows real pins, folded folders and Favorites shared by Profile', () => {
+  const { data } = actions()
+  const space = data.spaces[1]
+  function offersReset() {
+    return matches({
+      data,
+      space,
+      currentId: space.activeId ?? undefined,
+      mode: 'new',
+      input: 'reset all tabs',
+      history: [],
+      recent: [],
+      suggestions: [],
+      actionsOnly: true,
+    })
+      .map(resultKey)
+      .includes('action:resetSpace')
+  }
+  assert.ok(!offersReset())
+  openTab(data, 'https://now.example/', { spaceId: space.id, zone: 'today' })
+  const folder = newFolder('Closed')
+  folder.open = false
+  data.items[folder.id] = folder
+  space.pinned.push(folder.id)
+  assert.ok(!offersReset())
+  openTab(data, 'https://work.example/', { spaceId: space.id, zone: 'pinned', folderId: folder.id })
+  assert.ok(offersReset())
+  space.pinned = []
+  assert.ok(!offersReset())
+  openTab(data, 'https://team.example/', { spaceId: data.spaces[0].id, zone: 'favorites' })
+  assert.ok(offersReset())
 })

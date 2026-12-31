@@ -299,7 +299,12 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
   await expect(keycap('Open General Preferences')).toHaveText(
     process.platform === 'darwin' ? '⌘,' : 'Ctrl+,',
   )
-  if (process.platform === 'darwin') await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
+  if (process.platform === 'darwin') {
+    await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
+    await expect(keycap('New Folder…')).toHaveCount(0)
+    await expect(keycap('Reveal Current Tab')).toHaveText('⌃␣')
+    await expect(keycap('Reveal Current Tab')).toHaveAttribute('aria-label', '⌃Space')
+  }
   await expect(box).toHaveCSS('height', '264px')
   await expect(rows.nth(4)).toBeInViewport({ ratio: 1 })
   await expect(rows.nth(5)).not.toBeInViewport({ ratio: 0.2 })
@@ -355,6 +360,32 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
     })
   }
   await d.snap(info.outputPath('actions-pinned.png'))
+  if (process.platform === 'darwin') {
+    const rule = await p.addStyleTag({ content: '' })
+    const variants = [
+      { name: 'control', heading: 600, field: 550, rest: 600, cap: 600, track: 1.75, letter: -.01, ink: 0 },
+      { name: 'stroke1', heading: 600, field: 550, rest: 600, cap: 600, track: 1.75, letter: -.01, ink: .12 },
+      { name: 'stroke2', heading: 600, field: 550, rest: 600, cap: 600, track: 1.75, letter: -.01, ink: .2 },
+      { name: 'weight1', heading: 650, field: 600, rest: 650, cap: 650, track: 1.9, letter: -.02, ink: 0 },
+      { name: 'weight2', heading: 685, field: 640, rest: 675, cap: 685, track: 2, letter: -.024, ink: 0 },
+      { name: 'weight3', heading: 725, field: 660, rest: 705, cap: 725, track: 2.15, letter: -.025, ink: 0 },
+      { name: 'mix', heading: 650, field: 620, rest: 645, cap: 670, track: 2.03, letter: -.016, ink: .09 },
+    ]
+    for (const v of variants) {
+      await rule.evaluate((el,v)=>{
+        el.textContent = [
+          '.mac .centered .scope[data-actions]{font-weight:'+v.heading+';letter-spacing:'+(v.letter+.01)+'em;}',
+          '.mac .centered .command-input input::placeholder{font-weight:'+v.field+';letter-spacing:'+(v.letter+.01)+'em;}',
+          '.mac .centered .result:not(.selected) .result-main strong{font-weight:'+v.rest+';letter-spacing:'+v.letter+'em;}',
+          '.mac .centered .result kbd{font-weight:'+v.cap+';letter-spacing:'+v.track+'px;}',
+          '.mac .centered .scope[data-actions],.mac .centered .command-input input::placeholder,.mac .centered .result kbd,.mac .centered .result:not(.selected) .result-main strong{-webkit-text-stroke-width:'+v.ink+'px;}',
+        ].join('\n')
+      },v)
+      await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+      await d.snap(info.outputPath('variants-'+v.name+'.png'))
+    }
+    await rule.evaluate(el=>el.remove())
+  }
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
   await expect(rows.nth(5)).toBeInViewport({ ratio: 1 })
   await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(50)
@@ -374,7 +405,12 @@ test('window actions keep shortcut hints on the right rows and Quit goes through
   data.onboarded = true
   data.settings.warnBeforeQuit = true
   data.settings.devLocalhost = false
-  data.settings.shortcuts = { ...data.settings.shortcuts, sidebar: 'Mod+Alt+S', reveal: 'Mod+Alt+K' }
+  data.settings.shortcuts = {
+    ...data.settings.shortcuts,
+    sidebar: 'Mod+Alt+S',
+    reveal: 'Mod+Alt+K',
+    newFolder: 'Mod+Alt+Y',
+  }
   const space = data.spaces[0]
   openTab(data, d.url, { spaceId: space.id, zone: 'today' })
   await d.shutdown()
@@ -392,6 +428,7 @@ test('window actions keep shortcut hints on the right rows and Quit goes through
       p.getByRole('option').filter({ has: p.getByText(title, { exact: true }) })
     const mac = process.platform === 'darwin'
     await expect(row('Minimize Window').locator('kbd')).toHaveText(mac ? '⌘M' : 'Ctrl+M')
+    await expect(row('New Folder…').locator('kbd')).toHaveText(mac ? '⌥⌘Y' : 'Ctrl+Alt+Y')
     await expect(row('Hide Arc')).toHaveCount(mac ? 1 : 0)
     await expect(row('Toggle Sidebar').locator('kbd')).toHaveText(mac ? '⌥⌘S' : 'Ctrl+Alt+S')
     await expect(row('Reveal Current Tab').locator('kbd')).toHaveText(mac ? '⌥⌘K' : 'Ctrl+Alt+K')

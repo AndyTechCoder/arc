@@ -254,7 +254,7 @@ test('File and Tabs match the visible Mac sections and follow pin, Peek and empt
   await expect.poll(() => item(d, 'close')).toMatchObject({ visible: false })
   await expect.poll(() => item(d, 'share')).toMatchObject({ enabled: true })
   await menu(d, 'share')
-  for (const id of ['print', 'find', 'pin', 'reveal', 'clearToday', 'capture'])
+  for (const id of ['print', 'find', 'pin', 'reveal', 'clearToday', 'resetSpace', 'capture'])
     expect(await item(d, id)).toMatchObject({ enabled: false })
 })
 

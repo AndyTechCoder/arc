@@ -341,6 +341,44 @@ test('Live Calendar anchors to the hour, refreshes on request and respects per-F
   expect(await feeds()).toEqual([])
 })
 
+test('Join Meeting in Actions follows accepted calls even when the automatic link is off', async ({
+  desktop: d,
+}) => {
+  const feeds = await fixture(
+    d,
+    `<div data-calendar-view data-day="Today">
+      <div data-eventid="morning" data-title="Morning conference" data-start="10:30" data-end="11:00"><a href="${meetingLink}">Join</a></div>
+      <div data-eventid="no-link" data-title="In person" data-start="11:30" data-end="12:30"></div>
+      <div data-eventid="maybe" data-status="tentative" data-title="Maybe" data-start="12:30" data-end="13:00"><a href="${meetingLink}">Join</a></div>
+    </div>`,
+  )
+  const p = d.page
+  const morning = new Date().setHours(10, 0, 0, 0)
+  await p.clock.setFixedTime(morning)
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  const countdown = tile.locator('.calendar-countdown')
+  await expect(countdown).toHaveText('30m')
+  await pick(d, tile, ['Live Calendar', 'Show Next Meeting Link', 'Never'])
+  await p.mouse.move(30, 555)
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('/ Join Meeting')
+  const action = p.locator('.command .result strong').filter({ hasText: /^Join Meeting$/ })
+  await expect(action).toBeVisible()
+  await p.clock.setFixedTime(new Date(morning).setHours(10, 45))
+  await expect(countdown).toHaveText('Now')
+  await expect(p.getByRole('button', { name: 'Join Meeting', exact: true })).toHaveCount(0)
+  await expect(action).toBeVisible()
+  await p.clock.setFixedTime(new Date(morning).setHours(11, 0))
+  await expect(countdown).toHaveText('30m')
+  await expect(action).toHaveCount(0)
+  await expect(field).toBeFocused()
+  await p.clock.setFixedTime(morning)
+  await expect(action).toBeVisible()
+  expect(await feeds()).toEqual([])
+})
+
 test('Join Meeting opens the active call and clicking New Event uses the account of this pin', async ({
   desktop: d,
 }) => {
@@ -719,3 +757,38 @@ test('Live Calendar ignores hidden calendars, event rows and meeting links until
   await expect(join).toHaveCount(0)
   await expect(tile.locator('.calendar-countdown')).toHaveCount(0)
 })
+
+for (const [service, home] of [
+  ['Google Calendar', calendarHome],
+  ['Notion Calendar', 'https://calendar.notion.so/'],
+  ['Outlook Calendar', 'https://outlook.office.com/calendar/0/view/day'],
+] as const) {
+  test(
+    service + ' reads local clocks and replies from the rendered calendar language',
+    async ({ desktop: d }) => {
+      const feeds = await fixture(
+        d,
+        `<div data-calendar-view lang="fr-CA">
+      <div role="button" aria-label="10 h 00 à 11 h 30, Accueil, Aujourd’hui" data-join-url="${meetingLink}">Event</div>
+      <div role="button" aria-label="10 h 35 à 11 h 20, Rendez-vous, Aujourd’hui, Refusé" data-join-url="${meetingLink}">Event</div>
+      <div data-eventid="chat" aria-label="10 h 40 à 11 h 45, Réunion, Aujourd’hui" data-join-url="${meetingLink}" data-response-status="Sans réponse">Event</div>
+      <div lang="de" data-day="Heute"><div data-eventid="later" aria-label="11:30 bis 12:00 Uhr, Atelier, Vielleicht">Event</div></div>
+    </div>`,
+      )
+      const p = d.page
+      await p.clock.setFixedTime(new Date().setHours(10, 45, 0, 0))
+      await enable(d, service)
+      const tile = await pin(d, home)
+      await expect(tile.locator('.calendar-countdown')).toHaveText('Now')
+      await tile.hover()
+      const card = p.getByRole('dialog', { name: service + ' Preview' })
+      await expect(card.locator('.calendar-block.accepted')).toContainText('Accueil')
+      await expect(card.locator('.calendar-block.invited')).toContainText('Réunion')
+      await expect(card.locator('.calendar-block.tentative')).toContainText('Atelier')
+      await expect(card).not.toContainText('Rendez-vous')
+      await expect(p.locator('.meeting-description')).toContainText('Accueil')
+      expect(await feeds()).toEqual([])
+      expect(JSON.stringify(await d.snapshot())).not.toMatch(/Accueil|Réunion|Rendez-vous|Atelier/)
+    },
+  )
+}

@@ -8,6 +8,7 @@ import { showSpaceImage, spaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
 import { hostOfGuest, partition } from './windows'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
+import { closeLittleItem } from './dockMenu'
 import { closeFocusedExtensionPopup } from './extensionWindow'
 import { focusedFrameState } from './fullscreen'
 import {
@@ -39,7 +40,14 @@ import { editItems } from './editItems'
 import { printableSelection, selectedWebAddress } from './menuSelection'
 import { maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
-import { MAX_PANES, hasArchive, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
+import {
+  MAX_PANES,
+  hasArchive,
+  hasPinnedTabs,
+  hiddenSpaceHeader,
+  profileFor,
+  spaceById,
+} from '../shared/workspace'
 import { downloadAs } from './downloads'
 import { mediaAction } from './pageMedia'
 import { searchProvider, searchURL, webURL } from '../shared/urls'
@@ -175,10 +183,7 @@ export function syncViewMenu(ctx: WindowContext) {
   command('reveal', main && page)
   command('newFolder', browser, actions.newFolder.title)
   command('clearToday', main && space.today.length > 0)
-  command(
-    'resetSpace',
-    browser && (space.pinned.length > 0 || !!profileFor(ctx.store.data, space).favorites.length),
-  )
+  command('resetSpace', browser && hasPinnedTabs(ctx.store.data, space))
   for (const id of pageCommands) {
     const label =
       id === 'devMode'
@@ -236,6 +241,7 @@ export function installMenu(
   keys: Record<string, string>,
   showUpdates: () => void,
 ) {
+  const closeLittle = closeLittleItem()
   const invoke = (id: string) => {
     if (id === 'checkUpdates') return showUpdates()
     const win = focusedHost()
@@ -524,6 +530,7 @@ export function installMenu(
         windowItem('minimize', 'Minimize Window'),
         { role: 'zoom' },
         { ...cmd('stayOnTop'), type: 'checkbox' },
+        { ...closeLittle, visible: closeLittle.enabled },
         divider,
         ...actions('library', 'downloads', 'documents', 'media', 'boosts'),
         divider,

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac Space actions, Undo, site storage, tab casting and extension searches
+      - name: Check Mac calendar actions, keycaps, Little Arc and swipes with hover previews
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts commandSpaces.spec.ts commandPaint.spec.ts allSites.spec.ts siteDetails.spec.ts cast.spec.ts unload.spec.ts extensionTabs.spec.ts -g 'Actions edits the original|Space destinations in Actions|Focus on a Space|All sites measures known origins|site data retries|quota after closing|real tab casts|named Undo|extension searches use|extension cannot redirect a search|extension tab searches|new search results from a background extension|optional search access appears' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test actionSample.spec.ts appPreview.spec.ts commandActions.spec.ts menuBar.spec.ts unload.spec.ts previews.spec.ts sidebarInput.spec.ts -g 'Mac command symbol optical samples|Join Meeting in Actions|reads local clocks|Actions shows|window actions keep|File and Tabs|Window and Actions close|macOS Dock restores|closed folder opens|horizontal swipe clears|line wheels switch|side buttons take effect|Shift-wheel' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

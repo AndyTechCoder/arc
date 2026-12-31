@@ -31,7 +31,7 @@ import { appKit, browserLightPosition } from './appKit'
 import { browserFullScreen, observeFullScreen, setBrowserFullScreen } from './fullscreen'
 import { allowGuests, scrollPhase } from './guests'
 import { askSheet } from './sheets'
-import { updateDock } from './dockMenu'
+import { updateLittleMenus } from './dockMenu'
 import { guardWindow, guardQuit } from './unload'
 import { WindowSession, type Reopening } from './windowSession'
 import { welcomeBounds } from './welcome'
@@ -484,7 +484,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     if (reopen?.inactive) window.showInactive()
     else if (cursor) openLittle(ctx, cursor)
     else window.show()
-    if (little) updateDock(open)
+    if (little) updateLittleMenus(open)
     if (fullscreen) setBrowserFullScreen(ctx, true, false)
     else if (reopen?.minimized) window.minimize()
     // The light travels across the first visible frame, even on a Mac
@@ -537,7 +537,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   })
   window.on('closed', () => {
     windows.delete(id)
-    if (little) updateDock(open)
+    if (little) updateLittleMenus(open)
     syncFocusChanged()
     if (ctx.captureKeys) syncLittleShortcut()
     if (mode === 'browser') syncUpdateChecks()
@@ -703,7 +703,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
         windowSession.finish()
       })
       updateMenu()
-      updateDock(open)
+      updateLittleMenus(open)
       installAppleEvents(open, !!testing)
       appKit?.scrollPhases((code, x, y, time, amount, id) => {
         if (code === 16 && amount !== undefined) {

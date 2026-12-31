@@ -304,3 +304,98 @@ test('event status and attendee response are independent, including a cancellati
   assert.equal(read('confirmed', undefined, 'Review, Maybe').status, 'tentative')
   assert.equal(read('confirmed', 'accepted', 'Maybe next week').status, 'accepted')
 })
+
+test('calendar labels keep their local day, 24-hour ranges and shared meridiem', () => {
+  const cases: [string, string, string, number, number][] = [
+    ['de-DE', '17. Dezember 2026, 9 bis 10 Uhr, Entwurf', 'Entwurf', day(9), day(10)],
+    ['de', '10:15 bis 11:00 Uhr, Einkauf, Heute', 'Einkauf', day(10, 15), day(11)],
+    ['fr-CA', 'Aujourd’hui, 10 h 00 – 11 h 30, Accueil', 'Accueil', day(10), day(11, 30)],
+    ['fr', "11 h à 13 h, Repas, Aujourd'hui", 'Repas', day(11), day(13)],
+    ['es-ES', '17 de diciembre de 2026, de 10 a 11, Revisión', 'Revisión', day(10), day(11)],
+    ['es-MX', '11:45 a 1:15 p. m., Prueba, hoy', 'Prueba', day(11, 45), day(13, 15)],
+    ['pt-BR', '17 de dezembro de 2026, 10h às 11h30, Entrevista', 'Entrevista', day(10), day(11, 30)],
+    ['it', 'Oggi, 09:00 alle 12:30, Colloquio', 'Colloquio', day(9), day(12, 30)],
+    ['nl', '18.00 tot 21.00, Vergadering, 17 december 2026', 'Vergadering', day(18), day(21)],
+    ['fr', '17 décembre 2026, 23 h 30 à 00 h 15, Vol', 'Vol', day(23, 30), day(24, 15)],
+  ]
+  for (const [language, label, title, start, end] of cases) {
+    const rows = calendarEvents(source, [{ language, label }], day(8))
+    assert.deepEqual(
+      rows.map((r) => [r.title, r.start, r.end]),
+      [[title, start, end]],
+      label,
+    )
+  }
+  assert.deepEqual(
+    calendarEvents(
+      source,
+      [
+        { language: 'es', label: '17 de diciembre de 2025, 09:00 a 10:00, Anterior' },
+        { language: 'es', label: '18 de diciembre, 09:00 a 10:00, Siguiente' },
+        { language: 'es', label: 'Capítulos 10 a 11, hoy' },
+        { language: 'nl', label: 'Delen 10–11, vandaag' },
+        { language: 'fr', label: 'Aujourd’hui, 10 h 77 à 11 h, Invalide' },
+        { language: 'fr', label: 'Aujourd’hui, 10 h à 11 h 77, Invalide' },
+        { language: 'fr', day: "Aujourd'hui", start: '1 1', end: '12 h', title: 'Invalide' },
+        { language: 'de', label: 'Heute, 24:10 bis 25:00 Uhr, Ungültig' },
+        { language: 'invalid tag', label: 'Heute, 09:00–10:00, Unbekannt' },
+      ],
+      day(8),
+    ),
+    [],
+  )
+})
+
+test('localized date headers accept the month names used by the running browser', () => {
+  for (const language of ['fr', 'es', 'de', 'nl', 'it', 'pt']) {
+    for (const month of ['short', 'long'] as const) {
+      const format = new Intl.DateTimeFormat(language, { day: 'numeric', month, year: 'numeric' })
+      for (let i = 0; i < 12; i++) {
+        const now = new Date(2026, i, 8, 9).getTime()
+        const today = format.format(now)
+        const row = { language, day: today, title: 'Meeting', start: '11:00', end: '11:30' }
+        assert.equal(calendarEvents(source, [row], now).length, 1, today)
+        assert.equal(calendarEvents(source, [row], new Date(2026, i, 9, 9).getTime()).length, 0, today)
+        assert.equal(calendarEvents(source, [row], new Date(2025, i, 8, 9).getTime()).length, 0, today)
+      }
+    }
+  }
+})
+
+test('localized declines, all-day labels and unanswered replies never become meeting shortcuts', () => {
+  const timed = { title: 'Review', day: '20261217', start: '11:00', end: '11:30', links: [call] }
+  for (const [language, label] of [
+    ['de', 'Abgelehnt'],
+    ['es', 'Rechazada'],
+    ['pt', 'Cancelado'],
+    ['fr', 'Refusé'],
+    ['nl', 'Hele dag'],
+    ['it', 'Tutto il giorno'],
+  ]) {
+    const blocked = calendarEvents(source, [{ ...timed, language, label: 'Review, ' + label }], day(9))
+    assert.deepEqual(blocked, [], label)
+  }
+  const events = calendarEvents(
+    source,
+    [
+      { ...timed, language: 'de', label: 'Review, Vielleicht' },
+      { ...timed, language: 'fr', title: 'Salon', response: 'Sans réponse' },
+      { ...timed, language: 'es', title: 'Invitación', status: 'Sin responder' },
+    ],
+    day(9),
+  )
+  assert.deepEqual(
+    events.map((e) => e.status),
+    ['tentative', 'invited', 'invited'],
+  )
+  assert.equal(nextMeeting(events, day(9), true), undefined)
+  const [yes] = calendarEvents(source, [{ ...timed, language: 'fr', response: 'Accepté' }], day(9))
+  assert.equal(yes.status, 'accepted')
+  // An unrelated event title is not an attendee response.
+  const [budget] = calendarEvents(
+    source,
+    [{ ...timed, language: 'de', label: 'Budget vielleicht ändern' }],
+    day(9),
+  )
+  assert.equal(budget.status, 'accepted')
+})

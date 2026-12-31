@@ -4,7 +4,7 @@ import { profileSession } from './sessions'
 import { recentTarget, type RecentQuery } from '../shared/preview'
 import { previewSource, previewTarget, type PreviewQuery, type MailResult } from '../shared/appPreview'
 import { atomMail, mailbox, type MailSummary } from '../shared/mailPreview'
-import { calendarEvents, type CalendarRow, type CalendarResult } from '../shared/calendar'
+import { calendarEvents, calendarRange, type CalendarRow, type CalendarResult } from '../shared/calendar'
 import { tabById } from '../shared/workspace'
 import { limitedBody } from '../shared/linkMetadata'
 
@@ -63,7 +63,7 @@ export function previewContext(ctx: WindowContext, query: PreviewQuery) {
     return guest
   }
   async function read<T>(
-    inspect: (rendered: typeof renderedPreviewElement) => T,
+    inspect: (rendered: typeof renderedPreviewElement, range: RegExp) => T,
   ): Promise<T | undefined> {
     const guest = surface()
     if (!guest || guest.isLoadingMainFrame()) return
@@ -72,7 +72,18 @@ export function previewContext(ctx: WindowContext, query: PreviewQuery) {
     try {
       const result = await Promise.race([
         guest.executeJavaScriptInIsolatedWorld(410, [
-          { code: '(' + inspect.toString() + ')(' + renderedPreviewElement.toString() + ')' },
+          // Only browser-owned functions and a constant expression cross
+          // this boundary. The document contributes no executable text.
+          {
+            code:
+              '(' +
+              inspect.toString() +
+              ')(' +
+              renderedPreviewElement.toString() +
+              ',' +
+              calendarRange.toString() +
+              ')',
+          },
         ]),
         new Promise<undefined>((resolve) => {
           timer = setTimeout(() => resolve(undefined), 1800)
@@ -197,7 +208,10 @@ export async function mailPreview(ctx: WindowContext, query: PreviewQuery): Prom
 
 // Rendered event blocks only. This code runs in the tab's isolated world,
 // without the site's JS globals, tokens, local storage or sign-in headers.
-function readCalendar(rendered: typeof renderedPreviewElement): CalendarRow[] | undefined {
+function readCalendar(
+  rendered: typeof renderedPreviewElement,
+  range: RegExp,
+): CalendarRow[] | undefined {
   const selectors =
     '[data-eventid],[data-event-id],[data-calendar-event],[data-itemid],[data-start][data-end],[data-start-time][data-end-time],[data-automationid="calendarEvent"],[role=button][aria-label]'
   const blocks = document.querySelectorAll<HTMLElement>(selectors)
@@ -223,11 +237,7 @@ function readCalendar(rendered: typeof renderedPreviewElement): CalendarRow[] | 
     const clock = el.querySelectorAll('time[datetime]')
     const start = ds.start || ds.startTime || ds.eventStart || clock[0]?.getAttribute('datetime')
     const end = ds.end || ds.endTime || ds.eventEnd || clock[1]?.getAttribute('datetime')
-    if (
-      !(start && end) &&
-      (!label || !/\d\s*(?:[:.h]\d\d)?\s*(?:[ap]\.?m\.?)?\s*(?:to|until|[-–—])\s*\d/i.test(label))
-    )
-      continue
+    if (!(start && end) && (!label || !range.test(label))) continue
     const title =
       ds.title ||
       ds.subject ||
@@ -260,6 +270,7 @@ function readCalendar(rendered: typeof renderedPreviewElement): CalendarRow[] | 
     const bg =
       el.style.backgroundColor || el.style.borderLeftColor || getComputedStyle(el).backgroundColor
     events.push({
+      language: el.closest('[lang]')?.getAttribute('lang')?.slice(0, 24),
       start: start?.slice(0, 50),
       end: end?.slice(0, 50),
       day: (date?.date || date?.datekey || date?.day)?.slice(0, 50),

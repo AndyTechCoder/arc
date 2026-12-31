@@ -215,6 +215,7 @@ const actionScope = [
   action('selectAll', 'Select All', 'Mod+A'),
   minimize,
   hideArc,
+  action('closeLittle', 'Close Little Arc Windows', undefined, 'close all little arc windows'),
   action('quit', 'Quit Arc', 'Mod+Q', 'quit arc rebuilt'),
   action('toggleSidebar', 'Toggle Sidebar'),
   action('revealCurrentTab', 'Reveal Current Tab'),

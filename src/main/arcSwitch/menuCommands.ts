@@ -61,6 +61,7 @@ const menuIDs = new Map(
     addSplitView: 'split',
     removeSplitView: 'removePane',
     showLittleArc: 'little',
+    closeAllLittleArcWindows: 'closeLittle',
     newNoteInSplitView: 'noteSplit',
     pasteAndMatchStyle: 'pasteMatch',
     javaScriptConsole: 'console',

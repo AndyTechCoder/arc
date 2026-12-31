@@ -44,6 +44,7 @@ import {
   MAX_PANES,
   MAX_FAVORITES,
   hasArchive,
+  hasPinnedTabs,
   hiddenSpaceHeader,
   profileFor,
   tabById,
@@ -269,6 +270,8 @@ interface Query {
   mac?: boolean
   windowMode?: Mode
   menu?: PageMenu
+  hasLittleWindows?: boolean
+  canJoinMeeting?: boolean
   edits?: { undo?: string; redo?: string }
   fullscreen?: boolean
   promotionTarget?: ID
@@ -482,6 +485,8 @@ function actionTitle(args: Query, action: Command) {
     (splitActions.includes(id) || id === 'vertical' || id === 'noteSplit')
   )
     return
+  if (id === 'closeLittle' && !args.hasLittleWindows) return
+  if (id === 'joinMeeting' && !args.canJoinMeeting) return
   if (id === 'clearToday' && !args.space.today.length) return
   if (id === 'clearArchive' && !hasArchive(args.data, args.space.profileId)) return
   if (id === 'moveTo' && args.data.spaces.length === 1 && !args.space.pinned.length) return
@@ -490,7 +495,8 @@ function actionTitle(args: Query, action: Command) {
   if ((id === 'hideOthers' || id === 'hideArc') && !args.mac) return
   if (id === 'settings') return 'Settings'
   if (id === 'close' && tab && activePage(tab).home) return 'Close Tab'
-  if (id === 'resetSpace') return 'Reset all tabs in this Space'
+  if (id === 'resetSpace')
+    return hasPinnedTabs(args.data, args.space) ? 'Reset all tabs in this Space' : undefined
   if (id === 'rename') return 'Rename Current Tab…'
   if (id === 'favorite' && tab) {
     const saved = profileFor(args.data, args.space).favorites

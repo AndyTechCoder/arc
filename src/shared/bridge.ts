@@ -99,6 +99,7 @@ export interface BrowserInfo {
   profilePath?: string
 }
 export interface Bootstrap extends Snapshot {
+  hasLittleWindows: boolean
   initialLibrary?: import('./libraryPages').LibraryPage
   options: WindowOptions
   restoredPageId?: ID
@@ -167,6 +168,7 @@ export type WindowOp =
   | 'exitFullscreen'
   | 'hide'
   | 'quit'
+  | 'closeLittle'
   | 'applyCookieControls'
   | 'applyGraphicsControls'
   | 'checkUpdates'
@@ -787,6 +789,7 @@ export interface Requests {
 }
 
 export interface Events {
+  littleWindowsChanged: boolean
   boostPanel: import('./boostPanel').BoostPanelEvent
   themePanel: import('./themePanel').ThemePanelEvent
   aboutLink: 'project' | 'credits' | 'acknowledgements'
