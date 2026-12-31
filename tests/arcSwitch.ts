@@ -926,6 +926,7 @@ export function addCalendarFixture(root: string) {
     join(root, 'company.thebrowser.Browser.plist'),
     '<plist version="1.0"><dict>' +
       '<key>calendarPreviewEnabled</key><true/>' +
+      '<key>notionCalendarPreviewEnabled</key><true/>' +
       '<key>topAppsSubtitleDisabledHosts</key><array><string>calendar.google.com</string><string>calendar.notion.so</string></array>' +
       '<key>liveCalendarPreviewPreferences</key>' +
       json([{ rawValue: 'live-home' }, false, 'studio', true]) +

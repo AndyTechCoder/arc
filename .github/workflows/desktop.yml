@@ -403,16 +403,16 @@ jobs:
           node-version: 24
           cache: npm
       - *install-dependencies
-      - *install-electron
+      - run: node scripts/cache-electron.mjs && npm run setup:electron && node_modules/.bin/tsx --test tests/unit/ciElectron.test.ts
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Calendar Favorites and the local clock grid on Mac
+      - name: Verify folder strokes and Notion Calendar choices on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test appPreview.spec.ts -g 'Live Calendar|meeting|join a call' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts gamut.spec.ts icons.spec.ts arcSwitch.spec.ts appPreview.spec.ts -g 'closed folders share|the narrow sidebar holds|an olive Space|the folder picker has|Switch restores the calendar choices|Notion Calendar' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -3791,6 +3791,7 @@ test('Switch restores the calendar choices of a sleeping Favorite without openin
   await d.restart()
   const data = await d.snapshot()
   expect(data.settings.googleCalendarPreview).toBe(true)
+  expect(data.settings.notionCalendarPreview).toBe(true)
   expect(data.settings.outlookCalendarPreview).toBe(false)
   // The saved window opens on Client work, which uses the Outlook pin.
   await d.page.locator('.space-dot').first().click()

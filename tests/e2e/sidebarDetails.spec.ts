@@ -950,3 +950,86 @@ test('hover on New Tab keeps the label muted and reserves the selected fill for 
   await expect(row.locator('.new-tab-label')).toHaveCSS('color', muted)
   await d.snap(info.outputPath('new-tab-dark-hover.png'))
 })
+
+test('closed folders share the Space symbol tint and keep their two panels on the row grid', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.settings.appearance = 'dark'
+  data.settings.animations = false
+  data.onboarded = true
+  data.profiles[0].dismissedFavorites = true
+  const space = data.spaces[0]
+  space.name = 'Daily'
+  space.icon = 'symbol:flash'
+  space.theme = {
+    ...emptyTheme,
+    appearance: 'dark',
+    colors: ['#181818'],
+    intensity: 1,
+    palette: primaryPalette('#000000'),
+  }
+  const items = ['Stuff', 'AI', 'Watchlist'].map((name) => ({ ...newFolder(name), open: false }))
+  for (const item of items) data.items[item.id] = item
+  space.pinned.unshift(...items.map((item) => item.id))
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.mouse.move(400, 326)
+  const row = p.getByRole('button', { name: 'Stuff', exact: true })
+  await expect(row).toBeVisible()
+  const session = await p.context().newCDPSession(p)
+  try {
+    for (const scale of [2, 1]) {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        mobile: false,
+        width: 1024,
+        height: 690,
+        deviceScaleFactor: scale,
+      })
+      await expect.poll(() => p.evaluate(() => devicePixelRatio)).toBe(scale)
+      const bounds = (await row.boundingBox())!
+      const y = bounds.y - 46
+      expect(await row.locator('.folder-glyph').boundingBox()).toMatchObject({
+        x: 17,
+        y: y + 55,
+        width: 18,
+        height: 18,
+      })
+      const centers = await p
+        .locator('.side-row.folder')
+        .evaluateAll((nodes) => nodes.slice(0, 3).map((node) => node.getBoundingClientRect().y + 18))
+      expect(centers).toEqual([y + 64, y + 105, y + 146])
+      const png = await sidebarPixels(d, session, scale, 196, 177, y)
+      await writeFile(info.outputPath('folder-' + scale + 'x.png'), Buffer.from(png, 'base64'))
+      const sample = await d.app.evaluate(
+        ({ nativeImage }, { png, scale }) => {
+          const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+          const width = image.getSize().width
+          const pixels = image.toBitmap()
+          const at = (x: number, y: number) => pixels[4 * (width * y + x) + 1]
+          let brightest = 0
+          for (let y = 15 * scale; y < 31 * scale; y++)
+            for (let x = 18 * scale; x < 34 * scale; x++) brightest = Math.max(brightest, at(x, y))
+          // Away from the curves, at 2x the four rows in the rear tab
+          // should be a flat midtone with two solid rows of ink above.
+          const strip = (center: number) =>
+            Array.from({ length: 10 }, (_, i) => at(23 * scale, (center - 9) * scale + i))
+          return { brightest, strip: [64, 105, 146].map(strip) }
+        },
+        { png, scale },
+      )
+      expect(Math.abs(sample.brightest - 240)).toBeLessThanOrEqual(2)
+      if (scale === 2) {
+        for (const strip of sample.strip) {
+          expect(strip.slice(0, 2)).toEqual([240, 240])
+          expect(strip.slice(3, 7)).toEqual([150, 150, 150, 150])
+          expect(strip.slice(8, 10)).toEqual([240, 240])
+        }
+      }
+    }
+  } finally {
+    await session.detach()
+  }
+})
