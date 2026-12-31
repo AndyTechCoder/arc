@@ -160,7 +160,7 @@ export function SwitchBoards({
                   docs.length +
                   ' included' +
                   (ready ? ' · ' + ready + (ready === 1 ? ' picture' : ' pictures') : '')
-                : 'Add a ZIP, folder or board from Export All Easels.')}
+                : 'Add a ZIP, folder or individual Easels.')}
           </small>
         </span>
         {active && (
@@ -186,6 +186,7 @@ export function SwitchBoards({
       {error && (
         <p role="alert" className="switch-fine">
           {error}
+          {active && ' Your previous selection is still here.'}
         </p>
       )}
       {active && (

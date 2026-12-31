@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the keyboard ring and active Site Controls in three Mac Spaces
+      - name: Verify choosing several individual Easels during a Mac switch and reopening images
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPins.spec.ts siteDetails.spec.ts siteTheme.spec.ts gamut.spec.ts -g 'Site Control pins|Site Control fits two Boosts|Site Control anchors extension|extension picker tracks dynamic|P3|color palette|developer bar|Space theme' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts easelArchive.spec.ts -g 'Switch routes several individual Easels|Switch previews an Easels|Switch can replace, remove|Finder can ZIP individual|accented Easel folder|import an Arc ZIP|standalone easel.json|unzipped Arc collection|single exported HTML board' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

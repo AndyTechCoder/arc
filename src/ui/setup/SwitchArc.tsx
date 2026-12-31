@@ -1648,7 +1648,7 @@ function Receipt({
           <button disabled={busy} onClick={() => follow('easels')}>
             <BookOpen size={17} />
             <span>
-              Import Easels…<small>Choose a ZIP, folder or individual board</small>
+              Import Easels…<small>Choose a ZIP, folder or individual Easels</small>
             </span>
             <ChevronRight size={14} />
           </button>
