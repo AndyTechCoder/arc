@@ -59,6 +59,7 @@ type WindowAddon = {
   littleEntrance: (view: Buffer, x: number, y: number, scale: number, search: boolean) => boolean
   isScreenshot: (path: string) => boolean
   screenshotFolder: () => string | undefined
+  fileReferencePath: (reference: string) => string | undefined
   copyFile: (path: string) => boolean
   downloadKind: (path: string) => string
   imagePreview: (fd: number, side: number) => Promise<Buffer | undefined> | undefined

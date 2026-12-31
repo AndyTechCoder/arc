@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, rm, symlink, rename, mkdir, link } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { selectFile, readDocument } from '../../src/main/fileReader'
+import { selectedPath } from '../../src/main/finderReference'
 import { readWebLocation } from '../../src/main/webLocation'
 import { LibraryDB } from '../../src/main/storage'
 import { project } from '../../src/main/sync/sidebar'
@@ -275,5 +276,46 @@ test('XHTML keeps its XML MIME type and Switch retains only the filename', async
     assert.match(response.headers.get('Content-Security-Policy')!, /default-src 'none'/)
     assert.equal(await response.text(), page)
     assert.equal(importedFilename('file:///Older/Folder/' + encodeURIComponent(name)), name)
+  }
+})
+
+test('Finder references are resolved only for exact local file IDs, before checking the file type', () => {
+  const ref = '/.file/id=6571367.247954'
+  const renamed = '/Users/test/Downloads/Rome #2.html'
+  const called: string[] = []
+  const resolve = (id: string) => {
+    called.push(id)
+    return renamed
+  }
+  assert.equal(selectedPath(renamed, resolve), renamed)
+  for (const path of [
+    null,
+    0,
+    {},
+    '',
+    'id=42.2',
+    'file:///Users/test/Downloads/name.html',
+    '/.file/id=2',
+    '/.file/id=1.2/other.html',
+    ref + '.html',
+    ref + '/../x.txt',
+    ref + '?x',
+    ref + '#path',
+    ref + '\0x',
+    'file://other.local' + ref,
+    'file:///.file/id=1%2E2',
+    '/.file/id=100000000000000000000.1',
+  ])
+    assert.equal(selectedPath(path, resolve), undefined)
+  assert.deepEqual(called, [])
+  for (const value of [ref, 'file://' + ref, 'file://localhost' + ref]) {
+    assert.equal(selectedPath(value, resolve), renamed)
+  }
+  assert.deepEqual(called, [ref, ref, ref])
+  for (const result of [undefined, '', ref, '//server/name.txt', 'name.txt', renamed + '\0hidden']) {
+    assert.equal(
+      selectedPath(ref, () => result),
+      undefined,
+    )
   }
 })

@@ -22,6 +22,29 @@ static NSString *fileArgument(napi_env env, napi_callback_info info) {
   return [[NSString alloc] initWithBytes:path length:length encoding:NSUTF8StringEncoding];
 }
 
+// A file reference names an object on a volume, not a path Chromium
+// can open. Ask Foundation for its current pathname without following
+// Finder aliases or opening the document. Recheck the reference before
+// returning. The ordinary grant path still rejects links and directories.
+static napi_value fileReferencePath(napi_env env, napi_callback_info info) {
+  napi_value result;
+  @autoreleasepool {
+    NSString *path = fileArgument(env, info);
+    if ([path hasPrefix:@"/.file/id="]) {
+      NSURL *reference = [NSURL URLWithString:[@"file://" stringByAppendingString:path]];
+      NSURL *resolved = reference.isFileReferenceURL ? reference.filePathURL : nil;
+      if (resolved.isFileURL && !resolved.isFileReferenceURL &&
+          [resolved.fileReferenceURL.absoluteString isEqualToString:reference.absoluteString]) {
+        const char *name = resolved.path.UTF8String;
+        if (name && napi_create_string_utf8(env, name, NAPI_AUTO_LENGTH, &result) == napi_ok)
+          return result;
+      }
+    }
+  }
+  if (napi_get_undefined(env, &result) != napi_ok) return NULL;
+  return result;
+}
+
 // Finder names vary with the user's language. A renamed screenshot
 // retains its system metadata and an unrelated PNG never qualifies by name.
 static napi_value screenshot(napi_env env, napi_callback_info info) {
@@ -196,6 +219,7 @@ static napi_value imagePreview(napi_env env, napi_callback_info info) {
 
 bool registerMedia(napi_env env, napi_value exports) {
   napi_property_descriptor props[] = {
+    {"fileReferencePath", NULL, fileReferencePath, NULL, NULL, NULL, napi_default, NULL},
     {"isScreenshot", NULL, screenshot, NULL, NULL, NULL, napi_default, NULL},
     {"screenshotFolder", NULL, screenshotFolder, NULL, NULL, NULL, napi_default, NULL},
     {"imagePreview", NULL, imagePreview, NULL, NULL, NULL, napi_default, NULL},

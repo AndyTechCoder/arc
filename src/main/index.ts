@@ -2,6 +2,7 @@ import { askApplicationSync } from './browserQuestions'
 import { appIconFile } from '../shared/appIcons'
 import { stopCommandScopes, syncCommandScopes } from './extensionScope'
 import { grantFile } from './localDocuments'
+import { selectedPath } from './finderReference'
 import { isWebLocation, readWebLocation } from './webLocation'
 import { moveDocumentPanel } from './documentMotion'
 import { videoScroll } from './videoPicture'
@@ -206,9 +207,14 @@ function syncLittleShortcut() {
   if (owner) send(owner, 'toast', 'Little Arc’s shortcut is unavailable in other apps.')
 }
 
-async function externalFile(path: string) {
+async function externalFile(input: string) {
   if (!workspace) {
-    pendingFiles.push(path)
+    pendingFiles.push(input)
+    return
+  }
+  const path = selectedPath(input)
+  if (!path) {
+    send(mainBrowser(), 'toast', 'This file could not be opened.')
     return
   }
   if (isWebLocation(path)) {

@@ -223,3 +223,51 @@ test('accepting a local address keeps its origin while editing the path and neve
     'http://printer.local:8123/setup/more',
   ])
 })
+
+test('pressing Location again cancels edits, including after switching modes and in Peek', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const bar = p.locator('.command input')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = (await d.snapshot()).spaces[0]
+  await d.guestClick('input')
+  await d.guest("const el=document.activeElement;el.value='A draft';el.setSelectionRange(2,7);true")
+  for (const first of ['L', 'T'] as const) {
+    await d.guestKey(first, [primary])
+    await expect(bar).toBeFocused()
+    if (first === 'T') {
+      await bar.fill('unsent search')
+      await bar.press(mod + '+l')
+    }
+    await expect(bar).toHaveValue(d.url)
+    if (first === 'T') await bar.fill('unsent replacement')
+    await bar.press(mod + '+l')
+    await expect(bar).toHaveCount(0)
+    await expect
+      .poll(() =>
+        d.guest(
+          'document.hasFocus() && [document.activeElement.value,document.activeElement.selectionStart,document.activeElement.selectionEnd]',
+        ),
+      )
+      .toEqual(['A draft', 2, 7])
+  }
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const peek = p.locator('.page-frame.visible.peek')
+  await expect(peek).toBeVisible()
+  await d.guest('window.sessionMark=17')
+  await d.guestKey('L', [primary])
+  await expect(bar).toHaveValue(d.url + 'next')
+  await bar.fill('unsent preview')
+  await bar.press(mod + '+l')
+  await expect(bar).toHaveCount(0)
+  await expect(peek).toBeVisible()
+  await expect.poll(() => d.guest('document.hasFocus() && window.sessionMark')).toBe(17)
+  expect((await d.snapshot()).spaces[0]).toMatchObject({
+    activeId: before.activeId,
+    today: before.today,
+  })
+})

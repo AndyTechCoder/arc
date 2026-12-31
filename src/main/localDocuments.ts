@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { filePartition, localFile } from '../shared/localFile'
 import { fileExtensions, readDocument, selectFile, type ChosenFile } from './fileReader'
+import { selectedPath } from './finderReference'
 import { offlinePage } from './offlinePage'
 import { isWebLocation, locationExtensions, readWebLocation } from './webLocation'
 import type { WindowContext } from './windows'
@@ -49,8 +50,9 @@ export async function grantFiles(
   )
     return []
   const results = await Promise.all(
-    paths.map(async (path) => {
-      if (typeof path !== 'string') return
+    paths.map(async (input) => {
+      const path = selectedPath(input)
+      if (!path) return
       if (isWebLocation(path)) {
         const address = await readWebLocation(path)
         return address ? { address, file: undefined } : undefined

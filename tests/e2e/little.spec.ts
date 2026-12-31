@@ -518,3 +518,21 @@ test('Little Arc keeps the top strip and spaces between its controls in the titl
     .poll(hits)
     .toEqual([true, true, true, true, true, true, false, false, false, false, false])
 })
+
+test('Little Arc closes its address editor on a second Location shortcut, keeping the document', async ({
+  desktop: d,
+}) => {
+  await launch(d)
+  const bar = d.page.locator('.command input')
+  const url = (await d.guest('location.href')) as string
+  await d.guest('window.sessionMark=25')
+  await d.guestKey('L', [primary])
+  await expect(bar).toHaveValue(url)
+  await bar.fill('unused address')
+  await bar.press(mod + '+l')
+  await expect(bar).toHaveCount(0)
+  await expect(d.page.locator('.little-address')).toBeVisible()
+  await expect
+    .poll(() => d.guest('document.hasFocus() && [location.href,window.sessionMark]'))
+    .toEqual([url, 25])
+})
