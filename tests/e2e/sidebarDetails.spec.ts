@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { windowPixel } from './windowCapture'
+import { virtualDisplay, windowPixel } from './windowCapture'
+import { virtualPointer } from './virtualPointer'
 import { primaryPalette } from '../../src/shared/colors'
 import { createWorkspace, newFolder, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
@@ -1075,9 +1076,14 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
   await d.ready('Italian Gardens')
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'no-preference' })
-  // Start far enough from 229 pt to cross the handle's drag threshold.
-  await d.resizeSidebar(245)
-  await d.resizeSidebar(229)
+  // A slow drag to 229 snaps to the default 228. Use the same
+  // one-point adjustment regardless of the host's pointer delivery rate.
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  await grip.dblclick()
+  await expect(grip).toHaveAttribute('aria-valuenow', '228')
+  await grip.press('ArrowRight')
+  await expect(grip).toHaveAttribute('aria-valuenow', '229')
+  await grip.blur()
   await p.mouse.move(400, 326)
   const pin = p.locator('.side-row.away:not(.developer)')
   const nested = p.locator('.side-row.away.current.developer')
@@ -1161,12 +1167,41 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
     await expect(host).toBeHidden()
     await expect(nested.locator('.pin-subtitle')).toBeVisible()
     expect((await childLabel.boundingBox())!.y).toBe(y)
-    await p.mouse.move(400, 326)
+    // CDP cannot reliably dispatch a leave from the sidebar into the
+    // sibling WebContentsView. Stay in the same renderer for this check.
+    await childLabel.hover()
     await expect(host).toBeVisible()
     await expect(nested.locator('.pin-subtitle')).toBeHidden()
     expect((await childLabel.boundingBox())!.y).toBe(y)
   } finally {
     await session.send('Emulation.clearDeviceMetricsOverride')
     await session.detach()
+  }
+  // Also cross directly to a live webpage with a system pointer on
+  // the disposable desktop, after returning to native display metrics.
+  if (virtualDisplay) {
+    const win = await d.app.browserWindow(p)
+    const area = await win.evaluate((w) => w.getContentBounds())
+    await win.dispose()
+    const { cursor, scale } = await d.app.evaluate(
+      ({ screen }, bounds) => ({
+        cursor: screen.getCursorScreenPoint(),
+        scale: screen.getDisplayMatching(bounds).scaleFactor,
+      }),
+      area,
+    )
+    const move = virtualPointer({ x: area.x * scale, y: area.y * scale })
+    const button = (await nested.locator('.return-pin').boundingBox())!
+    const point = { x: (button.x + button.width / 2) * scale, y: (button.y + button.height / 2) * scale }
+    try {
+      move(point)
+      await expect(host).toBeHidden()
+      await expect(nested.locator('.pin-subtitle')).toBeVisible()
+      move({ x: 400 * scale, y: point.y })
+      await expect(host).toBeVisible()
+      await expect(nested.locator('.pin-subtitle')).toBeHidden()
+    } finally {
+      move({ x: (cursor.x - area.x) * scale, y: (cursor.y - area.y) * scale })
+    }
   }
 })
