@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Cocoa mouse history, Live Calendar replies, Microsoft account changes and the search picker
+      - name: Measure the full Command Bar Actions artwork on two Mac display scales
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test appPreview.spec.ts searchPicker.spec.ts extensionSearch.spec.ts arcSwitch.spec.ts nativePages.spec.ts referrer.spec.ts edgeMotion.spec.ts linkPreview.spec.ts sidebarInput.spec.ts -g 'Outlook |cloud.microsoft calendar|Live Calendar|the Calendar grid|Join Meeting opens|restores the calendar choices|engine picker|picker shows|three search providers|search destination requires|previous Site Search|mouse history|Cocoa history|passive link label|clicking the exposed Mac border|a middle click on a page|side buttons take effect' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts actionSample.spec.ts -g 'Mac command symbol optical samples|Actions shows the pinned tab|Actions scrolls to the end|Favorite Tab and Unfavorite Tab|direct creation stays' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

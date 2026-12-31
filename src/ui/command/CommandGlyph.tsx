@@ -277,18 +277,76 @@ const symbols: Record<string, SystemSymbolName> = {
   shortcuts: 'commandKeyboard',
   settings: 'commandGear',
   'create:Repl': 'commandTerminal',
-  'create:Google Sheet': 'commandFile',
-  'create:Google Doc': 'commandFile',
-  'create:Google Slides': 'commandFile',
-  'create:Word Doc': 'commandFile',
+  previousSpace: 'commandReset',
+  nextSpace: 'commandNextSpace',
+  revealData: 'commandInfo',
+  newFolder: 'commandPlus',
+  splitLeft: 'commandSplit',
+  splitRight: 'commandSplit',
+  splitTop: 'commandVertical',
+  splitBottom: 'commandVertical',
+  console: 'commandTerminal',
+  clearSiteCache: 'commandTrash',
+  clearSiteCookies: 'commandTrash',
+  profile: 'commandProfile',
+  reveal: 'commandReveal',
+  boost: 'commandBrush',
+  boosts: 'commandBrush',
+  closeWindow: 'commandClose',
+  source: 'commandSource',
+  editSpace: 'commandRename',
+  rename: 'commandRename',
+  defaultBrowser: 'commandHeart',
+  'create:Google Meet': 'commandVideo',
+  downloads: 'commandDownload',
+  capture: 'commandCamera',
+  captureVisible: 'commandCamera',
+  captureFull: 'commandCamera',
+  extensions: 'commandExtensions',
+  sidebar: 'commandSidebar',
+  incognito: 'commandWindows',
+  blank: 'commandWindows',
+  little: 'commandWindows',
+  save: 'commandSave',
+  routes: 'commandRoutes',
+  newWindow: 'commandNewWindow',
+  archive: 'commandArchive',
+  favorite: 'commandStar',
+  clearToday: 'commandClear',
+  shareArc: 'commandGift',
+  share: 'commandShare',
+  portrait: 'commandPortrait',
+  network: 'commandNetwork',
+  newEasel: 'commandEasel',
+  copy: 'commandCopy',
+  muteAll: 'commandMute',
+  unmuteAll: 'commandSound',
+  collapsePins: 'commandCollapse',
+  expandPins: 'commandDisclose',
+  newSpace: 'commandNewSpace',
+  about: 'commandPrivacy',
+  media: 'commandMedia',
+  duplicate: 'commandDuplicate',
+  zoomOut: 'commandZoomOut',
+  zoomIn: 'commandZoomIn',
+  cast: 'commandCast',
+  toolbar: 'commandToolbar',
+  exportNotes: 'commandExport',
+  managePasswords: 'commandKey',
 }
 interface GlyphProps {
   id: string
   title: string
   size: number
 }
+function symbolForCommand({ id, title }: GlyphProps): SystemSymbolName | undefined {
+  if (id.startsWith('settings:')) return 'commandGear'
+  if (id === 'mute') return title === 'Unmute Tab' ? 'commandSound' : 'commandMute'
+  if (id === 'fullscreen') return title === 'Exit Full Screen' ? 'commandMinimize' : 'commandExpand'
+  return symbols[id] ?? (id.startsWith('create:') ? 'commandFile' : undefined)
+}
 export function CommandGlyph(props: GlyphProps) {
-  const name = symbols[props.id]
+  const name = symbolForCommand(props)
   if (!name) return <VectorGlyph {...props} />
   return (
     <SystemSymbol name={name}>
