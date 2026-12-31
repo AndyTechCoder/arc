@@ -51,11 +51,12 @@ if (process.platform === 'darwin' && window === window.top) {
       current = undefined
       clearInterval(timer)
       for (const type of events) video.removeEventListener(type, update)
-      video.removeEventListener('leavepictureinpicture', update)
+      video.removeEventListener('leavepictureinpicture', update, true)
       ipcRenderer.send('arc:video-picture-ended', token)
     }
     current = { token, video, close }
-    video.addEventListener('leavepictureinpicture', update)
+    // Retire the native controls before a site's own exit handler.
+    video.addEventListener('leavepictureinpicture', update, true)
     for (const type of events) video.addEventListener(type, update)
     update()
   }

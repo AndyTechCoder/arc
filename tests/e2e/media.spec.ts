@@ -437,10 +437,15 @@ async function inPicture(d: Desktop) {
     el.executeJavaScript('!!document.pictureInPictureElement', false),
   )
 }
-async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure', shadow?: 'open' | 'closed') {
+async function film(
+  d: Desktop,
+  mode?: 'allowed' | 'denied' | 'secure',
+  shadow?: 'open' | 'closed',
+  address?: string,
+) {
   await d.skip()
   const embedded = mode === 'secure' ? undefined : mode
-  await d.open(mode === 'secure' ? await serveSites(d) : d.url)
+  await d.open(mode === 'secure' ? await serveSites(d, address) : d.url)
   await d.ready('Hotel de Russie')
   await d.guest(`(async()=>{
     let doc=document
@@ -2331,3 +2336,56 @@ test('a short embedded track uses only its own session state while the parent ca
   await read("station.playbackState='none';true")
   await expect(card).toHaveCount(0)
 })
+
+for (const host of ['www.douyin.com', 'douyin.com.example']) {
+  test(
+    'automatic video return on ' + host + ' distinguishes the browser player from a site-owned player',
+    async ({ desktop: d }) => {
+      test.slow()
+      await film(d, 'secure', undefined, 'https://' + host + '/video/17')
+      // Model a feed which dismisses its current video when its small
+      // window closes. The host resolves only inside the synthetic session.
+      await d.guest(`window.siteExits=0;
+      movie.addEventListener('leavepictureinpicture',e=>{
+        if(!e.isTrusted)return
+        window.siteExits++
+        movie.pause()
+        history.replaceState(null,'','/')
+      })
+      movie.setAttribute('disablepictureinpicture','inline')
+      true`)
+      const state = () =>
+        d.guest(
+          '[location.pathname,window.siteExits,movie.paused,movie.getAttribute("disablepictureinpicture")]',
+        )
+      const roundTrip = async (viaButton: boolean) => {
+        const controls = () => d.app.windows().find((w) => w.url().endsWith('/picture.html'))
+        await start(d)
+        await expect.poll(() => inPicture(d)).toBe(true)
+        if (viaButton && process.platform === 'darwin') {
+          await expect.poll(() => !!controls()).toBe(true)
+          await exitVia(controls()!, 'Back to Tab')
+        } else {
+          await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+        }
+        await d.ready('Hotel de Russie')
+        await expect.poll(() => d.guest('!!document.pictureInPictureElement')).toBe(false)
+        await expect.poll(() => !!controls()).toBe(false)
+      }
+      await roundTrip(false)
+      if (host === 'www.douyin.com') {
+        await expect.poll(state).toEqual(['/video/17', 0, false, 'inline'])
+        await roundTrip(true)
+        await expect.poll(state).toEqual(['/video/17', 0, false, 'inline'])
+        // The next picture was requested by the site itself. Its own
+        // close handler must run just as before.
+        await d.guest(
+          `movie.removeAttribute('disablepictureinpicture');movie.requestPictureInPicture().then(()=>true)`,
+        )
+        await expect.poll(() => d.guest('!!document.pictureInPictureElement')).toBe(true)
+        await d.guest('document.exitPictureInPicture().then(()=>true)')
+        await expect.poll(state).toEqual(['/', 1, true, null])
+      } else await expect.poll(state).toEqual(['/', 1, true, 'inline'])
+    },
+  )
+}
