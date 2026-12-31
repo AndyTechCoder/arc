@@ -403,6 +403,10 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
             {item.privacyReview
               ? 'See and restrict hyperlink auditing and page preloading in this Profile.'
               : 'See and restrict hyperlink auditing, page preloading and online search suggestions in this Profile.'}{' '}
+            {!item.referrerReview &&
+              'See and restrict the referrer setting without receiving addresses. '}
+            {!item.translationReview &&
+              'See and restrict translation offers and automatic translation without receiving page text. '}
             {!item.rtcReview && 'See and restrict WebRTC network routes for calls. '}
             {!item.fillReview &&
               'See and restrict address and payment autofill settings without access to saved entries. '}
@@ -421,6 +425,38 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
                 onClick={() => run('grantPrivacy', item.id)}
               >
                 Allow search suggestion controls
+              </button>
+            </>
+          )}
+          {item.referrerReview && (
+            <>
+              <p>
+                This extension needs separate approval to see and restrict the referrer setting. It won’t
+                receive the addresses of pages you visit.
+              </p>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={props.busy || item.disabled}
+                onClick={() => run('grantReferrerPrivacy', item.id)}
+              >
+                Allow referrer controls
+              </button>
+            </>
+          )}
+          {item.translationReview && (
+            <>
+              <p>
+                This extension needs separate approval to see and restrict translation offers and
+                automatic translation. It won’t receive page text.
+              </p>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={props.busy || item.disabled}
+                onClick={() => run('grantTranslationPrivacy', item.id)}
+              >
+                Allow translation controls
               </button>
             </>
           )}

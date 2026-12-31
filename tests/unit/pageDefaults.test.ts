@@ -75,6 +75,20 @@ test('Switch retains an explicit hyperlink auditing opt-out without treating fal
   }
 })
 
+test('Switch keeps an explicit opt-out from sending referrers separately from auditing or DNT', () => {
+  const read = (enable_referrers: unknown) => profilePreferences({ enable_referrers }, {})
+  const disabled = read(false)
+  assert.equal(disabled.changes.referrers, false)
+  assert.equal(disabled.changes.hyperlinkAuditing, undefined)
+  assert.equal(disabled.changes.doNotTrack, undefined)
+  assert.equal(disabled.count, 1)
+  for (const item of [true, 'false', 0, 1, null, undefined, {}, []]) {
+    const result = read(item)
+    assert.equal(result.changes.referrers, undefined)
+    assert.equal(result.count, 0)
+  }
+})
+
 test('Switch understands the three restrictive Chromium WebRTC policies without guessing', () => {
   const read = (ip_handling_policy: unknown) =>
     profilePreferences({ webrtc: { ip_handling_policy } }, {})

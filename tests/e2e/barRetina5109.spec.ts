@@ -73,23 +73,26 @@ test('measure New Tab selection on a narrow dark sidebar',async({desktop:d},info
     await p.waitForFunction(()=>innerHeight===691)
     await p.waitForTimeout(260)
     await snap('bar-odd',691)
-    const names=['.result.selected .result-main strong','.result:not(.selected) .result-main strong','.result-trailing','.command-input input::placeholder']
-    for (const [i,config] of [
-      ['600,-.009,0,A','600,-.009,0,A','500,0,0,A','500,0,0,D'],
-      ['500,0,0,D','480,.003,0,D','480,0,0,D','460,.003,0,D'],
-      ['520,-.002,0,D','500,0,0,D','480,-.003,0,D','480,.003,0,D'],
-      ['600,-.009,0,D','500,0,.13,A','500,0,.13,A','550,-.004,.13,A'],
-      ['580,-.006,.13,A','460,.006,0,D','500,0,0,D','500,.001,.13,A'],
-      ['600,-.010,.1,A','480,.002,0,D','470,0,0,D','490,.001,0,D']
-    ].entries()) {
-      const css = config.map((spec,col)=>{
-        const [weight,tracking,stroke,mode]=spec.split(',')
-        return '.mac .centered[data-new-tab] '+names[col]+'{font-weight:'+weight+'!important;letter-spacing:'+tracking+'em!important;-webkit-font-smoothing:'+(mode==='A'?'antialiased':'auto')+'!important;-webkit-text-stroke-width:'+stroke+'px!important;}'
-      }).join(' ')
-      const style=await p.addStyleTag({content:css})
-      await snap('bar-variant-'+i,691)
-      await style.evaluate(el=>el.remove())
-    }
+    await p.evaluate(()=>{
+      const sample = document.querySelector('.result.selected .result-arrow svg')!
+      const grid=document.createElement('div')
+      grid.style.cssText='position:fixed;inset:0;z-index:9999;background:#171717;display:grid;grid-template-columns:repeat(40,24px);grid-template-rows:repeat(26,24px);'
+      for (const isLight of [true,false]){
+        for (const width of [1.8,1.825,1.85,1.875,1.9,1.925,1.95,1.975,2])
+        for (const x0 of [6.5,6.5625,6.625,6.6875])
+        for(const x1 of [12,12.0625,12.125,12.1875,12.25,12.3125,12.375]){
+          const arrow=sample.cloneNode(true) as SVGSVGElement
+          arrow.style.background=isLight?'white':'#1f1f1f'
+          arrow.style.color=isLight?'#585858':'#bdbdbd'
+          arrow.setAttribute('stroke-width',String(width))
+          arrow.querySelector('path')?.setAttribute('d','M'+x0+' 12.5H17.5M'+x1+' 7L17.5 12.5 '+x1+' 18')
+          grid.append(arrow)
+        }
+        for(let i=0;i<8;i++)grid.append(document.createElement('div'))
+      }
+      document.body.append(grid)
+    })
+    await snap('arrow-samples',691)
     await p.keyboard.press('Escape')
     await expect(bar).toHaveCount(0)
   }finally{await s.send('Emulation.clearDeviceMetricsOverride');await s.detach()}

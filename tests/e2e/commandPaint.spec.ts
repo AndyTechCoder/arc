@@ -359,31 +359,44 @@ test('the Command Bar softens a striped page while leaving the live content outs
   await expect(panel).toBeVisible()
   await p.mouse.move(980, 90)
   const shot = info.outputPath('striped.png')
-  await d.snap(shot)
   const box = (await panel.boundingBox())!
-  const contrast = await d.app.evaluate(
-    ({ nativeImage }, { shot, box }) => {
-      const image = nativeImage.createFromPath(shot)
-      const { width } = image.getSize()
-      const scale = width / 1024,
-        data = image.toBitmap()
-      function sample(y: number) {
-        const values: number[] = []
-        for (let pt = 0; pt < 128; pt++) {
-          const i = 4 * (Math.floor(y * scale) * width + Math.floor((box.x + 442 + pt) * scale))
-          values.push(Math.round((data[i] + data[i + 1] + data[i + 2]) / 3))
+  // The guest and the shell have independent compositors. A 2× native
+  // capture can still show the previous document even after the DOM and
+  // animation checks settle. Require both the stripes and panel in a frame.
+  const blur = async () => {
+    await d.snap(shot)
+    return d.app.evaluate(
+      ({ nativeImage }, { shot, box }) => {
+        const image = nativeImage.createFromPath(shot)
+        const { width } = image.getSize()
+        const scale = width / 1024,
+          data = image.toBitmap()
+        function sample(y: number) {
+          const values: number[] = []
+          for (let pt = 0; pt < 128; pt++) {
+            const i = 4 * (Math.floor(y * scale) * width + Math.floor((box.x + 442 + pt) * scale))
+            values.push(Math.round((data[i] + data[i + 1] + data[i + 2]) / 3))
+          }
+          return { min: Math.min(...values), max: Math.max(...values) }
         }
-        return { min: Math.min(...values), max: Math.max(...values) }
-      }
-      return { inside: sample(box.y + 32), outside: sample(box.y - 52) }
-    },
-    { shot, box },
-  )
-  expect(contrast.outside.max - contrast.outside.min).toBeGreaterThan(190)
+        return { inside: sample(box.y + 32), outside: sample(box.y - 52) }
+      },
+      { shot, box },
+    )
+  }
   // A manual per-view composite cannot apply the GPU's backdrop filter.
   // Check it in the window server and in the single-surface renderer.
-  if (nativeCaptureAvailable || !(await p.locator('webview[data-native-page]').count()))
-    expect(contrast.inside.max - contrast.inside.min).toBeLessThanOrEqual(3)
+  const nativePage = await p.locator('webview[data-native-page]').count()
+  await expect
+    .poll(async () => {
+      const { inside, outside } = await blur()
+      return {
+        stripes: outside.max - outside.min > 190,
+        darkPanel: inside.max < 100,
+        smooth: (!nativeCaptureAvailable && !!nativePage) || inside.max - inside.min <= 3,
+      }
+    })
+    .toEqual({ stripes: true, darkPanel: true, smooth: true })
   const balance = async () => {
     const [red, , blue] = await windowPixel(d, box.x + 500, box.y + 32)
     return red - blue
@@ -601,7 +614,17 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     const card = (await bar.boundingBox())!
     const symbols = bar.locator('.result-arrow')
     await expect(symbols).toHaveCount(titles.length)
+    const tiles = bar.locator('.result-icon.result-tab')
+    await expect(tiles).toHaveCount(titles.length)
     for (let i = 0; i < titles.length; i++) {
+      await expect(tiles.nth(i)).toHaveCSS('border-radius', '4px')
+      await expect(symbols.nth(i)).toHaveCSS('border-radius', '4px')
+      const mark = (await symbols.nth(i).locator('path').boundingBox())!
+      // Center the shaft half a point below the tile's midpoint. Keeping
+      // the same offset on unselected rows prevents a jump on ArrowDown.
+      const mid = mark.y + mark.height / 2 - card.y
+      expect(mid).toBeCloseTo(93.5 + 50 * i, 1)
+      expect(mark.x + mark.width / 2 - card.x).toBeCloseTo(731, 1)
       const row = (await symbols.nth(i).boundingBox())!
       expect([row.x - card.x, row.y - card.y, row.width, row.height]).toEqual([719, 81 + 50 * i, 24, 24])
       expect((await headings.nth(i).boundingBox())!.x - card.x).toBe(52)

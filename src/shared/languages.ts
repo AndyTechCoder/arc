@@ -106,6 +106,8 @@ export interface TranslationPack {
   vocabs: Uint8Array[]
 }
 export interface PageLanguage {
+  // Resolved by the browser for the current Profile, never by the page.
+  offers?: { allowed: boolean; checking?: true }
   code: string
   document: string
   translated?: string

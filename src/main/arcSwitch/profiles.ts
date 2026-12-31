@@ -649,6 +649,10 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes.rtcPolicy = rtc.ip_handling_policy
     count++
   }
+  if (prefs.enable_referrers === false) {
+    changes.referrers = false
+    count++
+  }
   if (prefs.enable_a_ping === false) {
     changes.hyperlinkAuditing = false
     count++

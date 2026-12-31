@@ -123,8 +123,14 @@ test('a second click delivered to a different Sidebar row selects it without sta
   // Chromium can send double-click on the second target alone. Simulate
   // a changed hit target without relying on the OS double-click interval.
   const second = async (target: typeof row) => {
-    const box = (await target.boundingBox())!
-    await p.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5)
+    const { x, y } = await target.evaluate((row) => {
+      const box = row.getBoundingClientRect()
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      if (!row.contains(document.elementFromPoint(x, y))) throw Error('Row moved off target')
+      return { x, y }
+    })
+    await p.mouse.move(x, y)
     await p.mouse.down({ clickCount: 2 })
     await p.mouse.up({ clickCount: 2 })
   }
@@ -135,6 +141,11 @@ test('a second click delivered to a different Sidebar row selects it without sta
   await expect(folderField).toHaveCount(0)
   await folder.click()
   await expect(folder).toHaveAttribute('aria-expanded', wasOpen!)
+  // The folder already reports its final state while its contents are
+  // still changing height. Aim at the row after that motion completes.
+  await folder.evaluate(async (item) => {
+    await Promise.allSettled(item.nextElementSibling!.getAnimations().map((a) => a.finished))
+  })
   await second(row)
   await expect(tabField).toHaveCount(0)
   await row.dblclick()

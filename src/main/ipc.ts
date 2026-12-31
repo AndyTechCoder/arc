@@ -613,6 +613,14 @@ export function serveIPC(
     copyPreview,
     suggestTopics,
     suggestPin,
+    async translationOffers(ctx, profileId) {
+      // A language pack can be large. Wait until previously approved
+      // extensions have restored their restrictions before any automatic job.
+      if (ctx.options.mode === 'incognito') return true
+      const ses = profileSession(ctx, profileId)
+      await installed(ses)
+      return !extensionPrivacy(ses)?.blocked('translationServiceEnabled')
+    },
     translationPack,
     async translationStorage(ctx, args) {
       const result = await translationStorage(ctx, args)
@@ -1171,6 +1179,7 @@ export function serveIPC(
           path[2] === 'doNotTrack' ||
           path[2] === 'globalPrivacyControl' ||
           path[2] === 'rtcPolicy' ||
+          path[2] === 'referrers' ||
           path[2] === 'hyperlinkAuditing'
         )
           trackingEdits.add(path[1])

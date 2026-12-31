@@ -208,6 +208,8 @@ export interface ExtensionInfo {
   privacyReview?: boolean
   rtcReview?: boolean
   fillReview?: boolean
+  translationReview?: boolean
+  referrerReview?: boolean
   rtcController?: boolean
   privacySettings?: import('./extensionPrivacy').PrivacyValues
   privacyBlocks?: import('./extensionPrivacy').PrivacyKey[]
@@ -735,6 +737,8 @@ export interface Requests {
         | 'grantPrivacy'
         | 'grantRtcPrivacy'
         | 'grantFillPrivacy'
+        | 'grantTranslationPrivacy'
+        | 'grantReferrerPrivacy'
         | 'revokePrivacy'
         | 'grantFontSettings'
         | 'revokeFontSettings'
@@ -798,6 +802,7 @@ export interface Requests {
   copyPreview: [{ text: string } | { image: string }, boolean]
   suggestTopics: [ID, import('./todayGroups').Assignment[]]
   suggestPin: [ID, import('./tidy').PinNames | undefined]
+  translationOffers: [ID, boolean]
   translationPack: [{ from: string; to: string }, import('./languages').TranslationPack]
   switchFilters: [{ ticket: string; install?: string }, string[]]
   filterStorage: [{ op: 'list' } | { op: 'install' | 'remove'; id: string }, Record<string, number>]

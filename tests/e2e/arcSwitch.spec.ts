@@ -8468,3 +8468,118 @@ test('Switch keeps an intentional blank Favorite and closed tab without reopenin
   expect(await readFile(sidebar, 'utf8')).toBe(JSON.stringify(source))
   expect(await readFile(archive, 'utf8')).toBe(JSON.stringify(closed))
 })
+
+test('Switch restores referrer suppression on links, redirects and live requests only in the selected Profile', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(80000)
+  const root = join(d.profile, 'Saved referrers')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const raw = await readFile(path, 'utf8')
+  await switchWebPreferences(d, root)
+  const seen = new Map<string, string>()
+  const server = createServer((req, res) => {
+    const url = req.url ?? ''
+    seen.set(url, String(req.headers.referer ?? ''))
+    if (url === '/probe') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      res.end(
+        JSON.stringify([
+          req.headers.referer ?? '',
+          req.headers.origin,
+          req.headers.dnt,
+          req.headers['sec-gpc'],
+        ]),
+      )
+      return
+    }
+    if (url.startsWith('/redirect/')) {
+      res.writeHead(302, { location: url.replace('/redirect/', '/landing/') })
+      res.end()
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'text/html',
+      'cache-control': 'no-store',
+      'referrer-policy': 'unsafe-url',
+    })
+    if (url.startsWith('/from/')) {
+      const id = url.slice(6)
+      res.end(
+        '<!doctype html><title>Trailhead</title><textarea></textarea><a referrerpolicy="unsafe-url" href="/redirect/' +
+          id +
+          '">Open</a>',
+      )
+    } else
+      res.end(
+        '<!doctype html><script>window.arrival = document.referrer</script><title>Ridgetop</title>',
+      )
+  })
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  try {
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const p = d.page
+    const toggle = p.locator('.web-settings:visible').getByRole('switch', { name: /Send referrers/ })
+    const probe =
+      "fetch('/probe', { method:'POST', referrerPolicy: 'unsafe-url', referrer:location.origin + '/explicit' }).then(r => r.json())"
+    const visit = async (id: string, allowed: boolean) => {
+      const start = base + '/from/' + id
+      await d.open(start)
+      await d.ready('Trailhead')
+      await d.guest("document.querySelector('a').click();void 0")
+      await d.ready('Ridgetop')
+      const expected = allowed ? start : ''
+      for (const step of ['redirect', 'landing']) expect(seen.get('/' + step + '/' + id)).toBe(expected)
+      expect(await d.guest('[window.arrival,document.referrer]')).toEqual([expected, expected])
+      const from = allowed ? base + '/landing/' + id : ''
+      // A regular subframe follows the native document default. A site
+      // can also set a different policy for its own embedded document.
+      const frame = await d.guest(`new Promise(resolve => {
+        const f=document.createElement('iframe')
+        f.src='/frame/${id}'
+        f.onload=()=>resolve(f.contentWindow.arrival)
+        document.body.append(f)
+      })`)
+      expect(seen.get('/frame/' + id)).toBe(from)
+      expect(frame).toBe(from)
+      await d.guest(`new Promise(resolve => {
+        const f=document.createElement('iframe')
+        f.referrerPolicy='unsafe-url'
+        f.src='/override/${id}'
+        f.onload=()=>resolve(true)
+        document.body.append(f)
+      })`)
+      expect(seen.get('/override/' + id)).toBe(from)
+    }
+    await p.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+    await visit('copied', false)
+    await d.open(base + '/from/draft')
+    await d.ready('Trailhead')
+    await d.guest("document.querySelector('textarea').value = 'a note'")
+    const draft = await p.locator('.page-frame.active').getAttribute('data-page')
+    const background = (js: string) => d.guest(js, '.page-frame[data-page="' + draft + '"] webview')
+    await d.open('arc://settings/privacy')
+    await expect(toggle).not.toBeChecked()
+    await toggle.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await d.snap(info.outputPath('referrer-opt-out.png'))
+    expect(await background(probe)).toEqual(['', base, '1', '1'])
+    await toggle.click()
+    await expect(toggle).toBeChecked()
+    expect(await background(probe)).toEqual([base + '/explicit', base, '1', '1'])
+    expect(await background("document.querySelector('textarea').value")).toBe('a note')
+    await visit('restored', true)
+    await d.open('arc://settings/cookies')
+    await toggle.click()
+    await expect(toggle).not.toBeChecked()
+    await visit('off', false)
+    await p.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+    await visit('other', true)
+    await d.open('arc://settings/privacy')
+    await expect(toggle).toHaveCount(0)
+    expect(await readFile(path, 'utf8')).toBe(raw)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})

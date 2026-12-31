@@ -8,7 +8,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { publisherID } from '../../src/main/verifyExtension'
 import { expect, test, mod } from './browser'
 import { notebook, installNotebook } from './notebook'
-import { focusNativeWindow } from './nativeMenu'
+import { focusNativeWindow, pick } from './nativeMenu'
+import { addStudioProfile } from './studio'
 
 const worker = `
 const audit = chrome.privacy.websites.hyperlinkAuditingEnabled
@@ -169,6 +170,9 @@ test('optional privacy control prevents DNS lookups, cancels pending preloads an
     'See and restrict link auditing, page preloading and online search suggestions',
   )
   await expect(prompt).toContainText('See and restrict WebRTC network routes for calls.')
+  await expect(prompt).toContainText(
+    'See and restrict the referrer setting without receiving addresses.',
+  )
   await expect(prompt).toContainText(
     'restrict address and payment autofill settings without access to saved entries',
   )
@@ -519,7 +523,13 @@ test('earlier privacy approvals keep their limits until search controls are appr
       // any details to one that has not opted into the new controls.
       await panel.evaluate(() => {
         const events: unknown[] = []
-        Object.assign(window, { fillEvents: events })
+        const offers: unknown[] = []
+        const referrers: unknown[] = []
+        Object.assign(window, { fillEvents: events, offerEvents: offers, referrerEvents: referrers })
+        chrome.privacy.websites.referrersEnabled.onChange.addListener((value) => referrers.push(value))
+        chrome.privacy.services.translationServiceEnabled.onChange.addListener((value) =>
+          offers.push(value),
+        )
         chrome.privacy.services.autofillAddressEnabled.onChange.addListener((value) =>
           events.push(value),
         )
@@ -527,16 +537,39 @@ test('earlier privacy approvals keep their limits until search controls are appr
       await panels[0].evaluate(async () => {
         await chrome.privacy.services.autofillAddressEnabled.set({ value: false })
         await chrome.privacy.services.autofillAddressEnabled.clear({})
+        await chrome.privacy.services.translationServiceEnabled.set({ value: false })
+        await chrome.privacy.services.translationServiceEnabled.clear({})
+        await chrome.privacy.websites.referrersEnabled.set({ value: false })
+        await chrome.privacy.websites.referrersEnabled.clear({})
       })
       await expect(
         panel.evaluate(() => chrome.privacy.services.autofillCreditCardEnabled.set({ value: false })),
       ).rejects.toThrow(/Allow autofill controls/)
     }
+    const allowTranslation = d.page.getByRole('button', { name: 'Allow translation controls' })
+    const offers = () => panel.evaluate(() => chrome.privacy.services.translationServiceEnabled.get({}))
+    await expect(allowTranslation).toBeVisible()
+    await expect(offers()).rejects.toThrow(/Allow translation controls/)
     await allowFill.click()
     await expect(allowFill).toHaveCount(0)
     expect(await fill()).toEqual({ value: true, levelOfControl: free })
-    if (id === optional)
+    await expect(offers()).rejects.toThrow(/Allow translation controls/)
+    const allowReferrer = d.page.getByRole('button', { name: 'Allow referrer controls' })
+    const referrers = () => panel.evaluate(() => chrome.privacy.websites.referrersEnabled.get({}))
+    await expect(allowReferrer).toBeVisible()
+    await expect(referrers()).rejects.toThrow(/Allow referrer controls/)
+    await allowTranslation.click()
+    await expect(allowTranslation).toHaveCount(0)
+    expect(await offers()).toEqual({ value: true, levelOfControl: free })
+    await expect(referrers()).rejects.toThrow(/Allow referrer controls/)
+    await allowReferrer.click()
+    await expect(allowReferrer).toHaveCount(0)
+    expect(await referrers()).toEqual({ value: true, levelOfControl: free })
+    if (id === optional) {
       expect(await panel.evaluate(() => Reflect.get(window, 'fillEvents'))).toEqual([])
+      expect(await panel.evaluate(() => Reflect.get(window, 'offerEvents'))).toEqual([])
+      expect(await panel.evaluate(() => Reflect.get(window, 'referrerEvents'))).toEqual([])
+    }
     expect(await routing()).toEqual({ value: 'default', levelOfControl: free })
     expect(await search()).toEqual({ value: false, levelOfControl: free })
     expect(await audit()).toEqual(original)
@@ -593,6 +626,8 @@ test('earlier privacy approvals keep their limits until search controls are appr
     expect(item?.privacyReview).toBeUndefined()
     expect(item?.rtcReview).toBeUndefined()
     expect(item?.fillReview).toBeUndefined()
+    expect(item?.translationReview).toBeUndefined()
+    expect(item?.referrerReview).toBeUndefined()
     expect(item?.rtcController).toBe(id === required.id ? true : undefined)
   }
   await expect.poll(route).toBe('default_public_interface_only')
@@ -697,4 +732,232 @@ test('WebRTC controls in an extension worker restrict calls, respect the Profile
   await expect(read()).rejects.toThrow(/Allow privacy settings/)
   await expect.poll(applied).toBe(baseline.value)
   expect((await d.snapshot()).profiles[0].rtcPolicy).toBe(baseline.value)
+})
+
+test('an extension can pause translation offers and automatic packs in only its approved Profile', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  const panel = await notebook(
+    d,
+    true,
+    `
+    const setting = chrome.privacy.services.translationServiceEnabled
+    chrome.runtime.onMessage.addListener((message, sender, done) => {
+      const job = message === 'read' ? setting.get({}) : setting.set({ value: false })
+      Promise.resolve(job).then(value => done(value ?? 'changed'), e => done(e.message))
+      return true
+    })`,
+    ['privacy'],
+  )
+  const id = await panel.evaluate(() => chrome.runtime.id)
+  const read = () => panel.evaluate(() => chrome.privacy.services.translationServiceEnabled.get({}))
+  await expect(read()).rejects.toThrow(/Allow privacy settings/)
+  const hidden = await d.app.browserWindow(panel)
+  await hidden.evaluate((win) => win.hide())
+  await hidden.dispose()
+  const p = d.page
+  await focusNativeWindow(d, p)
+  const detail = 'arc://extensions/?id=' + id
+  await d.open(detail)
+  const grant = p.getByRole('switch', { name: 'Allow privacy settings' })
+  await grant.click()
+  await expect(grant).toBeChecked()
+  expect(await ask(panel, 'read')).toEqual({ value: true, levelOfControl: free })
+  await panel.evaluate(() => {
+    const events: unknown[] = []
+    Object.assign(window, { changedOffers: events })
+    chrome.privacy.services.translationServiceEnabled.onChange.addListener((value) => events.push(value))
+  })
+  const languages = 'arc://settings/languages'
+  await d.open(languages)
+  const offer = p.getByRole('switch', { name: 'Offer to translate pages' })
+  await expect(offer).toBeChecked()
+  await offer.click()
+  await expect.poll(read).toEqual({ value: false, levelOfControl: free })
+  await expect(
+    panel.evaluate(() => chrome.privacy.services.translationServiceEnabled.set({ value: true })),
+  ).rejects.toThrow(/cannot turn it on/)
+  await offer.click()
+  await expect.poll(read).toEqual({ value: true, levelOfControl: free })
+
+  const prompt = 'Add languages to automatically translate'
+  await p.getByRole('button', { name: prompt }).click()
+  const dialog = p.getByRole('dialog', { name: prompt })
+  await dialog.getByLabel('Add French', { exact: true }).check()
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  const before = (await d.snapshot()).profiles[0].translation
+  expect(before).toMatchObject({ automatic: { fr: '' } })
+  expect(await ask(panel, 'pause')).toBe('changed')
+  const off = { value: false, levelOfControl: owned }
+  await expect.poll(read).toEqual(off)
+  await expect(offer).toBeDisabled()
+  await expect(offer).not.toBeChecked()
+  await expect(p.locator('.web-settings')).toContainText('Notebook')
+  await d.snap(info.outputPath('translation-paused.png'))
+  await expect
+    .poll(() => panel.evaluate(() => Reflect.get(window, 'changedOffers')))
+    .toEqual([{ value: false, levelOfControl: free }, { value: true, levelOfControl: free }, off])
+  const traffic = await d.app.evaluateHandle(({ net }) => {
+    const log: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    net.fetch = globalThis.fetch = async (resource) => {
+      log.push(String(resource))
+      if (String(resource).includes('translations-data')) await gate
+      throw Error('Offline translation test')
+    }
+    return { log, release }
+  })
+  const packs = () =>
+    traffic.evaluate(({ log }) => log.filter((url) => url.includes('translations-data')).length)
+  const notice = p.locator('.translation-available')
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await expect(notice).toBeVisible()
+  await p.getByLabel('Switch to Personal', { exact: true }).click()
+  await d.ready('Jardin de Paris')
+  await expect(notice).toHaveCount(0)
+  expect(await packs()).toBe(0)
+  await panel.evaluate(() => chrome.privacy.services.translationServiceEnabled.clear({}))
+  await expect(notice).toBeVisible()
+  await panel.evaluate(() => chrome.privacy.services.translationServiceEnabled.set({ value: false }))
+  await expect(notice).toHaveCount(0)
+  expect(await packs()).toBe(0)
+
+  // Stall the first automatic download. The extension may stop the job,
+  // but must not prevent a manual translation on this same document.
+  await panel.evaluate(() => chrome.privacy.services.translationServiceEnabled.clear({}))
+  await d.open(d.url + 'fr#hold')
+  await d.ready('Jardin de Paris')
+  await expect.poll(packs).toBeGreaterThan(0)
+  await expect(notice).toHaveText('Translating…')
+  await panel.evaluate(() => chrome.privacy.services.translationServiceEnabled.set({ value: false }))
+  await expect(notice).toHaveCount(0)
+  // Use the page menu without selecting the word under a secondary click.
+  await d.guest(
+    `document.body.insertAdjacentHTML('beforeend', '<div id="blank" style="height:40px"></div>')`,
+  )
+  await pick(d, () => d.guestClick('#blank', [], undefined, 'right'), ['Translate to English'])
+  await expect(notice).toHaveText('Translating…')
+  await traffic.evaluate(({ release }) => release())
+  await expect(p.getByText('Translation error (language pack unavailable)')).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  expect(await d.guest('document.querySelector("h1").textContent')).toBe('La vie est belle.')
+  const requests = await packs()
+
+  await d.open(detail)
+  await grant.click()
+  await expect(grant).not.toBeChecked()
+  await expect(read()).rejects.toThrow(/Allow privacy settings/)
+  expect((await d.snapshot()).profiles[0].translation).toEqual(before)
+  await d.open(d.url + 'fr#restored')
+  await d.ready('Jardin de Paris')
+  await expect.poll(packs).toBeGreaterThan(requests)
+  await traffic.dispose()
+})
+
+test('an extension can stop referrers in its own Profile without learning the URLs or undoing an opt-out', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  await d.skip()
+  await addStudioProfile(d)
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [{ op: 'add', path: ['profiles', 0, 'referrers'], value: false }])
+  })
+  await d.restart()
+  const panel = await installNotebook(d, {
+    worker: `
+    const setting = chrome.privacy.websites.referrersEnabled
+    chrome.runtime.onMessage.addListener((message,sender,done)=>{
+      const job = message === 'read' ? setting.get({}) : setting.set({ value: message === 'on' })
+      Promise.resolve(job).then(value=>done(value ?? 'changed'), e=>done(e.message))
+      return true
+    })`,
+    search: ['privacy'],
+    openPage: true,
+  })
+  const id = await panel.evaluate(() => chrome.runtime.id)
+  const read = () => panel.evaluate(() => chrome.privacy.websites.referrersEnabled.get({}))
+  await expect(read()).rejects.toThrow(/Allow privacy settings/)
+  const hidden = await d.app.browserWindow(panel)
+  await hidden.evaluate((win) => win.hide())
+  await hidden.dispose()
+  const p = d.page
+  await focusNativeWindow(d, p)
+  const detail = 'arc://extensions/?id=' + id
+  await d.open(detail)
+  const grant = p.getByRole('switch', { name: 'Allow privacy settings' })
+  await grant.click()
+  await expect(grant).toBeChecked()
+  expect(await ask(panel, 'read')).toEqual({ value: false, levelOfControl: free })
+  expect(await ask(panel, 'on')).toContain('cannot turn it on')
+  await d.open('arc://settings/privacy')
+  const toggle = p.locator('.web-settings:visible').getByRole('switch', { name: /Send referrers/ })
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect.poll(read).toEqual({ value: true, levelOfControl: free })
+
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.url === '/probe') {
+      res.end(req.headers.referer ?? '')
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/html' })
+    res.end('<title>Postcard</title>')
+  })
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  try {
+    const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/private-path'
+    const probe = () => d.guest("fetch('/probe',{referrerPolicy:'unsafe-url'}).then(r=>r.text())")
+    await d.open(url)
+    await d.ready('Postcard')
+    expect(await probe()).toBe(url)
+    await panel.evaluate(() => {
+      const changes: unknown[] = []
+      Object.assign(window, { changes })
+      chrome.privacy.websites.referrersEnabled.onChange.addListener((value) => changes.push(value))
+    })
+    expect(await ask(panel, 'off')).toBe('changed')
+    await expect.poll(probe).toBe('')
+    const clear = () => panel.evaluate(() => chrome.privacy.websites.referrersEnabled.clear({}))
+    await clear()
+    expect(await probe()).toBe(url)
+    expect(await ask(panel, 'off')).toBe('changed')
+    await expect.poll(probe).toBe('')
+    await d.open('arc://settings/privacy')
+    await expect(toggle).toBeDisabled()
+    await expect(toggle).not.toBeChecked()
+    await expect(p.locator('.web-settings:visible')).toContainText('Notebook')
+    await toggle.evaluate((b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await d.snap(info.outputPath('extension-referrers.png'))
+    await p.getByLabel('Switch to Work', { exact: true }).click()
+    await d.open(url)
+    await d.ready('Postcard')
+    expect(await probe()).toBe(url)
+    const off = { value: false, levelOfControl: owned }
+    await expect
+      .poll(() => panel.evaluate(() => Reflect.get(window, 'changes')))
+      .toEqual([off, { value: true, levelOfControl: free }, off])
+    await p.getByLabel('Switch to Personal', { exact: true }).click()
+    await d.open(detail)
+    await grant.click()
+    await expect(grant).not.toBeChecked()
+    await expect(read()).rejects.toThrow(/Allow privacy settings/)
+    await d.open(url)
+    await d.ready('Postcard')
+    expect(await probe()).toBe(url)
+    expect((await d.snapshot()).profiles[0].referrers).toBe(true)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
 })

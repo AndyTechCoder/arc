@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the empty Command Bar on Mac and verify tab keyboard navigation and title geometry
+      - name: Verify Profile referrer and translation controls and measure New Tab arrows
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test barRetina5109.spec.ts commandPaint.spec.ts command.spec.ts commandScope.spec.ts -g 'measure New Tab selection|Retina New Tab lines|background Return|the dark Command Bar|the Command Bar insertion point|pressing New Tab twice|the sidebar field anchors|Focus on a Space|search scopes, completion|softens a striped page|site shortcut' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test barRetina5109.spec.ts commandPaint.spec.ts arcSwitch.spec.ts extensionPrivacy.spec.ts tabTitles.spec.ts pdfDocuments.spec.ts -g 'measure New Tab selection|Retina New Tab lines|Switch restores referrer|earlier privacy approvals|pause translation offers|stop referrers|a second click delivered|saving a large PDF|Switch restores hyperlink|optional privacy control' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
