@@ -889,6 +889,12 @@
   width: 26px;
   height: 26px;
 }
+.space-icon .symbol-mark {
+  color: var(--tone-deep);
+}
+.light-ink .space-icon .symbol-mark {
+  color: var(--tone-light);
+}
 .space-icon .icon-slot {
   width: 18px;
   height: 18px;
@@ -2400,9 +2406,6 @@
 .folder-shade {
   opacity: 0;
   transition: opacity 250ms ease;
-}
-.folder-back .folder-shade {
-  opacity: 0.2;
 }
 .previewed .folder-shade {
   opacity: 0.55;

@@ -196,8 +196,8 @@ export function FolderIcon({
   // The rear tab and the front lip share an 18pt drawing grid. Both
   // layers rotate about the same lower edge when the folder opens.
   const back =
-    'M2.68 .5H6.88Q7.7 .5 8.34 .98L9.76 2.02Q10.4 2.5 11.22 2.5H15.32Q17.5 2.5 17.5 4.68V15.32Q17.5 17.5 15.32 17.5H2.68Q.5 17.5 .5 15.32V2.68Q.5 .5 2.68 .5Z'
-  const front = { x: 0.5, y: 4.5, width: 17, height: 13, rx: 2.18 }
+    'M2.5 .5H7A2 2 0 0 1 8.2 .9L9.8 2.1A2 2 0 0 0 11 2.5H15.5A2 2 0 0 1 17.5 4.5V15.5A2 2 0 0 1 15.5 17.5H2.5A2 2 0 0 1 .5 15.5V2.5A2 2 0 0 1 2.5 .5Z'
+  const front = { x: 0.5, y: 4.5, width: 17, height: 13, rx: 2 }
   return (
     <span
       className={'folder-glyph' + (open ? ' expanded' : preview ? ' previewed' : '')}
