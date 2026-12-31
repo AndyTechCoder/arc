@@ -384,6 +384,43 @@
   margin-left: auto;
   max-width: 46%;
 }
+.switch-profile-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.switch-profile-row > .switch-rename {
+  width: 26px;
+  height: 26px;
+  margin-right: 9px;
+  color: rgb(var(--rgb) / 0.62);
+}
+.switch-profile-row > :is(.switch-spaces, .switch-previous) {
+  grid-column: 1 / -1;
+}
+.switch-copy-name {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 3px;
+  min-width: 0;
+}
+.switch-copy-name label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.switch-copy-name .field {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 27px;
+  font-size: 13px;
+}
+.switch-copy-name .field::placeholder {
+  color: rgb(var(--rgb) / 0.59);
+}
 .switch-spaces {
   display: grid;
   gap: 7px;

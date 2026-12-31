@@ -13,6 +13,8 @@ import type {
 } from '../../shared/arcSwitch'
 import {
   boostDestination,
+  cleanCopyName,
+  switchCopyName,
   draftCategories,
   captureDestination,
   switchCategories,
@@ -115,6 +117,19 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
       ))
   )
     throw new SwitchError('Review the selected bookmark backups again.')
+  if (choice.copyNames !== undefined) {
+    const names = choice.copyNames
+    if (
+      !names ||
+      typeof names !== 'object' ||
+      Array.isArray(names) ||
+      !only(Object.keys(names), choice.profiles) ||
+      Object.values(names).some(
+        (name) => typeof name !== 'string' || name.length > 64 || cleanCopyName(name) !== name,
+      )
+    )
+      throw new SwitchError('Review the names of the new Profiles again.')
+  }
   if (choice.resumePins !== undefined) {
     const groups = choice.resumePins
     if (
@@ -368,7 +383,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   const selectedTabs = new Map<ID, { id: ID; when: number }>()
   let focused = ''
   for (const p of selected) {
-    const profile = newProfile(p.name)
+    const profile = newProfile(switchCopyName(p, choice))
     profile.id = p.id
     if (use('profile')) {
       if (p.profile.changes.icon) delete profile.avatarIndex
@@ -447,7 +462,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       downloadFolder: use('profile') ? p.profile.downloadFolder : undefined,
       saveFolder: use('profile') ? p.profile.saveFolder : undefined,
       saveFormat: use('profile') ? p.profile.saveFormat : undefined,
-      name: p.name,
+      name: profile.name,
+      ...(profile.name !== p.name && { sourceName: p.name }),
       directory: p.directory,
       spaceId: '',
       spaces: p.spaces.length,

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac site controls and switch review shortcuts
+      - name: Verify Mac link formats and new Profile names throughout a switch
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test siteControls.spec.ts siteDetails.spec.ts networkFailure.spec.ts arcSwitch.spec.ts -g 'site controls mirror|empty usage count|uses the Chromium select|All Site Settings opens|site content preferences|Apps on device|Site Details can measure quota|Site Details respects|a redirect loop|Switch searches download matches|Find in switch works|native Find command stays' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts commandEditing.spec.ts pasteAndGo.spec.ts -g 'Switch distinguishes matching|Switch keeps a renamed copy|Switch from Arc during setup|the switch receipt opens only|Copy URL|Paste URL as New Tab|Paste and Go on Mac' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

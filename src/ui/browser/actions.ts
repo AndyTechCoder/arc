@@ -137,7 +137,7 @@ export function library(section: LibrarySection) {
 export async function copyText(text: string, message = 'Copied Current URL', shareURL?: string) {
   if (!text) return false
   try {
-    await request('clipboard', { text })
+    await request('clipboard', { text, link: shareURL === text })
     toast(message, undefined, undefined, shareURL)
     return true
   } catch (error) {

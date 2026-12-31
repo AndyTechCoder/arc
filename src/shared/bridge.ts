@@ -508,7 +508,7 @@ export interface Requests {
   trackEdge: [boolean, { x: number; y: number } | undefined]
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition; message?: boolean }, void]
-  clipboard: [{ text?: string }, string]
+  clipboard: [{ text?: string; link?: boolean }, string]
   pasteURLHint: [undefined, number | null]
   pasteURL: [{ change: number }, string | null]
   desktopPicture: [undefined, Uint8Array | undefined]
