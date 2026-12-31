@@ -69,7 +69,7 @@ import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
 import { autoDiscardable } from './extensionRetention'
 import { attachDiscard, deferNavigation, reserveDiscard, resumeDiscarded } from './discardedPage'
-import { startNavigation, forgetNavigationEntry } from './navigationGuest'
+import { startNavigation, forgetNavigationEntry, stepPageHistory } from './navigationGuest'
 import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
 import { guestPreferences, launches, type Launch } from './guestInfo'
@@ -689,16 +689,12 @@ export function allowGuests(ctx: WindowContext) {
   ctx.window.on('app-command', (event, command) => {
     if (command !== 'browser-backward' && command !== 'browser-forward') return
     event.preventDefault()
-    if (ctx.shieldPages) return
+    if (ctx.shieldPages || ctx.commandBarShield !== undefined || sheetActive(ctx)) return
     for (const entry of guestPreferences.values()) {
       if (!entry.active || !entry.visible) continue
       const guest = webContents.fromId(entry.id)
       if (!guest || hostOfGuest(guest) !== shell) continue
-      const history = guest.navigationHistory
-      if (command === 'browser-backward' && history.canGoBack()) {
-        returningFromWarning(guest, history.getActiveIndex() - 1)
-        history.goBack()
-      } else if (command === 'browser-forward' && history.canGoForward()) history.goForward()
+      stepPageHistory(guest, command === 'browser-backward' ? 'back' : 'forward')
       return
     }
   })
@@ -1018,12 +1014,8 @@ export async function operateGuest(
       exitPlayer(ctx, guest)
       break
     case 'back':
-      if (!history.canGoBack()) return 'noBackEntry'
-      returningFromWarning(guest, history.getActiveIndex() - 1)
-      history.goBack()
-      break
     case 'forward':
-      if (history.canGoForward()) history.goForward()
+      if (!stepPageHistory(guest, op) && op === 'back') return 'noBackEntry'
       break
     case 'recoverConnection':
       recoverConnection(ctx, guest, expectedURL)

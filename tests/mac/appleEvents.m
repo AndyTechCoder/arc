@@ -344,14 +344,15 @@ static napi_value closeInspector(napi_env env, napi_callback_info info) {
 static napi_value editorClick(napi_env env, napi_callback_info info) {
   napi_value args[4], result;
   size_t argc = 4;
-  bool middle = false;
+  uint32_t button = 0;
   double x, y;
   NSWindow *window = NSApp.keyWindow;
   if (!window || !NSThread.isMainThread ||
       napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc < 2 ||
       napi_get_value_double(env, args[0], &x) != napi_ok ||
       napi_get_value_double(env, args[1], &y) != napi_ok ||
-      (argc > 2 && napi_get_value_bool(env, args[2], &middle) != napi_ok)) {
+      (argc > 2 && (napi_get_value_uint32(env, args[2], &button) != napi_ok ||
+                    (button != 0 && button != 2 && button != 3 && button != 4)))) {
     napi_get_boolean(env, false, &result);
     return result;
   }
@@ -359,7 +360,7 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
     // Let AppKit decide whether a click on an exposed edge activates the
     // other window. Only address a visible window in this fixture process.
     int32_t number = 0;
-    if (middle || napi_get_value_int32(env, args[3], &number) != napi_ok || number < 1 ||
+    if (button || napi_get_value_int32(env, args[3], &number) != napi_ok || number < 1 ||
         !(window = [NSApp windowWithWindowNumber:number]) || !window.isVisible ||
         !window.canBecomeKeyWindow || window.isMiniaturized ||
         !NSPointInRect(NSMakePoint(x, y), window.contentView.bounds)) {
@@ -371,15 +372,15 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
   NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
   for (int i=0; i<2; i++) {
     NSEvent *event;
-    if (middle) {
+    if (button) {
       // AppKit's mouseEventWithType constructor has no button argument.
-      // Set the center button explicitly in a local Quartz event. Do not
+      // Set the button explicitly in a local Quartz event. Do not
       // post to the desktop or send input outside this fixture.
       // As in Chromium's ui/events/test/cocoa_test_event_utils.mm, the
       // Quartz initializer flips the y axis before it knows the window.
       CGPoint location = CGPointMake(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y);
       CGEventRef mouse = CGEventCreateMouseEvent(NULL,
-          i ? kCGEventOtherMouseUp : kCGEventOtherMouseDown, location, kCGMouseButtonCenter);
+          i ? kCGEventOtherMouseUp : kCGEventOtherMouseDown, location, (CGMouseButton)button);
       if (!mouse) {
         napi_get_boolean(env, false, &result);
         return result;
@@ -398,7 +399,7 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
         napi_get_boolean(env, false, &result);
         return result;
       }
-      if (!event || event.buttonNumber != 2 || event.window != window ||
+      if (!event || event.buttonNumber != button || event.window != window ||
           fabs(event.locationInWindow.x - point.x) > .5 || fabs(event.locationInWindow.y - point.y) > .5) {
         napi_create_string_utf8(env, [[NSString stringWithFormat:@"button %ld window %ld point %@ (expected %ld %@)",
           (long)event.buttonNumber, (long)event.windowNumber, NSStringFromPoint(event.locationInWindow),
@@ -413,7 +414,7 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
     // A locally created Quartz event has a zero window number. NSApp
     // drops it even when event.window is set. Deliver it directly to the
     // already verified NSWindow so Cocoa does its own hit testing.
-    if (middle) [window sendEvent:event];
+    if (button) [window sendEvent:event];
     else [NSApp sendEvent:event];
   }
   napi_get_boolean(env, true, &result);

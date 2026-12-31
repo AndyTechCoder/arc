@@ -46,6 +46,7 @@ export type PageRequest = PageKey &
     | { op: 'evaluate'; value: string; gesture?: boolean }
     | { op: 'send'; channel: string; value: unknown[] }
     | { op: 'stopFind'; value: 'clearSelection' | 'keepSelection' | 'activateSelection' }
+    | { op: 'historyButton'; value: 'back' | 'forward' }
     | { op: 'input'; value: Electron.MouseInputEvent | Electron.MouseWheelInputEvent }
   )
 export type PageUpdate = PageKey & {
