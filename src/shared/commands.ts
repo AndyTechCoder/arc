@@ -258,8 +258,8 @@ export const commandBarActions = [
   ),
   action('settings:Icon', 'App Icon Preferences', undefined, 'change app icon dock icon'),
   action('settings:Advanced', 'Advanced Preferences', undefined, 'advanced settings'),
-  action('undo', 'Undo'),
-  action('redo', 'Redo'),
+  action('undo', 'Undo', 'Mod+Z'),
+  action('redo', 'Redo', 'Mod+Shift+Z'),
   action('manageSearch', 'Manage Search Settings', undefined, 'manage search engines site search'),
   action('managePasswords', 'Manage Passwords', undefined, 'password manager'),
 ]

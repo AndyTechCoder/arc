@@ -34,6 +34,23 @@ export function permissionOrigins({ sites }: Pick<Profile, 'sites'>) {
   })
 }
 
+// The deadline can interrupt a large scan. Measure origins with evidence
+// of stored data first, without inventing a URL from a cookie domain.
+export function quotaOrigins(activity: Map<string, number>, saved: string[], cookies: SiteCounts) {
+  const hosts = new Set(cookies.map(({ domain }) => domain))
+  const likely = new Set<string>()
+  const recent = []
+  for (const origin of activity.keys()) {
+    const url = webURL(origin)
+    if (!url || url.origin !== origin) continue
+    if (hosts.has(url.hostname)) likely.add(origin)
+    else recent.push(origin)
+  }
+  for (const origin of saved) if (webURL(origin)?.origin === origin) likely.add(origin)
+  for (const origin of recent) likely.add(origin)
+  return [...likely]
+}
+
 export function measuredSites(
   activity: Map<string, number>,
   saved: string[],

@@ -82,14 +82,24 @@ function createCapture(id: string, audio: boolean) {
     let keyAt = -Infinity
     let last = -Infinity
     let ready = false
+    // encodeQueueSize falls as soon as the codec accepts the work, even
+    // if delivery lags by seconds. Leave new frames in the processor's
+    // one-frame buffer until the current picture has finished encoding.
+    let pending: Promise<void> | undefined
     function encode() {
-      if (closed || !ready || track.muted || encoder.encodeQueueSize > 2) return
+      if (closed || !ready || track.muted || pending) return
       last = performance.now()
       const keyFrame = last - keyAt >= 1500
       if (keyFrame) keyAt = last
       const output = new VideoFrame(surface, { timestamp: Math.round(last * 1000) })
       try {
         encoder.encode(output, { keyFrame })
+        pending = encoder
+          .flush()
+          .catch(failed)
+          .finally(() => {
+            pending = undefined
+          })
       } finally {
         output.close()
       }
@@ -109,13 +119,15 @@ function createCapture(id: string, audio: boolean) {
     }, 500)
     void track.applyConstraints({ frameRate: { min: 1, max: fps } }).catch(() => {})
     while (!closed) {
+      if (pending) await pending
       const wait = last + 1000 / fps - performance.now()
       if (wait > 1) await new Promise((resolve) => setTimeout(resolve, wait))
       if (closed) break
       const { value, done } = await reader.read()
       if (done) break
       try {
-        if (closed || !(value instanceof VideoFrame) || encoder.encodeQueueSize > 2) continue
+        // A refresh may have started while read() waited for a paint.
+        if (closed || !(value instanceof VideoFrame) || pending) continue
         const scale = Math.min(width / value.displayWidth, height / value.displayHeight)
         const w = Math.round(value.displayWidth * scale),
           h = Math.round(value.displayHeight * scale)

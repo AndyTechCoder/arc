@@ -21,7 +21,9 @@ test('All sites measures known origins without navigating or exposing history-on
   await applicationAction(d, 'close')
   await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(0)
   await d.page.evaluate(async (profileId) => {
-    for (let i = 0; i < 32; i++)
+    // A site that still has data may be older than several hundred
+    // navigations, even after its final cookie is cleared.
+    for (let i = 0; i < 288; i++)
       await window.arc.request('visit', {
         profileId,
         page: { url: 'https://history-only-' + i + '.test/private?query=' + i, title: 'A private page' },
@@ -48,6 +50,7 @@ test('All sites measures known origins without navigating or exposing history-on
   const inventory = () =>
     d.page.evaluate((profileId) => window.arc.request('siteInventory', profileId), profileId)
   const entries = await inventory()
+  expect(entries.partial).toBe(false)
   expect(entries.sites.map((s) => s.origin)).toEqual([origin])
   expect(entries.sites[0].bytes).toBeGreaterThan(64000)
   expect(entries.cookies).toEqual([{ domain: '127.0.0.1', count: 1 }])
@@ -61,6 +64,7 @@ test('All sites measures known origins without navigating or exposing history-on
     { profileId, origin },
   )
   const quota = await inventory()
+  expect(quota.partial).toBe(false)
   expect(quota.cookies).toEqual([])
   expect(quota.sites.map((s) => s.origin)).toEqual([origin])
   expect(quota.sites[0].bytes).toBeGreaterThan(64000)
@@ -306,4 +310,47 @@ test('All sites brings a scrolled origin back into focus and clears only a cooki
   for (const name of [rooms, booking]) expect(origins[name]?.permissions).toEqual({ images: 'deny' })
   const cookies = await d.page.evaluate((id) => window.arc.request('siteCounts', id), profile.id)
   expect(cookies).toEqual([{ domain: 'stay-104.test', count: 1 }])
+})
+
+test('site data retries a failed quota read once and leaves an unavailable measurement unknown', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const origin = new URL(d.url).origin
+  const before = await d.app.evaluate(({ webContents }) => webContents.getAllWebContents().length)
+  const usage = () =>
+    d.page.evaluate(({ profileId, origin }) => window.arc.request('siteUsage', { profileId, origin }), {
+      profileId,
+      origin,
+    })
+  const attempts = await d.app.evaluateHandle(({ app }, origin) => {
+    const seen: number[] = []
+    app.on('web-contents-created', (_, wc) => {
+      const client = wc.debugger
+      const send = client.sendCommand.bind(client)
+      client.sendCommand = (method, params, ...rest) => {
+        if (method === 'Storage.getUsageAndQuota' && params?.origin === origin) {
+          seen.push(wc.id)
+          if (seen.length === 2) return Promise.resolve({ usage: 0 })
+          // A disconnected target cannot answer even an immediate retry.
+          if (seen.length === 1) client.detach()
+          return Promise.reject(new Error('Quota temporarily unavailable'))
+        }
+        return send(method, params, ...rest)
+      }
+    })
+    return seen
+  }, origin)
+  const first = await usage()
+  expect(new Set(await attempts.jsonValue()).size).toBe(2)
+  expect(first.bytes).toBe(0)
+  expect((await usage()).bytes).toBeUndefined()
+  const targets = await attempts.jsonValue()
+  expect(targets).toHaveLength(4)
+  expect(new Set(targets).size).toBe(4)
+  await attempts.dispose()
+  await expect
+    .poll(() => d.app.evaluate(({ webContents }) => webContents.getAllWebContents().length))
+    .toBe(before)
 })

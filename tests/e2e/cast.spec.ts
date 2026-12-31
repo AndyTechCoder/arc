@@ -58,14 +58,17 @@ import { room } from '../fixtures/castRoom'
 test('a real tab casts pictures and sound to a local test receiver and releases the source on Stop', async ({
   desktop: d,
 }, info) => {
-  const tv = await room(-3000, 1200)
+  const tv = await room(-3000, 1200, 200)
   try {
     await d.shutdown()
     await d.launch(tv.entry)
     const ended = new Set<string>()
+    const pictureEvents: string[] = []
     d.page.on('console', (msg) => {
       const observed = /^Receiver test track (video|audio) ended$/.exec(msg.text())
       if (observed) ended.add(observed[1])
+      const picture = /^Receiver test picture (ready|overlap)$/.exec(msg.text())
+      if (picture) pictureEvents.push(picture[1])
     })
     const dialog = await setup(d)
     await d.guest(`document.body.innerHTML='<div style="position:fixed;inset:0;background:#04df18"></div>'
@@ -112,6 +115,7 @@ test('a real tab casts pictures and sound to a local test receiver and releases 
     // A cold audio device can open well after the first video packet.
     // Check device readiness and sustained delivery separately.
     await expect.poll(() => tv.frames.video.length).toBeGreaterThan(2)
+    expect(pictureEvents).toEqual(['ready'])
     await expect.poll(() => tv.frames.audio.length, { message: 'First Opus packet' }).toBeGreaterThan(0)
     await expect.poll(() => tv.frames.audio.length, { message: 'Continuous audio' }).toBeGreaterThan(15)
     // The test capture stops supplying audio for longer than the sender's

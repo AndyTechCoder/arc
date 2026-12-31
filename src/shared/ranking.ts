@@ -64,7 +64,8 @@ export type Result = Base &
     | ({ kind: 'bookmark' } & CommandBookmark)
     | { kind: 'command'; action: Command; pasteChange?: number }
     | { kind: 'protocol'; target: string }
-    | { kind: 'space' | 'move'; id: ID; icon: string }
+    | { kind: 'space'; id: ID; icon: string }
+    | { kind: 'move'; id: ID; icon: string; zone?: 'today' | 'pinned' }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
     | {
         kind: 'history' | 'address' | 'search'
@@ -287,6 +288,7 @@ export function resultKey(result: Result) {
       return 'action:' + result.action.id
     case 'space':
     case 'move':
+      if (result.kind === 'move' && result.zone) return result.zone + ':' + result.id
       return result.kind + ':' + result.id
     case 'folder':
       return (result.pin ? 'pin:' : 'open:') + result.id
@@ -969,7 +971,9 @@ export function matches(args: Query): Result[] {
   const active = tabById(data, currentId)
   const pinned = active && activePage(active).home
   const destination = folderSearch(q, moving)
-  if (!site && !split && (q || moving) && args.windowMode !== 'blank') {
+  const browser = (args.windowMode ?? 'browser') === 'browser'
+  const allSpaces = actionsOnly && browser && !q && !moving
+  if (!site && !split && (q || moving || allSpaces) && args.windowMode !== 'blank') {
     for (const target of data.spaces) {
       if (moving) {
         add(matchScore(q, target.name), {
@@ -984,7 +988,7 @@ export function matches(args: Query): Result[] {
         const byName = matchScore(q, target.name)
         const byAction = /^focus\b/i.test(q) ? matchScore(q, focusTitle + target.name) : 0
         const focusScore = Math.max(byName, byAction)
-        add(!actionsOnly && q.length < 2 ? Math.min(58, focusScore) : focusScore, {
+        add(allSpaces ? 0.5 : !actionsOnly && q.length < 2 ? Math.min(58, focusScore) : focusScore, {
           kind: 'space',
           id: target.id,
           icon: target.icon,
@@ -1007,7 +1011,24 @@ export function matches(args: Query): Result[] {
             })
         }
       }
-      if (args.windowMode === 'little') continue
+      // In Actions a named pin target and a generic Move are separate
+      // choices. A plain Move follows the current tab's pinned state.
+      if (browser && active && !moving && !args.menu?.peek && !args.menu?.selection) {
+        const unpin = target.id === space.id && pinned
+        const title = unpin ? 'Move to Today in ' : 'Pin to '
+        const requested = unpin ? /^move(?:\s|$)/i.test(q) : destination.pin && !destination.empty
+        const score = allSpaces ? 0.5 : requested ? matchScore(q, title + target.name) : 0
+        if (allSpaces || score >= 40)
+          add(score, {
+            kind: 'move',
+            zone: unpin ? 'today' : 'pinned',
+            id: target.id,
+            icon: target.icon,
+            title,
+            trailing: target.name,
+          })
+      }
+      if (allSpaces || args.windowMode === 'little') continue
       if (destination.pin && !active) continue
       for (const folder of tabIndex(data, target).folders) {
         const score = destination.score(folder) || (moving ? matchScore(q, folder.name) : 0)
@@ -1031,12 +1052,14 @@ export function matches(args: Query): Result[] {
     }
   }
   if (moving) return ranked()
-  if (destination.pin && options.some(({ item }) => item.kind === 'folder' && item.pin)) {
+  const pinTarget = (item: Result) =>
+    (item.kind === 'folder' && item.pin) || (item.kind === 'move' && item.zone === 'pinned')
+  if (destination.pin && options.some(({ item }) => pinTarget(item))) {
     // The full folder list is scrollable. Keep a plain search available,
     // with an unfiltered “Pin to” always starting on that search.
     const url = !actionsOnly && navigateTo(q, profile)
     if (url) add(84, { kind: 'search', url, title: q, trailing: searchProvider(profile)?.name })
-    const targets = ranked().filter((row) => row.kind === 'folder' || row.kind === 'search')
+    const targets = ranked().filter((row) => pinTarget(row) || row.kind === 'search')
     if (destination.empty && url) {
       const index = targets.findIndex((row) => row.kind === 'search')
       if (index > 0) targets.unshift(...targets.splice(index, 1))

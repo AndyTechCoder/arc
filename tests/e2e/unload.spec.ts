@@ -574,7 +574,10 @@ test('named Undo waits for the page to agree and Redo returns the tab only after
     await command(d, 'newTab')
     const field = p.locator('.command input')
     await field.fill('/ ' + title)
-    await expect(p.locator('.result.selected strong').first()).toHaveText(title)
+    const row = p.locator('.result.selected').first()
+    await expect(row.locator('strong')).toHaveText(title)
+    const [undo, redo] = process.platform === 'darwin' ? ['⌘Z', '⇧⌘Z'] : ['Ctrl+Z', 'Ctrl+Shift+Z']
+    await expect(row.locator('kbd')).toHaveText(title.startsWith('Redo') ? redo : undo)
     await field.press('Enter')
   }
   await act('Undo New Tab')

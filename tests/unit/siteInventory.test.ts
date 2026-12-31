@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { measuredSites, siteGroups, type SiteInventory } from '../../src/shared/siteInventory'
+import {
+  measuredSites,
+  quotaOrigins,
+  siteGroups,
+  type SiteInventory,
+} from '../../src/shared/siteInventory'
 import { LibraryDB } from '../../src/main/storage'
 
 test('All sites ranks actual origins in the right Profile without projecting browsing history into Settings', () => {
@@ -109,4 +114,31 @@ test('All sites sorts independently by visits, size and site name and observes a
     siteGroups(inventory, [], 'name', 'b.test')[0].entries.map((e) => e.bytes),
     [9],
   )
+})
+
+test('quota scans prioritize real cookie origins and saved settings before other recent visits', () => {
+  const records = Array.from({ length: 300 }, (_, i) => 'https://visit' + i + '.test')
+  const origins = quotaOrigins(
+    new Map(
+      [
+        ...records,
+        'http://rooms.test:8100',
+        'https://mail.test',
+        'https://rooms.test',
+        'https://private.test/path',
+      ].map((origin, i) => [origin, i]),
+    ),
+    ['https://mail.test', 'https://allowed.test', 'https://private.test/path'],
+    [
+      { domain: 'rooms.test', count: 3 },
+      { domain: 'absent.test', count: 1 },
+    ],
+  )
+  assert.deepEqual(origins.slice(0, 4), [
+    'http://rooms.test:8100',
+    'https://rooms.test',
+    'https://mail.test',
+    'https://allowed.test',
+  ])
+  assert.deepEqual(origins.slice(4), records)
 })

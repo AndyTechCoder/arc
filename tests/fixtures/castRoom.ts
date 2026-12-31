@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { createDecipheriv } from 'node:crypto'
 import { castReceiver } from './castReceiver'
 
-export async function room(clockSkew = 0, audioPause = 0) {
+export async function room(clockSkew = 0, audioPause = 0, pictureDelay = 0) {
   const folder = await mkdtemp(join(process.cwd(), 'node_modules', '.cast-room-'))
   const tv = await castReceiver()
   const root = tv.roots.revocation.raw.toString('base64')
@@ -27,6 +27,35 @@ export async function room(clockSkew = 0, audioPause = 0) {
     if (${clockSkew}) Object.defineProperty(performance,'timeOrigin',{
       value: performance.timeOrigin + ${clockSkew}
     })
+    // An encoder can dequeue work before its first output is ready.
+    // Delay that one real VP8 picture and report competing submissions.
+    if (${pictureDelay}) {
+      const NativeVideo = VideoEncoder
+      globalThis.VideoEncoder = class extends NativeVideo {
+        constructor(options) {
+          let first = true
+          super({ ...options, output: (...args) => {
+            if (!first) return options.output(...args)
+            first = false
+            this.delivery = new Promise(resolve => setTimeout(() => {
+              this.waiting = false
+              console.log('Receiver test picture ready')
+              if (this.state !== 'closed') options.output(...args)
+              resolve()
+            }, ${pictureDelay}))
+          }})
+        }
+        encode(...args) {
+          if (this.waiting) console.log('Receiver test picture overlap')
+          if (!this.delivery) this.waiting = true
+          super.encode(...args)
+        }
+        async flush() {
+          await super.flush()
+          await this.delivery
+        }
+      }
+    }
     // Simulate a temporary interruption of the captured audio device. The
     // real track and encoder stay alive and video continues on its own.
     if (${audioPause}) {

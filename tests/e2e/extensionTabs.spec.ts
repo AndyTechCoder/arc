@@ -1,5 +1,6 @@
 import { addStudioProfile } from './studio'
-import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
+import { applicationAction, focusNativeWindow } from './nativeMenu'
+import { searchAction } from './searchActions'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { installNotebook, notebook } from './notebook'
@@ -833,12 +834,9 @@ async function gardenSearch(d: Desktop, optional = false) {
   await form.getByLabel('Shortcut', { exact: true }).fill('garden')
   await form.getByLabel(/URL with/).fill(d.url + '?plants=%s')
   await form.getByRole('button', { name: 'Add' }).click()
-  await pick(
-    d,
+  await searchAction(
     web.getByRole('button', { name: 'More actions for Gardens (garden)' }),
-    ['Make default'],
-    false,
-    'left',
+    'Make default',
   )
   await expect(web.getByText('Gardens (Default)')).toBeVisible()
   await d.open(d.url + 'next')

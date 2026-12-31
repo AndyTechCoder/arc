@@ -99,7 +99,10 @@ export function startStream(address: string, answer: unknown, offered: Track[], 
   // Keep the original frame intervals and the time spent in the encoder.
   const epoch = Date.now() - performance.now()
   const clock = () => epoch + performance.now()
-  let rendererOrigin: number | undefined
+  // A queued IPC can only increase the apparent clock offset. Refine
+  // that upper bound as the queue drains, keeping audio and video on
+  // one timeline without discarding the time spent in the encoder.
+  let rendererOrigin = Infinity
   const udp = createSocket('udp4')
   let ended = false
   let connected = false
@@ -181,7 +184,7 @@ export function startStream(address: string, answer: unknown, offered: Track[], 
     if (!track) return false
     const now = clock()
     if (!Number.isFinite(sentAt)) return false
-    rendererOrigin ??= now - sentAt
+    rendererOrigin = Math.min(rendererOrigin, now - sentAt)
     value = { ...value, time: rendererOrigin + value.time }
     if (
       now - value.time > 800 ||
