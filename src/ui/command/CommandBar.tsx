@@ -344,6 +344,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     actions,
   )
   const littleSearch = state.options.mode === 'little' && !state.little
+  const newTab = bar.mode === 'new' && !bar.placement && !scope && !littleSearch
   const showInfo =
     state.options.mode !== 'incognito' &&
     !littleSearch &&
@@ -653,6 +654,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   return (
     <div
       className={'command-layer ' + (bar.placement ?? 'centered') + (dark ? ' bar-dark' : '')}
+      data-new-tab={newTab || undefined}
       style={
         {
           '--command-offset': commandOffset + 'px',
@@ -694,7 +696,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 ) : (
                   <Puzzle size={15} />
                 )
-              ) : actions && !value ? (
+              ) : (actions || newTab) && !value ? (
                 <SystemSymbol name="commandGlass">
                   <Search size={14} strokeWidth={2.4} />
                 </SystemSymbol>

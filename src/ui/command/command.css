@@ -731,6 +731,39 @@
     -webkit-text-stroke-width: 0.17px;
     letter-spacing: -0.017em;
   }
+  /* The unscoped New Tab field uses SF's small magnifier. Keep the
+     compact address field, Actions, and Space targets independent. */
+  .mac .centered[data-new-tab] .command-leading [data-system-symbol='commandGlass'] {
+    color: rgb(var(--panel-rgb));
+    translate: 0 -0.5px;
+  }
+  .mac .centered[data-new-tab] .command-input input::placeholder {
+    font-weight: 500;
+    letter-spacing: normal;
+    -webkit-font-smoothing: auto;
+  }
+  .mac
+    .centered[data-new-tab]
+    .result:not(.selected)
+    :is(.result-tab, .result-history)
+    + .result-main
+    strong {
+    -webkit-text-stroke-width: 0;
+    font-weight: 480;
+    letter-spacing: 0.003em;
+    -webkit-font-smoothing: auto;
+  }
+  .mac .centered[data-new-tab] .result.selected :is(.result-tab, .result-history) + .result-main strong {
+    font-weight: 600;
+    letter-spacing: -0.009em;
+    -webkit-text-stroke-width: 0.12px;
+  }
+  .mac .centered[data-new-tab] .result .result-tab ~ .result-trailing {
+    font-weight: 480;
+    letter-spacing: normal;
+    -webkit-font-smoothing: auto;
+    translate: -0.5px 0;
+  }
   .mac .centered .result.selected .target-row strong {
     font-weight: 695;
     letter-spacing: -0.018em;

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Note transfers and Retina sidebar titles and compare the Command Bar on Mac
+      - name: Measure the empty Command Bar on Mac and verify tab keyboard navigation and title geometry
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test retinaTitle5062.spec.ts barRetina5109.spec.ts sidebarDetails.spec.ts arcSwitch.spec.ts library.spec.ts commandSpaces.spec.ts -g 'verify Retina navigation and developer title samples|measure New Tab selection|the narrow sidebar|a Retina sidebar keeps|a pinned tab marks navigation|HTML Notes from|a clipboard picture|Notes ZIP preview|switching to a lower pin' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test barRetina5109.spec.ts commandPaint.spec.ts command.spec.ts commandScope.spec.ts -g 'measure New Tab selection|Retina New Tab lines|background Return|the dark Command Bar|the Command Bar insertion point|pressing New Tab twice|the sidebar field anchors|Focus on a Space|search scopes, completion|softens a striped page|site shortcut' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

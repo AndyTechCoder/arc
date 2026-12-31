@@ -73,55 +73,23 @@ test('measure New Tab selection on a narrow dark sidebar',async({desktop:d},info
     await p.waitForFunction(()=>innerHeight===691)
     await p.waitForTimeout(260)
     await snap('bar-odd',691)
-    await p.addStyleTag({content:"\n@media (min-resolution: 1.5dppx) {\n  .mac .centered .command-input input::placeholder {\n    font-weight: 600;\n    letter-spacing: -0.009em;\n  }\n  .mac .centered .result:not(.selected) :is(.result-tab,.result-history) + .result-main strong {\n    -webkit-text-stroke-width: 0;\n    font-weight: 525;\n    letter-spacing: -0.002em;\n  }\n  .mac .centered .result.selected :is(.result-tab,.result-history) + .result-main strong {\n    font-weight: 575;\n    letter-spacing: -0.007em;\n  }\n  .mac .centered .result .result-tab ~ .result-trailing {\n    font-weight: 600;\n    letter-spacing: -0.01em;\n  }\n}"})
-    await snap('bar-beta',691)
-    const input=await p.evaluate(()=>{
-      const body=document.querySelector<HTMLElement>('.app')!
-      const labels=['.result.selected .result-main strong','.result:not(.selected) .result-main strong','.result:not(.selected) .result-trailing','.command-input input']
-      return labels.map((selector,i)=>{
-        const el=document.querySelector<HTMLElement>(selector)!
-        const cs=getComputedStyle(el,i===3?'::placeholder':null)
-        const box=el.getBoundingClientRect()
-        return [cs.fontFamily,cs.fontSize,cs.fontWeight,cs.letterSpacing,cs.webkitTextStrokeWidth,cs.getPropertyValue('-webkit-font-smoothing'),cs.fontKerning,cs.fontOpticalSizing,cs.fontFeatureSettings, String(box.x),String(box.y)]
-      })
-    })
-    console.log("Command text",JSON.stringify(input))
-    for(let page=0;page<=6;page++){
-      await p.evaluate(({page,input,titles})=>{
-        document.getElementById('sample-sheet')?.remove()
-        const sheet=document.createElement('main')
-        sheet.id='sample-sheet'
-        sheet.style.cssText='position:fixed;inset:0;background:#171717;color:#d6d6d6;pointer-events:none;z-index:2147483647;'
-        document.querySelector('.app')!.append(sheet)
-        const text=[titles[0],titles[3],'Switch to Tab','Search or Enter URL...']
-        const offsets=[0,432,912]
-        const widths=[432,480,112]
-        const weights=[
-          [480,500,520,540,560,580,600,620,640,660],
-          [420,440,460,480,500,520,540,560,580,600],
-          [420,440,460,480,500,520,540,560,580,600],
-          [420,440,460,480,500,520,540,560,580,600]]
-        const intervals=[
-          [-.015,-.012,-.009,-.006,-.003,0],
-          [-.012,-.009,-.006,-.003,0,.003],
-          [-.012,-.009,-.006,-.003,0,.003],
-          [-.012,-.009,-.006,-.003,0,.003]]
-        function paint(col:number,n:number,x:number,y:number,width:number){
-          const el=document.createElement('span')
-          const stroke=0
-          const weight=weights[col][Math.floor(n/6)%10]
-          const spacing=intervals[col][n%6]
-          el.style.cssText='position:absolute;display:flex;align-items:center;justify-content:'+(col===2?'flex-end':'flex-start')+';height:28px;white-space:pre;overflow:hidden;text-align:left;font-family:'+input[col][0]+';font-size:'+input[col][1]+';font-weight:'+weight+';letter-spacing:'+spacing+'em;color:'+['#fff','#d6d6d6','#757575','#a3a2a2'][col]+';background:'+(col===0?'#343434':'#171717')+';left:'+x+'px;top:'+y+'px;width:'+width+'px;-webkit-text-stroke-width:'+stroke+'px;-webkit-font-smoothing:'+(n<60?'auto':'antialiased')+';font-kerning:'+input[col][6]+';font-optical-sizing:'+input[col][7]+';font-feature-settings:'+input[col][8]
-          el.textContent=text[col]
-          sheet.append(el)
-        }
-        if(page===6){
-          for(let n=0;n<120;n++)paint(3,n,n%5*204,Math.floor(n/5)*28,204)
-        }else for(let r=0;r<20;r++)for(let j=0;j<3;j++)paint(j,r+20*page,offsets[j],r*32,widths[j])
-      },{page,input,titles})
-      await snap('font-'+page,691)
+    const names=['.result.selected .result-main strong','.result:not(.selected) .result-main strong','.result-trailing','.command-input input::placeholder']
+    for (const [i,config] of [
+      ['600,-.009,0,A','600,-.009,0,A','500,0,0,A','500,0,0,D'],
+      ['500,0,0,D','480,.003,0,D','480,0,0,D','460,.003,0,D'],
+      ['520,-.002,0,D','500,0,0,D','480,-.003,0,D','480,.003,0,D'],
+      ['600,-.009,0,D','500,0,.13,A','500,0,.13,A','550,-.004,.13,A'],
+      ['580,-.006,.13,A','460,.006,0,D','500,0,0,D','500,.001,.13,A'],
+      ['600,-.010,.1,A','480,.002,0,D','470,0,0,D','490,.001,0,D']
+    ].entries()) {
+      const css = config.map((spec,col)=>{
+        const [weight,tracking,stroke,mode]=spec.split(',')
+        return '.mac .centered[data-new-tab] '+names[col]+'{font-weight:'+weight+'!important;letter-spacing:'+tracking+'em!important;-webkit-font-smoothing:'+(mode==='A'?'antialiased':'auto')+'!important;-webkit-text-stroke-width:'+stroke+'px!important;}'
+      }).join(' ')
+      const style=await p.addStyleTag({content:css})
+      await snap('bar-variant-'+i,691)
+      await style.evaluate(el=>el.remove())
     }
-    await p.evaluate(()=>document.getElementById('sample-sheet')?.remove())
     await p.keyboard.press('Escape')
     await expect(bar).toHaveCount(0)
   }finally{await s.send('Emulation.clearDeviceMetricsOverride');await s.detach()}

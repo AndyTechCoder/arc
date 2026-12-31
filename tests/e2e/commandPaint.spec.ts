@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, newSpace } from '../../src/shared/workspace'
+import { createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, mod, primary } from './browser'
 import { nativeCaptureAvailable, windowPixel } from './windowCapture'
@@ -547,4 +547,90 @@ test('the dark Command Bar keeps its top edge, hairlines and first row as the wi
   })
   expect(await row.boundingBox()).toEqual({ x: x + 10, y: 243.5, width: 746, height: 46 })
   expect(await bar.boundingBox()).toMatchObject({ x, y: 173.5, width: 766 })
+})
+
+test('Retina New Tab lines up long and short tab titles without moving the switch arrows', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.devLocalhost = false
+  const space = data.spaces[0]
+  space.pinned = []
+  data.items = {}
+  const titles = [
+    'Gmail: Secure, AI-Powered Email for Everyone | Google Workspace',
+    'YouTube',
+    'Gentle message to human - Claude',
+    'GitHub · Change is constant. GitHub keeps you ahead. · GitHub · GitHub',
+  ]
+  for (const [i, title] of titles.entries()) {
+    const item = openTab(
+      data,
+      'https://site' + i + '.example/',
+      { spaceId: space.id, zone: 'favorites' },
+      title,
+      false,
+    )
+    item.name = title
+    item.lastActive = Date.now() - 5000 * (i + 1)
+  }
+  openTab(data, d.url, { spaceId: space.id, zone: 'today' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const session = await p.context().newCDPSession(p)
+  try {
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      mobile: false,
+      width: 1024,
+      height: 690,
+      deviceScaleFactor: 2,
+    })
+    await p.locator('.sidebar .side-row.new-tab').click()
+    const bar = p.getByRole('dialog', { name: 'Command Bar' })
+    const headings = bar.locator('.result-tab + .result-main strong')
+    await expect(headings).toHaveText(titles)
+    const field = bar.locator('input')
+    await expect(field).toBeFocused()
+    const glass = bar.locator('.command-leading')
+    const card = (await bar.boundingBox())!
+    const symbols = bar.locator('.result-arrow')
+    await expect(symbols).toHaveCount(titles.length)
+    for (let i = 0; i < titles.length; i++) {
+      const row = (await symbols.nth(i).boundingBox())!
+      expect([row.x - card.x, row.y - card.y, row.width, row.height]).toEqual([719, 81 + 50 * i, 24, 24])
+      expect((await headings.nth(i).boundingBox())!.x - card.x).toBe(52)
+    }
+    if (process.platform === 'darwin') {
+      const icon = glass.locator('[data-system-symbol="commandGlass"]')
+      const box = (await icon.boundingBox())!
+      expect([box.x - card.x, box.y - card.y, box.width, box.height]).toEqual([26, 25.5, 12, 12])
+      const widths = await headings.evaluateAll((els) =>
+        els.map((el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          return range.getBoundingClientRect().width
+        }),
+      )
+      // The reference uses 13 pt SF. Allow a small advance variation
+      // between macOS releases without losing a character at the edge.
+      for (const [i, width] of [411, 52, 217, 445].entries())
+        expect(Math.abs(widths[i] - width)).toBeLessThan(3)
+    }
+    const shot = await session.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+    await writeFile(info.outputPath('retina-command-tabs.png'), Buffer.from(shot.data, 'base64'))
+    await field.press('ArrowDown')
+    await expect(bar.locator('.result.selected')).toContainText('YouTube')
+    await expect(symbols.nth(1)).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await field.press('Escape')
+    await expect(bar).toHaveCount(0)
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+  }
 })
