@@ -26,7 +26,8 @@ export interface LooseBoard {
   metadata?: BoardMetadata
 }
 
-export type EaselInput = (LooseBoard & { zip: boolean }) | { name: string; boards: LooseBoard[] }
+export type EaselInput =
+  (LooseBoard & { zip: boolean }) | { name: string; boards: LooseBoard[]; skipped?: number }
 export interface ImportedEasels {
   documents: Easel[]
   images: Uint8Array[]
@@ -511,7 +512,13 @@ function files(input: EaselInput) {
 export function readCollection(input: EaselInput, profileId: ID): ImportedEasels {
   const { entries, recovered, labels, bundles } = files(input)
   const pictureFor = siblingLookup(entries.keys())
-  const stats: ImportedEasels = { documents: [], images: [], missing: 0, skipped: 0, flattened: 0 }
+  const stats: ImportedEasels = {
+    documents: [],
+    images: [],
+    missing: 0,
+    skipped: 'boards' in input ? (input.skipped ?? 0) : 0,
+    flattened: 0,
+  }
   let count = entries.size
   let total = 0,
     jsonBytes = 0

@@ -8,13 +8,14 @@ export async function openEasels(ctx: WindowContext): Promise<EaselInput | null>
   const selection = await dialog.showOpenDialog(ctx.window, {
     title: 'Import Easels',
     buttonLabel: 'Import',
-    message: 'Choose your exported collection or a single Easel.',
+    message: 'Choose one exported collection or select individual Easels.',
     filters: [{ name: 'Arc Easels', extensions: ['zip', 'json', 'html', 'htm'] }],
     // Electron supports mixed files and directories only on macOS.
     properties:
-      process.platform === 'darwin' ? ['openFile', 'openDirectory', 'noResolveAliases'] : ['openFile'],
+      process.platform === 'darwin'
+        ? ['openFile', 'openDirectory', 'noResolveAliases', 'multiSelections']
+        : ['openFile', 'multiSelections'],
   })
-  const path = selection.filePaths[0]
-  if (selection.canceled || !path) return null
-  return readEaselSource(path)
+  if (selection.canceled || !selection.filePaths.length) return null
+  return readEaselSource(selection.filePaths)
 }

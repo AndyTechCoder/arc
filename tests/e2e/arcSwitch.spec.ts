@@ -9439,3 +9439,58 @@ test('Switch prepares only chosen Easel pictures and discards a late conversion 
     await d.app.evaluate(({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(), picture),
   ).toEqual({ width: 83, height: 20 })
 })
+
+test('Switch routes several individual Easels to different Profiles and keeps them after a mixed ZIP replacement', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const first = join(d.profile, 'Assembly.html')
+  const second = join(d.profile, 'Checklist.json')
+  const unrelated = join(d.profile, 'Introduction.html')
+  const archive = join(d.profile, 'Collection.zip')
+  const page = '<script type="application/json" id="easel-data">{"title":"Build","objects":[]}</script>'
+  await writeFile(first, page)
+  await writeFile(second, '{"title":"Plan","objects":[]}')
+  await writeFile(unrelated, '<h1>Welcome</h1>')
+  await writeFile(archive, zipSync({ 'index.html': strToU8(page) }))
+  const choose = (paths: string[]) =>
+    d.app.evaluate(({ dialog }, paths) => {
+      dialog.showOpenDialog = async (_window, options?: Electron.OpenDialogOptions) => {
+        const allowed = options?.properties?.includes('multiSelections')
+        return { canceled: !allowed, filePaths: allowed ? paths : [] }
+      }
+    }, paths)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await choose([first, unrelated, second])
+  await button(d, 'Add Easels…').click()
+  const picker = modal(d).getByRole('region', { name: 'Easels export' })
+  await expect(picker).toContainText('1 skipped.')
+  await picker.getByLabel('Profile for Build').selectOption({ label: 'Studio · Profile 2' })
+  await picker.getByLabel('Profile for Plan').selectOption({ label: 'Home · Default' })
+  await expect(picker).toContainText('2 of 2 included')
+  await choose([archive, second])
+  await button(d, 'Replace…').click()
+  await expect(picker.getByRole('alert')).toContainText('Choose a ZIP or collection on its own.')
+  await expect(picker.getByRole('alert')).toContainText('Your previous selection is still here.')
+  await expect(picker).toContainText('2 of 2 included')
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-individual-easels.png'))
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await expect(modal(d).getByText('2 Easels imported · 0 reconnected', { exact: true })).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const profiles = Object.fromEntries(data.profiles.map((p) => [p.id, p.name]))
+  const boards = Object.values(data.docs).filter((d) => d.type === 'easel')
+  expect(boards.map((b) => [b.title, profiles[b.profileId]]).sort()).toEqual([
+    ['Build', 'Studio'],
+    ['Plan', 'Home'],
+  ])
+  expect(await readFile(first, 'utf8')).toBe(page)
+})

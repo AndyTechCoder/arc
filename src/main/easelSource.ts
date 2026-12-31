@@ -91,7 +91,7 @@ class Collection {
       throw Error('Choose an Easel JSON file smaller than 8 MB.')
     }
     if (++this.count > MAX_FILES || stat.size > this.remaining)
-      throw Error('Choose a smaller collection of Easels.')
+      throw new EaselSelectionError('Choose a smaller collection of Easels.')
     // Reserve the entire size before reading so a changed file cannot
     // cause a collection to exceed its budget.
     this.remaining -= stat.size
@@ -123,7 +123,7 @@ class Collection {
     if (!data) return false
     this.json += data.byteLength
     if (this.boards.length >= MAX_BOARDS || this.json > MAX_COLLECTION_JSON)
-      throw Error('Choose a smaller collection of Easels.')
+      throw new EaselSelectionError('Choose a smaller collection of Easels.')
     const name =
       selection && !/^(?:index\.html?|easel\.json)$/i.test(basename(selection))
         ? basename(selection)
@@ -164,36 +164,60 @@ class Collection {
   }
 }
 
-export async function readEaselSource(selected: string): Promise<EaselInput> {
-  const path = join(await realpath(dirname(selected)), basename(selected))
-  const name = basename(path)
+async function readGallery(collection: Collection, path: string) {
+  const names: string[] = []
+  let scanned = 0
+  for await (const entry of await opendir(path)) {
+    if (++scanned > 4096) throw Error('Choose the folder containing your exported Easels.')
+    if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== '__MACOSX')
+      names.push(entry.name)
+    if (names.length > MAX_FILES) throw new EaselSelectionError('Choose a smaller collection of Easels.')
+  }
+  collection.matchGallery(names)
+  for (const board of names.sort((a, b) => a.localeCompare(b))) {
+    const dir = join(path, board)
+    if (await folder(dir)) await collection.board(dir)
+  }
+}
+
+async function selectedPath(selected: string) {
+  return join(await realpath(dirname(selected)), basename(selected))
+}
+
+// Safe to show during setup. File system errors can include the source path.
+export class EaselSelectionError extends Error {}
+
+const collectionOnly =
+  'Choose a ZIP or collection on its own. You can select several individual Easels together.'
+
+// Finder can return boards from unrelated exports in one selection. Read
+// them in picker order with a shared budget, but a separate picture root
+// per board. Only a sole selection can initiate a collection scan.
+export async function readEaselSource(selected: string[]): Promise<EaselInput> {
+  if (!selected.length) throw new EaselSelectionError(collectionOnly)
+  if (selected.length > MAX_BOARDS)
+    throw new EaselSelectionError('Choose a smaller collection of Easels.')
   const collection = new Collection()
-  if (await folder(path)) {
-    // The exported layout is <collection>/<board>/easel.json. A selected
-    // board folder stands alone. No recursive search or viewer execution.
-    if (!(await collection.board(path, undefined, true))) {
-      const names: string[] = []
-      let scanned = 0
-      for await (const entry of await opendir(path)) {
-        if (++scanned > 4096) throw Error('Choose the folder containing your exported Easels.')
-        if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== '__MACOSX')
-          names.push(entry.name)
-        if (names.length > MAX_FILES) throw Error('Choose a smaller collection of Easels.')
-      }
-      collection.matchGallery(names)
-      for (const board of names.sort((a, b) => a.localeCompare(b))) {
-        const dir = join(path, board)
-        if (await folder(dir)) await collection.board(dir)
-      }
+  const name = basename(selected[0])
+  let skipped = 0
+  for (const file of selected) {
+    const path = await selectedPath(file)
+    if (await folder(path)) {
+      if (await collection.board(path, undefined, selected.length === 1)) continue
+      if (selected.length > 1) throw new EaselSelectionError(collectionOnly)
+      await readGallery(collection, path)
+    } else if (/\.zip$/i.test(path)) {
+      if (selected.length > 1) throw new EaselSelectionError(collectionOnly)
+      return { name, zip: true, data: await regular(path, MAX_ARCHIVE, true) }
+    } else if (/\.(?:json|html?)$/i.test(path)) {
+      if (!(await collection.board(dirname(path), path))) skipped++
+    } else {
+      throw Error('Choose an Arc Easels export or an individual board.')
     }
-  } else if (/\.zip$/i.test(name)) {
-    return { name, zip: true, data: await regular(path, MAX_ARCHIVE, true) }
-  } else if (/\.(?:json|html?)$/i.test(name)) {
-    await collection.board(dirname(path), path)
-  } else {
-    throw Error('Choose an Arc Easels export or an individual board.')
   }
   if (!collection.boards.length)
-    throw Error('No readable Easels were found. Choose an Easels export or an individual board.')
-  return { name, boards: collection.boards }
+    throw new EaselSelectionError(
+      'No readable Easels were found. Choose an Easels export or an individual board.',
+    )
+  return { name, boards: collection.boards, skipped }
 }

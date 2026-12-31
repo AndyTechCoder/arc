@@ -1,6 +1,7 @@
 import { app, dialog, nativeImage, screen } from 'electron'
 import { join } from 'node:path'
 import { openEasels } from '../easelFiles'
+import { EaselSelectionError } from '../easelSource'
 import type { WindowOptions } from '../../shared/bridge'
 import { restoreFrame, type Reopening } from '../windowSession'
 import { canFocusChild } from '../desktopFrame'
@@ -237,7 +238,8 @@ class Job {
       return new Promise<SwitchResult>((resolve) => {
         this.exportRequest = { id, resolve }
       })
-    } catch {
+    } catch (e) {
+      if (e instanceof EaselSelectionError) return error(e.message)
       return error('Couldn’t open this export. Check the selection and try again.')
     }
   }
