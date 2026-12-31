@@ -638,9 +638,24 @@ export function serveIPC(
       const url = asAddress(text)
       return url && webURL(url) ? url : null
     },
-    clipboard: async (_, { text }) => {
+    clipboard: async (_, { text, link }) => {
       if (text !== undefined) {
-        await clipboard.writeText(text)
+        // Copy URL offers the same address to plain text fields and to
+        // Mac apps that expect an NSURL. Never add a tab title, file
+        // reference, or arbitrary format supplied by the renderer.
+        if (
+          link === true &&
+          process.platform === 'darwin' &&
+          typeof text === 'string' &&
+          webURL(text)?.href === text
+        ) {
+          await clipboard.write([
+            new ClipboardItem({
+              'text/plain': text,
+              'electron application/bookmark': { title: text, url: text },
+            }),
+          ])
+        } else await clipboard.writeText(text)
         return text
       }
       return clipboard.readText()

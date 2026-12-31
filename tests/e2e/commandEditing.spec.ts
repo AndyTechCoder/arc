@@ -683,3 +683,49 @@ test('Copy URL keeps the Command Bar draft selected and History gives the keys t
   await expect(p.locator('.web-history')).toBeVisible()
   await expect(field).toHaveCount(0)
 })
+
+test('Copy URL removes escaped trackers from text and Mac links and leaves the live address unchanged', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const url = d.url + 'map?n=share&id=a%2Fb&id=a%2fb#top'
+  const original =
+    d.url +
+    'map?n=share&%75tm_source=mail&%66bclid=123&id=a%2Fb&utM%5Fcampaign=ad&id=a%2fb&m%73clkid=x#top'
+  await d.open(original)
+  await d.ready('A postcard from Rome')
+  const id = (await d.snapshot()).spaces[0].activeId!
+  const current = async () => activePage(tabById(await d.snapshot(), id)!)
+  const title = 'Budget [draft] To do] \\'
+  await d.guest('document.title=' + JSON.stringify(title))
+  await expect.poll(async () => (await current()).title).toBe(title)
+  const clipboard = () => d.app.evaluate(({ clipboard }) => clipboard.readText())
+  await applicationAction(d, 'copy')
+  await expect.poll(clipboard).toBe(url)
+  if (process.platform === 'darwin') {
+    const contents = await d.app.evaluate(async ({ clipboard }) => {
+      const item = (await clipboard.read())[0]
+      return {
+        declared: await clipboard.has('electron application/osclipboard;format="public.url"'),
+        link: await item.getType('electron application/bookmark'),
+      }
+    })
+    expect(contents).toMatchObject({ declared: true, link: { url } })
+    expect(JSON.stringify(contents)).not.toContain('Budget')
+    const change = await d.page.evaluate(() => window.arc.request('pasteURLHint', undefined))
+    expect(typeof change).toBe('number')
+    expect(await d.page.evaluate((change) => window.arc.request('pasteURL', { change }), change!)).toBe(
+      url,
+    )
+  }
+  await applicationAction(d, 'markdown')
+  await expect.poll(clipboard).toBe('[Budget \\[draft\\] To do\\] \\\\](' + url + ')')
+  if (process.platform === 'darwin')
+    expect(
+      await d.app.evaluate(({ clipboard }) =>
+        clipboard.has('electron application/osclipboard;format="public.url"'),
+      ),
+    ).toBe(false)
+  expect((await current()).url).toBe(original)
+  expect(await d.guest('location.href')).toBe(original)
+})

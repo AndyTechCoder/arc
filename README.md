@@ -88,6 +88,8 @@ To clear a Profile’s recent history, open `arc://settings/clearBrowserData` an
 
 Command-click a folder to select it alongside the current tab. Shift-click to extend that selection within Pinned or Today. Drag the highlighted rows together or right-click one to copy, share, move or group them. You can also press ⌘T and type `/ New Folder` to collect the selection, or `/ Copy URLs` to copy its links. Click an empty part of the sidebar to clear the selection.
 
+Press ⇧⌘C to copy the current address without common tracking tags. The page you’re viewing keeps its original address. On Mac, apps that accept links receive the same cleaned address as plain text editors. Use ⇧⌥⌘C to copy a Markdown link with the page title.
+
 On Mac, copy a web address and hold ⌘ over **New Tab**. Choose **Paste and Go** there or in the empty Command Bar. Plain text detection needs macOS 15.4 or newer. You can also use ⌥⌘V to paste a URL as a new tab or edit ordinary text before searching. [How clipboard detection works](docs/privacy.md#paste-and-go)
 
 Right-click a folder and choose **Copy All Links**. In the destination folder, **Paste as New Tab** accepts up to 32 web addresses, one per line. It opens the first link and keeps the others asleep. ⌘Z removes the whole batch.

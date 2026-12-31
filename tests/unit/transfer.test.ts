@@ -795,3 +795,53 @@ test('optional recovery cannot displace a readable sidebar at the Arc link limit
     /30,000 links/,
   )
 })
+
+test('Copy URL compares escaped tracker names once and keeps every other query field verbatim', () => {
+  const base = 'https://a.test/p'
+  const other = 'id=a%2Fb&id=a%2fb&raw=~%20+&flag&bad=%xx&%ff=1&ut%zzm_source=x&ref=%26fbclid%3Dx'
+  const raw =
+    base + '?%75tm_source=mail&n=share&%66bclid=123&' + other + '&utM%5Fcampaign&gclid=plain#top'
+  const url = base + '?n=share&' + other + '#top'
+  assert.equal(cleanURL(raw), url)
+  assert.equal(cleanURL(url), url)
+  assert.equal(cleanURL(base + '?%75tm_source=mail&%66bclid=123#top'), base + '#top')
+  assert.equal(
+    cleanURL(base + '?%2575tm_source=twice&keep%3Dgclid=ok&gclid=1'),
+    base + '?%2575tm_source=twice&keep%3Dgclid=ok',
+  )
+  assert.equal(cleanURL(base + '?utm_medium=x&?next=a&name=🌊'), base + '??next=a&name=%F0%9F%8C%8A')
+  assert.equal(
+    cleanURL(base + '?q=a&&gclid=&q=two+words&bare&empty=#utm_source'),
+    base + '?q=a&&q=two+words&bare&empty=#utm_source',
+  )
+  for (const key of ['%73ig', 'signat%75re', 'X%2DAmz-Signature', 'X-Goog-Signatur%65']) {
+    const signed = base + '?%75tm_source=mail&q=a+b&' + key + '=unchanged%2F&fbclid=z#here'
+    assert.equal(cleanURL(signed), signed)
+    assert.equal(markdownLink({ title: 'Budget', url: signed }), '[Budget](' + signed + ')')
+  }
+  for (const host of ['youtu.be', 'www.youtube.com', 'youtube.com', 'open.spotify.com'])
+    assert.equal(cleanURL('https://' + host + '/song?s%69=abc&v=1'), 'https://' + host + '/song?v=1')
+  assert.equal(
+    cleanURL('https://example.test/song?s%69=abc&%75tm_source=mail'),
+    'https://example.test/song?s%69=abc',
+  )
+})
+
+test('Copy URL as Markdown handles unmatched brackets and a trailing backslash without losing the label', () => {
+  const raw = 'https://a.test/p?%75tm_source=mail&n=share&%66bclid=x&id=a%2Fb#top'
+  const url = 'https://a.test/p?n=share&id=a%2Fb#top'
+  for (const [title, escaped] of [
+    ['Fixture To do]', 'Fixture To do\\]'],
+    ['Budget [draft', 'Budget \\[draft'],
+    ['Notes\\', 'Notes\\\\'],
+    ['字 [ ] [ \\]', '字 \\[ \\] \\[ \\\\\\]'],
+  ]) {
+    const link = markdownLink({ title, url: raw })
+    assert.equal(link, '[' + escaped + '](' + url + ')')
+    assert.deepEqual(notePreview(link)?.[0].runs, [{ kind: 'link', url, text: title }])
+    assert.deepEqual(parseImport('- ' + link).spaces[0].pinned[0], {
+      type: 'tab',
+      pages: [{ url, title }],
+    })
+  }
+})

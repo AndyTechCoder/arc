@@ -278,24 +278,18 @@ const tracking =
 export function cleanURL(input: string) {
   const url = webURL(input)
   if (!url?.search) return input
-  // Keep encoding, duplicate keys and signed URLs intact.
-  if (
-    [...url.searchParams.keys()].some((key) =>
-      /^(?:x-amz-signature|signature|sig|x-goog-signature)$/i.test(key),
-    )
-  )
-    return input
-  const query = url.search
-    .slice(1)
-    .split('&')
-    .filter((entry) => {
-      const key = entry.split('=', 1)[0]
-      return (
-        !tracking.test(key) &&
-        !(key === 'si' && /^(?:youtu\.be|(?:www\.)?youtube\.com|open\.spotify\.com)$/.test(url.hostname))
-      )
-    })
-  url.search = query.join('&')
+  const stripShareId = /^(?:youtu\.be|(?:www\.)?youtube\.com|open\.spotify\.com)$/.test(url.hostname)
+  const keep: string[] = []
+  for (const pair of url.search.slice(1).split('&')) {
+    // All recognized keys are ASCII. Decode those escapes once for
+    // comparison only. Leave malformed escapes and every value intact.
+    const key = pair.split('=', 1)[0].replace(/%[0-7][\da-f]/gi, decodeURIComponent)
+    if (/^(?:x-amz-signature|signature|sig|x-goog-signature)$/i.test(key)) return input
+    if (!tracking.test(key) && !(stripShareId && key === 'si')) keep.push(pair)
+  }
+  // An initial '?' can be part of the first remaining key.
+  const query = keep.join('&')
+  url.search = query ? '?' + query : ''
   return url.href
 }
 
