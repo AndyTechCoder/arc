@@ -634,11 +634,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       const path = files.path(['User Data', directory, 'History'])
       if (!path) return
       try {
-        return readHistorySource(path)
+        return readHistorySource(path, Date.now(), profile.engagement)
       } catch (error) {
         throw new SwitchError(historyFailure(error))
       }
     })
+    // The History snapshot now owns only scores with a matching visit.
+    profile.engagement.clear()
     const mapped = bindings?.get(directory)
     const panels = little?.get(directory) ?? []
     const blanks = blank?.get(directory) ?? []

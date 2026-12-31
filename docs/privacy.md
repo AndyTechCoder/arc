@@ -108,6 +108,8 @@ History records the time, address and title of each visit in the current Profile
 
 When you search in the Command Bar, the order of close History matches can reflect the ten most visited addresses in the current Profile. The list comes from typed and bookmark visits over the last 90 days. The browser calculates it locally and skips this lookup in Incognito.
 
+A site you often open directly can also move up in those results. History saves one score for each exact origin in a Profile. It fades every two hours. Deleting any visit to the site clears that score. Selecting **Browsing history** in Switch can bring over Arc’s score for a site with a matching successful visit in the past 28 days. The browser keeps the adjusted total, today’s points and when the total was updated. It does not import an interaction log or watch keystrokes, clicks or media playback to build this score.
+
 Deleting a History row removes the visits it covers, clears the learned Command Bar choice for that address and drops navigation stacks that contain it in this Profile. A visit made after you opened a confirmation stays in History. Other days, other Profiles, open tabs and archived tabs are separate.
 
 With **When opening Arc, restore windows from previous session** enabled, the library also saves each regular window’s bounds, chosen Space, selected tab IDs, sidebar width, toolbar visibility and folder state. Closing a window removes it from the session. Quitting with windows open keeps them for relaunch. The session does not reopen Blank, Incognito, Little Arc or Settings windows. Turning the preference off leaves your tabs in the sidebar.

@@ -5,6 +5,7 @@ import { timePeriod } from '../../shared/browsingData'
 import { profilePalette, profileSeed, type ProfileColor } from '../../shared/profileColor'
 import { builtInAvatar } from '../../shared/profileAvatar'
 import { readRestrictions } from './restrictions'
+import { engagementScores } from './engagement'
 import { customSearch, installedEngine } from './engines'
 import { savedDirectory, savedOwner, unboxProfile } from '../../shared/arcProfile'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
@@ -904,6 +905,7 @@ export function readProfile(
   const tools = Object.hasOwn(ui, 'developer_mode') ? ui.developer_mode : dict(secure.ui).developer_mode
   return {
     ...profilePreferences(p, s, arc, developer),
+    engagement: engagementScores(p),
     extensions: list,
     extensionPages,
     pinNewExtensions: pin === true,

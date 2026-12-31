@@ -8289,3 +8289,110 @@ test('Switch restores hyperlink auditing per Profile and keeps sendBeacon and na
     server.closeAllConnections()
   }
 })
+
+test('Switch restores site scores with History, keeps them private to the matching Profile and forgets the ranking when cleared', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(80000)
+  const root = join(d.profile, 'Visit scores')
+  writeArcFolder(root)
+  const folder = join(root, 'User Data', 'Default')
+  const history = join(folder, 'History')
+  const settings = join(folder, 'Preferences')
+  const now = Date.now() - 4000
+  const site = {
+    setting: { rawScore: 37, pointsAddedToday: 6, lastEngagementTime: Number(chromiumTime(now)) },
+  }
+  const text = JSON.stringify({
+    profile: {
+      content_settings: {
+        exceptions: {
+          site_engagement: {
+            'https://moss.test:443,*': site,
+            'https://unvisited.test:443,*': site,
+            'https://[*.]tree.test:443,*': site,
+          },
+        },
+      },
+    },
+  })
+  await writeFile(settings, text)
+  const url = 'https://moss.test/letters'
+  const other = 'https://tree.test/letters'
+  const source = new DatabaseSync(history)
+  try {
+    const page = source.prepare('INSERT INTO urls(url,title) VALUES(?,?)')
+    const visit = source.prepare('INSERT INTO visits(url,visit_time,transition) VALUES(?,?,0)')
+    visit.run(page.run(url, 'Arboretum Guide').lastInsertRowid, chromiumTime(now - 5000))
+    visit.run(page.run(other, 'Arboretum Index').lastInsertRowid, chromiumTime(now - 1000))
+  } finally {
+    source.close()
+  }
+  const original = await readFile(history)
+  await d.skip()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await dialog.getByRole('checkbox', { name: /Browsing history/ }).check()
+  await dialog.getByRole('checkbox', { name: /Profile preferences/ }).uncheck()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+  const data = await d.snapshot()
+  const id = data.spaces.find((s) => s.name === 'Fieldwork')!.profileId
+  const scores = () => {
+    const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+    try {
+      return db.prepare('select profile,origin,points from visitScores where points=37').all()
+    } finally {
+      db.close()
+    }
+  }
+  expect(scores()).toEqual([{ profile: id, origin: 'https://moss.test', points: 37 }])
+  expect(JSON.stringify(data)).not.toContain('unvisited.test')
+  const search = async () => {
+    await p.keyboard.press(mod + '+t')
+    await p.getByRole('combobox').first().fill('arboretum')
+  }
+  const rows = p.getByRole('option').filter({ has: p.locator('.result-history') })
+  await search()
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Arboretum Guide')
+  await p.keyboard.press('Escape')
+  await p.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  await p.evaluate(
+    async ({ id, url, other }) => {
+      await window.arc.request('visit', {
+        profileId: id,
+        page: { url, title: 'Arboretum Guide' },
+        count: true,
+      })
+      await window.arc.request('visit', {
+        profileId: id,
+        page: { url: other, title: 'Arboretum Index' },
+        count: true,
+      })
+    },
+    { id: data.spaces.find((s) => s.name === 'Client work')!.profileId, url, other },
+  )
+  await search()
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Arboretum Index')
+  await p.keyboard.press('Escape')
+  await p.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+  await search()
+  await expect(rows.first()).toContainText('Arboretum Guide')
+  await p.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId: id,
+    url,
+  })
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Arboretum Index')
+  expect(scores()).toEqual([])
+  expect(await readFile(history)).toEqual(original)
+  expect(await readFile(settings, 'utf8')).toBe(text)
+})

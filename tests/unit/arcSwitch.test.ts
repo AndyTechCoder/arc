@@ -62,7 +62,7 @@ import {
   url,
   arcAddon,
 } from '../arcSwitch'
-import { garden, base } from '../chromiumHistory'
+import { garden, base, chromiumTime } from '../chromiumHistory'
 import { addReadingLists, savedStory, nextStory, savedTime } from '../arcReadingList'
 import { readLayout, readShortcuts } from '../../src/main/arcSwitch/layout'
 import { reviewArchiveGroup } from '../../src/main/arcSwitch/archiveReview'
@@ -8320,6 +8320,64 @@ test('Switch preloading uses only a reviewed source preference and never enables
       assert.equal(result.data.profiles.find((p) => p.id === studio.id)?.preloadPages, expected)
       assert.equal(result.data.profiles.find((p) => p.id === home.id)?.preloadPages, undefined)
     } else assert.throws(() => selected([studio.id]), /preloading/)
+    assert.deepEqual(hash(), before)
+  }
+})
+
+test('discarding a Switch removes only the site scores staged with selected History visits', async (t) => {
+  const { root, store, home, lib, choice, read, hash } = fixture(t)
+  const folder = join(root, 'User Data', 'Default')
+  const visit = Date.now() - 3000
+  const setting = { rawScore: 29, pointsAddedToday: 2, lastEngagementTime: Number(chromiumTime(visit)) }
+  const site_engagement = { 'https://gardens.example:443,*': { setting } }
+  writeFileSync(
+    join(folder, 'Preferences'),
+    JSON.stringify({ profile: { content_settings: { exceptions: { site_engagement } } } }),
+  )
+  const source = new DatabaseSync(join(folder, 'History'))
+  try {
+    source
+      .prepare('INSERT INTO visits(url,visit_time,transition) VALUES(1,?,0)')
+      .run(chromiumTime(visit))
+  } finally {
+    source.close()
+  }
+  const before = hash()
+  const keep = store.data.profiles[0].id
+  lib.visit(keep, { url: garden, title: 'Botanica' }, true, visit, 'typed')
+  const db = new DatabaseSync(join(home, 'Library.sqlite'), { readOnly: true })
+  t.after(() => db.close())
+  const scores = () =>
+    db
+      .prepare('SELECT points FROM visitScores ORDER BY points')
+      .all()
+      .map((row) => row.points)
+  assert.deepEqual(scores(), [3])
+  for (const mode of ['omit', 'cancel', 'restart'] as const) {
+    const plan = read()
+    const owner = plan.profiles[0]
+    const bundle = prepareSwitch(plan, {
+      ...choice,
+      ticket: plan.preview.ticket,
+      profiles: [owner.id],
+      categories: mode === 'omit' ? ['profile'] : ['history'],
+      archiveTargets: [owner.summary.spaces[0].id],
+    })
+    const tx = new SwitchTransaction(home, store, lib, bundle)
+    assert.doesNotMatch(
+      JSON.stringify([plan.preview, bundle.report]),
+      /site_engagement|lastEngagementTime|rawScore|siteScore/,
+    )
+    if (mode === 'omit') {
+      assert.equal(bundle.report.profiles[0].counts.history, undefined)
+    } else {
+      tx.stage(owner.id, [...owner.history!.rows()])
+      assert.deepEqual(scores(), [3, 29])
+    }
+    if (mode === 'restart') await recoverSwitch(home, store, lib)
+    else await tx.cancel()
+    assert.deepEqual(scores(), [3])
+    assert.equal(lib.history(owner.id).length, 0)
     assert.deepEqual(hash(), before)
   }
 })

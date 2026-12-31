@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { typedCountSQL, urlCountSQL } from './visitCounts'
+import { addVisitScores } from './visitScores'
 import { dayMs, historyRank, rank, visitWeight } from './historyWords'
 import { recentItems, type RecentService } from '../shared/preview'
 import { termReader } from '../shared/siteHistory'
@@ -104,6 +105,8 @@ function pastSearches(
 export type BookmarkUpdate = { profile: string; used?: string; warm?: boolean }
 export function searchPages(db: DatabaseSync, args: SearchQuery, index?: BookmarkIndex): CommandPages {
   const history = historySearch(db, args)
+  if (args.ranked && args.query?.trim() && !args.recent && !args.keywordOrigin)
+    addVisitScores(db, args.profileId, history)
   if (!args.withBookmarks) return { history }
   const { profileId, query = '', searchTemplate } = args
   return {

@@ -570,6 +570,7 @@ export interface HistoryEntry extends Bookmark {
   visits: number
   // Only requested for the Command Bar. Unclassified visits are links.
   typedCount?: number
+  siteEngagement?: number
 }
 
 export interface Download {

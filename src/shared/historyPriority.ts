@@ -37,6 +37,12 @@ export function historyPriorities(
       20,
       -(10 * 2) / 13,
     )
+  if (entries.some((r) => r.siteEngagement))
+    include(
+      entries.map((r) => r.siteEngagement ?? 0),
+      0,
+      (10 * 2) / 13,
+    )
   include(
     entries.map((r) => (r.lastVisit - now) / 1000),
     -60 * 86400,
