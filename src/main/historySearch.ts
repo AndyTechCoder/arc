@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { typedCountSQL } from './visitCounts'
-import { historyRank as rank } from './historyWords'
+import { typedCountSQL, urlCountSQL } from './visitCounts'
+import { dayMs, historyRank, rank, visitWeight } from './historyWords'
 import { recentItems, type RecentService } from '../shared/preview'
 import { termReader } from '../shared/siteHistory'
 import { ENGINES } from '../shared/urls'
@@ -33,7 +33,7 @@ const text = "lower(coalesce(title,'') || ' ' || url)"
 // can reject a row without touching its favicon or sorting the full set.
 // The index is maintained in the same transaction as a visit or deletion.
 export function prepareSearch(db: DatabaseSync) {
-  db.exec(`CREATE INDEX IF NOT EXISTS history_rank ON history(profile,(${rank}) DESC,${text})`)
+  db.exec(`CREATE INDEX IF NOT EXISTS history_rank ON history(profile,(${historyRank}) DESC,${text})`)
   db.exec(
     `CREATE INDEX IF NOT EXISTS history_preview ON history(profile,lastVisit) WHERE ${previewFilter}`,
   )
@@ -200,28 +200,63 @@ export function historySearch(
   const unicode = terms.some((word) => nonASCII.test(word))
   const conditions = terms.map(() => ' AND instr(' + (unicode ? 'w.terms' : text) + ',?)>0').join('')
   const owner = unicode ? 'h' : 'history'
-  const typed = ranked ? `,${typedCountSQL(owner)} typedCount` : ''
   // A URL becomes eligible after its first successful top-level visit.
   // Keep the sparse failure check after text matching and before LIMIT,
   // so a run of broken links cannot crowd out working suggestions.
   const visible = `AND ${owner}.visits > coalesce((SELECT sum(f.weight) FROM visitFailures f
     WHERE f.profile=${owner}.profile AND f.url=${owner}.url),0)`
-  // CROSS JOIN keeps the folded keys on the outside of the loop. SQLite
-  // only reads the matching titles and icons and can stop at the limit.
-  const sql = unicode
-    ? `SELECT h.url,h.title,h.favicon,h.lastVisit,h.visits${typed} FROM historyWords w CROSS JOIN history h
-        ON h.profile=w.profile AND h.url=w.url
-      WHERE w.profile=? ${conditions} ${visible}
-      ORDER BY ${ranked ? 'w.score' : 'h.lastVisit'} DESC LIMIT ? OFFSET ?`
-    : `SELECT url,title,favicon,lastVisit,visits${typed} FROM history
-      WHERE profile=? ${conditions} ${visible}
-      ORDER BY ${ranked ? rank : 'lastVisit'} DESC LIMIT ? OFFSET ?`
-  return db
-    .prepare(sql)
-    .all(
-      profileId,
-      ...terms,
-      Math.max(0, Math.min(500, limit)),
-      Math.max(0, offset),
-    ) as unknown as HistoryEntry[]
+  // CROSS JOIN keeps the folded keys on the outside of the loop.
+  const source = unicode
+    ? `historyWords w CROSS JOIN history h ON h.profile=w.profile AND h.url=w.url WHERE w.profile=?`
+    : 'history WHERE profile=?'
+  const fields = `${owner}.url,title,favicon,lastVisit`
+  const from = `FROM ${source} ${conditions} ${visible}`
+  const take = Math.trunc(Math.max(0, Math.min(500, limit)))
+  const skip = Math.trunc(Math.max(0, offset))
+  if (!take) return []
+  if (!ranked)
+    return db
+      .prepare(`SELECT ${fields},visits ${from} ORDER BY lastVisit DESC LIMIT ? OFFSET ?`)
+      .all(profileId, ...terms, take, skip) as unknown as HistoryEntry[]
+
+  const count = urlCountSQL(owner)
+  const columns = `${fields},${count} AS visits,${typedCountSQL(owner)} AS typedCount`
+  const upper = unicode ? 'w.score' : rank('history.')
+  // Match the index's tie order when paging a group with the same timestamp.
+  const order = upper + ' DESC, ' + (unicode ? 'w.url' : text + ', rowid')
+  // Let SQLite page an explicit offset without buffering skipped pages.
+  if (skip) {
+    const page = db
+      .prepare(
+        `SELECT ${columns} ${from}
+      ORDER BY ${rank(owner + '.', count)} DESC, ${order} LIMIT ? OFFSET ?`,
+      )
+      .all(profileId, ...terms, take, skip) as unknown as HistoryEntry[]
+    return page.map((row) => ({ ...row }))
+  }
+
+  // Both indexes include reloads, so their scores are upper bounds.
+  // Stop as soon as the last retained result beats all remaining bounds.
+  // Ordinarily this reads exactly 'take' rows, even in a large Profile.
+  const sql = `SELECT ${columns},${upper} AS ceiling ${from} ORDER BY ${order}`
+  const rows = db.prepare(sql).iterate(profileId, ...terms) as unknown as Iterable<
+    HistoryEntry & { ceiling: number }
+  >
+  const selected: HistoryEntry[] = []
+  const scores: number[] = []
+  for (const { ceiling, ...entry } of rows) {
+    const value = entry.visits * visitWeight + entry.lastVisit / dayMs
+    if (scores.length < take || value > scores[take - 1]) {
+      let at = scores.length
+      while (at && scores[at - 1] < value) at--
+      scores.splice(at, 0, value)
+      selected.splice(at, 0, entry)
+      if (scores.length > take) {
+        scores.pop()
+        selected.pop()
+      }
+    }
+    if (scores.length === take && scores[take - 1] >= ceiling) break
+  }
+  return selected
 }

@@ -28,7 +28,7 @@ test('history queries distinguish last day, open upper bound, literal words and 
     [page.url, other.url],
   )
   assert.match(all[0].id, /^\d+$/)
-  assert.deepEqual(all[0], { id: all[0].id, ...page, lastVisitTime: now, visitCount: 3, typedCount: 2 })
+  assert.deepEqual(all[0], { id: all[0].id, ...page, lastVisitTime: now, visitCount: 2, typedCount: 2 })
   assert.deepEqual(await db.queryHistory(search({ text: '  JOURNAL %_  ' })), [all[1]])
   assert.deepEqual(await db.queryHistory(search({ text: 'ROM journals.example' })), [all[0]])
   assert.deepEqual(await db.queryHistory(search({ text: 'Café' })), [all[1]])

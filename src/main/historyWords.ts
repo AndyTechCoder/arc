@@ -7,7 +7,10 @@ export function historyTerms(title: string, url: string) {
   return host ? text + ' ' + host : text
 }
 
-const rank = (row: string) => row + 'visits * 0.2 + ' + row + 'lastVisit / 86400000.0'
+export const visitWeight = 0.2
+export const dayMs = 86400000
+export const rank = (row: string, count = row + 'visits') =>
+  count + ' * ' + visitWeight + ' + ' + row + 'lastVisit / ' + dayMs + '.0'
 export const historyRank = rank('')
 
 // Only a non-ASCII title or address (including IDN labels) can match a
