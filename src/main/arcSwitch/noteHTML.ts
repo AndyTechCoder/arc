@@ -97,10 +97,14 @@ function styling(value: string) {
   return styles
 }
 
+export type AttachPNG = (source: string, add: (png: string) => boolean) => boolean
+
 // Parse an inert byte stream, never a browsing context. Convert supported
 // elements directly to text and UTF-16 ranges. The only destinations are
 // explicit, validated web links which require a click after importing.
-export function readHTMLNote(source: string, fallback: string) {
+export function readHTMLNote(source: string, fallback: string, attach?: AttachPNG) {
+  // A base element can turn a local-looking path into an external URL.
+  if (attach && /<base[\s/>]/i.test(source)) attach = undefined
   const stack: Context[] = [{ depth: 0, start: 0 }]
   const classes = new Map<string, Styling>()
   const formats: EaselFormat[] = []
@@ -248,12 +252,16 @@ export function readHTMLNote(source: string, fallback: string) {
           break
         case 'img': {
           const png = readNotePNG(attrs.src)
-          if (png && pictures.add(size + Number(!!gap && !next.pre), png, attrs.alt)) {
+          const add = (data: string) => pictures.add(size + Number(!!gap && !next.pre), data, attrs.alt)
+          if (png ? add(png) : attrs.src && attach?.(attrs.src, add)) {
             recognized = true
             append(imageSlot, next)
           } else {
             omitted++
-            if (attrs.alt) append(attrs.alt, next)
+            if (attrs.alt) {
+              recognized = true
+              append(attrs.alt, next)
+            }
           }
           break
         }

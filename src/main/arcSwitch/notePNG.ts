@@ -1,8 +1,8 @@
 import { crc32 } from 'node:zlib'
 import { noteImageSize, pngPrefix } from '../../shared/noteImages'
 
-// The export inlines PNG data. Never resolve a path, another MIME type,
-// a remote source, or a reference to a separate member of the ZIP.
+// Inline PNG data only. ZIP references are resolved separately in the
+// import worker, after indexing the user's explicitly selected archive.
 export function readNotePNG(source: unknown, raw = false) {
   if (typeof source !== 'string') return
   const prefix = source.slice(0, pngPrefix.length).toLowerCase() === pngPrefix

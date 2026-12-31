@@ -4974,8 +4974,8 @@ for (const batch of [true, false]) {
       const html = strToU8(
         '<html><head><title>Travel notes</title><style>span.s1 {font-weight:bold;}</style></head>' +
           '<body><h1>Travel notes</h1><p>Private route <span class="s1">Guide</span> <a href="https://guide.test/shore">Beach</a></p>' +
-          '<p><img alt="Sunset" src="data:image/png;base64,' +
-          scene.toString('base64') +
+          '<p><img alt="Sunset" src="' +
+          (batch ? './Photos/Summer%20trip.png' : 'data:image/png;base64,' + scene.toString('base64')) +
           '"></p>' +
           '<img src="https://blocked.invalid/test.png"><script>document.body.innerText="Changed"</script>' +
           '<iframe src="https://blocked.invalid/online">Active</iframe></body></html>',
@@ -4985,7 +4985,9 @@ for (const batch of [true, false]) {
         if (/blocked\.invalid|guide\.test/.test(req.url())) requests.push(req.url())
       })
       const file = join(d.profile, batch ? 'Arc-Notes-Export-2.zip' : 'Travel notes.html')
-      const bytes = batch ? zipSync({ 'Notes/Travel notes.html': html }) : html
+      const bytes = batch
+        ? zipSync({ 'Notes/Travel notes.html': html, 'Notes/Photos/Summer trip.png': scene })
+        : html
       await writeFile(file, bytes)
       await folderPicker(d, file)
       if (batch) {
@@ -4993,6 +4995,8 @@ for (const batch of [true, false]) {
         await expect(dialog.getByLabel('Destination for Notes/Travel notes.html')).toHaveValue(id)
         await expect(dialog).toContainText('Formatted')
         await expect(dialog).toContainText('1 picture')
+        await expect(dialog).not.toContainText('One file couldn’t be read as a Note')
+        await expect(dialog).not.toContainText('Summer trip')
         await expect(dialog).not.toContainText('Sunset')
         const warning = dialog.getByText(/Some items skipped/)
         await expect(warning).toBeVisible()
@@ -5031,6 +5035,7 @@ for (const batch of [true, false]) {
         expect(await editor.textContent()).toBe('My ' + source.slice(0, -1))
         await d.page.keyboard.press(mod + '+z')
         await expect(picture()).toHaveCSS('height', '90px')
+        await expect(picture()).toHaveClass(/selected/)
         expect(await editor.textContent()).toBe('My ' + source)
       }
       expect(requests).toEqual([])

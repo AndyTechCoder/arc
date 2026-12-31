@@ -436,6 +436,18 @@ test('a clipboard picture starts a formatted Note and can be copied, pasted, cut
   await p.keyboard.press('Enter')
   await p.keyboard.insertText('Wish you were here')
   await expect.poll(() => editor.textContent()).toBe('\ufffc\nWish you were here')
+  // Update the selection and remove the picture in one editor command,
+  // before the next asynchronous selectionchange can run.
+  await pictures.first().evaluate((picture) => {
+    window.getSelection()!.setBaseAndExtent(picture.firstChild!, 0, picture.firstChild!, 1)
+    document.execCommand('delete')
+  })
+  await expect(pictures).toHaveCount(0)
+  expect(await editor.textContent()).toBe('\nWish you were here')
+  await p.keyboard.press(mod + '+z')
+  await expect(pictures).toHaveCount(1)
+  expect(await editor.textContent()).toBe('\ufffc\nWish you were here')
+  await expect(pictures.first()).toHaveClass(/selected/)
   await d.app.evaluate(({ clipboard }) => clipboard.writeText('replaced'))
   await pictures.first().click()
   await expect(pictures.first()).toHaveClass(/selected/)
