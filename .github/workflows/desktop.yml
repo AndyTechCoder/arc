@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the full Command Bar Actions artwork on two Mac display scales
+      - name: Verify Actions artwork, shortcut hints and the Mac window commands
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts actionSample.spec.ts -g 'Mac command symbol optical samples|Actions shows the pinned tab|Actions scrolls to the end|Favorite Tab and Unfavorite Tab|direct creation stays' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts actionSample.spec.ts arcSwitch.spec.ts member.spec.ts -g 'commandActions.spec.ts|Mac command symbol optical samples|command usage from Arc|Gift in Library' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

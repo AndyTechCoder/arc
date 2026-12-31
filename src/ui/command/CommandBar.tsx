@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { ArrowRight, ArrowUpRight, Calculator, Globe, Info, Puzzle, Search, Star, X } from 'lucide-react'
+import { actionBinding, keyFor, shortcutText } from '../../shared/commands'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { semanticColor } from '../../shared/gamut'
@@ -128,6 +129,20 @@ function ResultIcon({
       <Search size={14} strokeWidth={2.4} />
     </SystemSymbol>
   )
+}
+
+// The menu and the Command Bar place a few keycaps on different
+// rows. Read the actual binding so a customized shortcut follows it.
+function ActionKeys({ id }: { id: string }) {
+  const keys = useUI((s) => s.data.settings.shortcuts)
+  if (id === 'settings' || id === 'reveal') return null
+  if (id === 'quit') return isMac() ? <kbd>⌘Q</kbd> : null
+  const binding = id === 'settings:General' ? 'settings' : actionBinding(id)
+  // Arc uses a decorative heart here. It has no keyboard equivalent.
+  if (id === 'defaultBrowser' && isMac() && !Object.hasOwn(keys, id))
+    return <kbd aria-hidden="true">⌘♡</kbd>
+  const text = shortcutText(keyFor(binding, keys, isMac()), isMac())
+  return text ? <kbd>{text}</kbd> : null
 }
 
 function identity(result: Result) {
@@ -892,7 +907,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                     )}
                   </div>
                   {result.kind === 'command' ? (
-                    <Keys action={result.action.id} />
+                    <ActionKeys id={result.action.id} />
                   ) : result.kind === 'extension' && result.item.shortcut ? (
                     <Keys keys={result.item.shortcut} />
                   ) : (

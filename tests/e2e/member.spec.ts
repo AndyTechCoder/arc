@@ -131,7 +131,7 @@ test('Gift in Library and the Command Bar opens the same sheet without including
   await p.keyboard.press('Escape')
   await p.keyboard.press(mod + '+t')
   await p.keyboard.type('Gift Arc to a Friend')
-  await p.getByText('Gift Arc to a Friend', { exact: true }).first().click()
+  await p.getByText('Share Arc', { exact: true }).first().click()
   await expect(gift.getByLabel('Project link')).toHaveValue('https://github.com/AndyTechCoder/arc')
   await gift.getByRole('button', { name: 'Cancel' }).click()
   await expect(gift).toHaveCount(0)

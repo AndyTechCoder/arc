@@ -1,3 +1,4 @@
+import { actionBinding } from '../../shared/commands'
 import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { pasteAndGo } from '../browser/pasteURL'
@@ -167,7 +168,8 @@ export function runResult(
       break
     case 'command':
       present()
-      execute(result.action.id)
+      if (result.action.id === 'quit') void request('window', 'quit')
+      else execute(actionBinding(result.action.id))
       break
     case 'space':
       focusSpace(result.id)

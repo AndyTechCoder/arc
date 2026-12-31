@@ -4687,7 +4687,7 @@ test('command usage from Arc ranks Actions after restart without running command
     await d.page.locator('.command input').press('Escape')
     await expect(d.page.locator('.command input')).toHaveCount(0)
   }
-  await showActions('Fieldwork', 'View Downloads')
+  await showActions('Fieldwork', 'View Downloads…')
   await showActions('Client work', 'New Folder…')
   expect((await d.snapshot()).spaces.map((s) => s.pinned)).toEqual(data.spaces.map((s) => s.pinned))
   expect(await readFile(file)).toEqual(before)
