@@ -628,7 +628,10 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           }
           const key = sourcePageKey(source, index)
           if (use('icons')) {
-            const icon = source.pages[index]?.favicon ?? p.tables.icons.get(page.url)
+            const icon =
+              source.pages[index]?.favicon ??
+              p.tables.icons.get(page.url) ??
+              p.tables.sidebarFallback.get(page.url)
             if (icon) {
               page.favicon = icon
               if (page.home) page.home.favicon = icon

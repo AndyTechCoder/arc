@@ -672,6 +672,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       directory,
       id,
       wanted,
+      pinned,
       history?.hasPage,
       downloadHints,
       where.locale,
@@ -685,6 +686,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // One cached URL may belong to any combination of the optional
     // categories. Send counts by combination to the review, never the URLs.
     const iconGroups = new Map<string, { sources: SwitchCategory[]; count: number }>()
+    for (const address of tables.sidebarFallback.keys()) cachedIcons.add(address)
     for (const address of tables.icons.keys()) {
       if (pinned.has(address)) {
         cachedIcons.add(address)

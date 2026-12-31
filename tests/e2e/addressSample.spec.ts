@@ -1,33 +1,63 @@
 import { test, expect } from './browser'
-test('measure the Mac sidebar search hint on a cream background', async ({ desktop: d }, info) => {
-  await d.skip()
-  const p = d.page
-  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
-  const field = p.locator('button.address-body > span')
-  await expect(field).toHaveText('Search or Enter URL...')
-  for (let i = 0; i < 8; i++) {
-    await field.evaluate((label, index) => {
-      const frame =
-        document.getElementById('sample') ?? document.body.appendChild(document.createElement('div'))
-      frame.id = 'sample'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+test('measure the small Favorite drawings and the search lens', async ({ desktop:d },info)=>{
+  const data = createWorkspace()
+  data.onboarded=true
+  const space=data.spaces[0]
+  space.activeId=null
+  data.settings.toolbar=false
+  for(const [index,url] of ['https://www.youtube.com/','https://mail.google.com/'].entries())
+    openTab(data,url,{spaceId:space.id,zone:'favorites',index},'',false).sleeping=true
+  await d.shutdown()
+  await writeFile(join(d.profile,'Sidebar.json'),JSON.stringify(data))
+  await d.launch()
+  const p=d.page
+  const marks = p.locator('[data-tray-icon="youtube"],[data-tray-icon="gmail"],.address button.address-body > svg')
+  await expect(marks).toHaveCount(3)
+  for(const name of ['youtube','gmail','lens']) {
+    await p.evaluate((name)=>{
+      const base=document.querySelector<SVGSVGElement>(name==='lens'?'.address button.address-body > svg':'[data-tray-icon="'+name+'"]')!
+      const frame = document.getElementById('sample') ?? document.body.appendChild(document.createElement('div'))
+      frame.id='sample'
       frame.replaceChildren()
-      frame.style.cssText =
-        'position:fixed;inset:0;z-index:10000;pointer-events:none;background:#f0e0b8;color:#000;display:grid;grid-template-columns:repeat(5,174px);grid-auto-rows:24px;align-content:start;text-align:left'
-      for (let row = 0; row < 25; row++) {
-        for (let col = 0; col < 5; col++) {
-          const hint = document.createElement('span')
-          hint.textContent = label.textContent
-          hint.style.cssText =
-            'line-height:16px;padding:4px 0 4px 10px;color:rgba(0,0,0,0.30);font-size:13px;font-weight:' +
-            (380 + row * 10) +
-            ';letter-spacing:' +
-            (-26 + ((index % 4) * 5 + col) * 2) / 100 +
-            'px;-webkit-font-smoothing:' +
-            (index < 4 ? 'antialiased' : 'auto')
-          frame.appendChild(hint)
+      frame.style.cssText='position:fixed;inset:0;z-index:10000;pointer-events:none;background:#f0e0b8;color:#000;display:grid;grid-template-columns:repeat(22,32px);grid-auto-rows:24px;align-content:start;text-align:left'
+      const mark=base.cloneNode(true) as SVGSVGElement
+      for(let y=0;y<24;y++)for(let x=0;x<22;x++){
+        const cell=document.createElement('div')
+        cell.style.cssText="display:grid;place-items:center"
+        const clone=mark.cloneNode(true) as SVGSVGElement
+        clone.removeAttribute('data-tray-icon')
+        const scale=(name==='lens'?0.95:0.91)+x*.005
+        const blur=.2+.04*(y%12)
+        if(name==='lens'){
+          clone.style.color="black"
+          clone.style.opacity=String(0.35+0.005*(y%12))
+          clone.setAttribute('stroke-width',String(1.25+x*.015))
+          clone.setAttribute('width','14')
+          const handle=clone.querySelector('path')!
+          if(y>=12) handle.setAttribute('d','M10.2 10.2 12.2 12.2')
+          clone.style.transform='translateX(.5px)'
+        } else {
+          const g=document.createElementNS("http://www.w3.org/2000/svg","g")
+          while(clone.firstChild)g.appendChild(clone.firstChild)
+          clone.appendChild(g)
+          const b=clone.viewBox.baseVal
+          const cx=b.width/2
+          const cy=b.height/2
+          const w=scale
+          const h=name==='youtube'?(y>=12?0.97:scale):w
+          g.setAttribute('transform','translate('+cx+' '+cy+') scale('+w+' '+h+') translate('+(-cx)+' '+(-cy)+')')
+          const filter=y%12===0?'none':'blur('+blur+'px)'
+          clone.style.filter=filter
+          if(name==='gmail')clone.style.transform='translateX('+(y>=12?-.5:0)+'px)'
         }
+        cell.appendChild(clone)
+        frame.appendChild(cell)
       }
-    }, i)
-    await d.snap(info.outputPath('address-ink-' + i + '.png'))
+    },name)
+    await d.snap(info.outputPath('small-'+name+'.png'))
   }
 })

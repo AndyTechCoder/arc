@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac Site Search review, inactive shortcuts and sidebar hint weight
+      - name: Verify Mac cached Favorite artwork, cross-origin icons and small icon samples
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test appPreview.spec.ts arcSwitch.spec.ts emptyCard.spec.ts -g 'three-column Calendar|imported regional Site Search|switched Command Bar|custom search|Switch from Arc during setup|Profile preferences|site exceptions|fixed window appearance' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts appPreview.spec.ts favicon.spec.ts favoriteTint.spec.ts addressSample.spec.ts -g 'Switch restores a sleeping Favorite|names and icons of switched|Switch restores bookmark icons|three-column Calendar|an SVG favicon|same-host link|broken and oversized|selected Favorites borrow|measure the small Favorite drawings' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

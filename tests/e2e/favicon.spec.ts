@@ -158,3 +158,59 @@ test('broken and oversized icons fall back to a raster candidate and an older re
     server.closeAllConnections()
   }
 })
+
+test('a same-host link to a different port does not copy an icon to the new tab address or History', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const first = createServer((req, res) => {
+    if (req.url === '/')
+      return res
+        .writeHead(200, { 'Content-Type': 'text/html' })
+        .end(
+          '<title>Club page</title><link rel="icon" href="' +
+            inline('#2277dd') +
+            '"><a href="' +
+            secondAddress +
+            '">Open study</a>',
+        )
+    return res.writeHead(404).end()
+  })
+  const second = createServer((req, res) => {
+    if (req.url === '/')
+      return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Study area</title>')
+    return res.writeHead(404).end()
+  })
+  const listen = async (server: typeof first) => {
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+    return 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/'
+  }
+  const secondAddress = await listen(second)
+  try {
+    const initial = await listen(first)
+    await d.open(initial)
+    await d.ready('Club page')
+    await expect.poll(() => pixels(d, initial)).toEqual([48, 48, 34, 119, 221, 255])
+    await d.guest("document.querySelector('a').click()")
+    await d.ready('Study area')
+    const profileId = (await d.snapshot()).profiles[0].id
+    const history = () =>
+      d.page.evaluate(
+        async (profileId) =>
+          (await window.arc.request('history', { profileId, query: 'Study area' }))[0],
+        profileId,
+      )
+    await expect.poll(async () => (await history())?.url).toBe(secondAddress)
+    expect(await saved(d, secondAddress)).toBeUndefined()
+    expect((await history()).favicon).toBeFalsy()
+    await expect(d.page.locator('.side-row.current img.favicon')).toHaveCount(0)
+    await d.guest('history.back()')
+    await d.ready('Club page')
+    await expect.poll(() => pixels(d, initial)).toEqual([48, 48, 34, 119, 221, 255])
+  } finally {
+    for (const server of [first, second]) {
+      server.close()
+      server.closeAllConnections()
+    }
+  }
+})

@@ -5,6 +5,7 @@ import { uid } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
 import { compatibleEngineEdits, installedEngine, shortcutTemplate, type EditedEngine } from './engines'
 import { downloadHint, type DownloadHints } from './downloadHints'
+import { staticPNG } from './notePNG'
 import type { Download, SiteSearch } from '../../shared/types'
 import { type SourceFolder, MB, label, SwitchError } from './files'
 
@@ -284,35 +285,60 @@ export function siteSearches(path: string) {
   return siteSearchList(path)?.entries ?? []
 }
 
-export function savedIcons(
+// This fallback is strictly for the sidebar. A visit, a bookmark, an
+// archive entry or a Reading List page must keep its own exact lookup.
+function savedIcons(
   path: string,
   wanted: Set<string>,
+  sidebar: Set<string>,
   visited?: (url: string) => boolean,
   limited?: () => void,
 ) {
   const icons = new Map<string, string>()
-  if (!wanted.size && !visited) return icons
+  const sidebarFallback = new Map<string, string>()
+  if (!wanted.size && !visited) return { icons, sidebarFallback }
   fromTables(
     path,
     { icon_mapping: ['page_url', 'icon_id'], favicon_bitmaps: ['icon_id', 'width', 'image_data'] },
-    (db) => {
+    (db, available) => {
       // Prefer an exact URL. For a sidebar anchor Chromium can have
       // stored the icon against the document without its fragment.
       const pages = new Set([...wanted].map((url) => url.split('#', 1)[0]))
       const matches = new Map<string, number[]>()
       const primary = new Set<number>()
       const ids = new Set<number>()
+      // Chromium's PageUrlType distinguishes real pages (0) from
+      // redirect sources. Only try a fallback when this is known.
+      const typed = available('icon_mapping', 'page_url_type')
+      const origins = new Set<string>()
+      if (typed)
+        for (const page of sidebar) {
+          const origin = webURL(page)?.origin
+          if (origin) origins.add(origin)
+        }
+      const shared = new Map<string, number | null>()
       let rows = 0
-      for (const { page, icon_id } of db
+      for (const { page, icon_id, kind } of db
         .prepare(
-          'SELECT substr(page_url,1,32769) AS page,icon_id FROM main.icon_mapping NOT INDEXED LIMIT 300001',
+          'SELECT substr(page_url,1,32769) AS page,icon_id,' +
+            (typed ? 'page_url_type' : 'NULL') +
+            ' AS kind FROM main.icon_mapping NOT INDEXED LIMIT 300001',
         )
         .iterate()) {
         if (++rows > 300000) {
+          // A later row could have made the origin ambiguous.
+          shared.clear()
           limited?.()
           break
         }
         if (typeof page !== 'string' || page.length > 32768 || typeof icon_id !== 'number') continue
+        if (kind === 0 && origins.size) {
+          const origin = webURL(page)?.origin
+          if (origin && origins.has(origin)) {
+            const previous = shared.get(origin)
+            shared.set(origin, previous === undefined || previous === icon_id ? icon_id : null)
+          }
+        }
         if (pages.has(page) || wanted.has(page)) primary.add(icon_id)
         else if (!visited?.(page)) continue
         // Several bitmaps can refer to an address, including a large
@@ -323,9 +349,11 @@ export function savedIcons(
         matches.set(page, list)
         ids.add(icon_id)
       }
-      if (!ids.size) return
+      const fallbackIDs = new Set<number>()
+      for (const id of shared.values()) if (id !== null && !ids.has(id)) fallbackIDs.add(id)
+      if (!ids.size && !fallbackIDs.size) return
       const png = new Map<number, { distance: number; url: string }>()
-      const used = [0, 0]
+      const used = [0, 0, 0]
       rows = 0
       for (const { icon_id, width, image_data } of db
         .prepare(
@@ -338,7 +366,7 @@ export function savedIcons(
         }
         if (
           typeof icon_id !== 'number' ||
-          !ids.has(icon_id) ||
+          (!ids.has(icon_id) && !fallbackIDs.has(icon_id)) ||
           typeof width !== 'number' ||
           !(image_data instanceof Uint8Array)
         )
@@ -355,8 +383,10 @@ export function savedIcons(
         const distance = Math.abs(width - 32)
         const old = png.get(icon_id)
         if (old && old.distance <= distance) continue
-        const category = primary.has(icon_id) ? 0 : 1
-        const url = 'data:image/png;base64,' + bytes.toString('base64')
+        const category = primary.has(icon_id) ? 0 : fallbackIDs.has(icon_id) ? 2 : 1
+        const sanitized = staticPNG(bytes.toString('base64'))
+        if (!sanitized) continue
+        const url = 'data:image/png;base64,' + sanitized
         const next = used[category] + url.length - (old?.url.length ?? 0)
         if (next > 12 * MB) {
           limited?.()
@@ -374,20 +404,30 @@ export function savedIcons(
         return saved?.url
       }
       let size = 0
-      function add(page: string, data: string | undefined) {
+      function add(page: string, data: string | undefined, target = icons) {
         if (!data) return
         if (size + data.length > 12 * MB) return limited?.()
         size += data.length
-        icons.set(page, data)
+        target.set(page, data)
       }
       // Reserve the first part of the budget for sidebar icons, even when
       // history is much larger and appears earlier in the source database.
       for (const page of wanted) add(page, best(page) ?? best(page.split('#', 1)[0]))
       if (visited)
         for (const page of matches.keys()) if (!icons.has(page) && visited(page)) add(page, best(page))
+      // Give exact hits the entire budget first. Don't replace a
+      // distinct local icon if its bitmap was damaged or too large.
+      if (shared.size)
+        for (const page of sidebar) {
+          if (icons.has(page) || matches.has(page) || matches.has(page.split('#', 1)[0])) continue
+          const origin = webURL(page)?.origin
+          const id = origin ? shared.get(origin) : undefined
+          if (id != null) add(page, png.get(id)?.url, sidebarFallback)
+        }
     },
+    { icon_mapping: ['page_url_type'] },
   )
-  return icons
+  return { icons, sidebarFallback }
 }
 
 export function profileTables(
@@ -395,6 +435,7 @@ export function profileTables(
   dir: string,
   id: string,
   pages: Set<string>,
+  sidebar: Set<string>,
   visited?: (url: string) => boolean,
   hints?: DownloadHints,
   locale?: string,
@@ -410,12 +451,11 @@ export function profileTables(
   )
   return {
     downloads: read('Download history', 'History', (p) => readDownloads(p, id, Date.now(), hints)) ?? [],
-    icons:
-      read('Website icons', 'Favicons', (p) =>
-        savedIcons(p, pages, visited, () =>
-          files.problem(dir + ' · Some website icons exceeded the local import limits.'),
-        ),
-      ) ?? new Map<string, string>(),
+    ...(read('Website icons', 'Favicons', (p) =>
+      savedIcons(p, pages, sidebar, visited, () =>
+        files.problem(dir + ' · Some website icons exceeded the local import limits.'),
+      ),
+    ) ?? { icons: new Map<string, string>(), sidebarFallback: new Map<string, string>() }),
     hasSearchList: searches !== undefined,
     searches: searches?.entries ?? [],
     engineAliases: searches?.engineAliases ?? [],
