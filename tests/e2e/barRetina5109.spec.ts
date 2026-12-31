@@ -105,7 +105,11 @@ test('measure New Tab selection on a narrow dark sidebar',async({desktop:d},info
         frame.id='sample-history'
         frame.className='centered bar-dark'
         frame.setAttribute('data-new-tab','true')
-        frame.style.cssText='position:fixed;inset:0;z-index:9999;--panel-rgb:255 255 255;background:#1f1f1f;color:#d7d7d7;display:grid;grid-template-columns:repeat(2,512px);grid-template-rows:repeat(30,23px);'
+        frame.style.cssText='position:fixed;inset:0;z-index:9999;--panel-rgb:255 255 255;background:#1c1c1c;color:#d6d6d6;display:grid;grid-template-columns:repeat(2,512px);grid-template-rows:repeat(30,23px);'
+        const shell=document.createElement('div')
+        shell.className='mac'
+        shell.id='sample-shell'
+        document.getElementById('sample-shell')?.remove()
         const records=[]
         for(let i=0;i<60;i++){
           const idx=60*n+i
@@ -115,21 +119,23 @@ test('measure New Tab selection on a narrow dark sidebar',async({desktop:d},info
           icon.style.display='none'
           const detail = row.querySelector<HTMLElement>('.result-detail')!
           const idx2=idx%90
-          const w=420+Math.floor(idx2/9)*25
-          const l=[-0.017,-0.014,-0.011,-0.008,-0.005,-0.002,0,0.002,0.004][idx2%9]
-          detail.style.marginLeft=idx%180>=90?'1px':'0px'
+          const w=(idx>=180?470:594)+Math.floor(idx2/9)*4
+          const l=idx>=180?[-.001,0,.001,.002,.003,.004,.005,.006,.007][idx2%9]:[-.018,-.017,-.016,-.015,-.014,-.013,-.012,-.011,-.01][idx2%9]
+          detail.style.marginLeft=idx%180>=90?'1px':'0.5px'
+          detail.style.opacity='.39'
           detail.style.fontWeight=String(w)
           detail.style.letterSpacing=l+'em'
           detail.style.setProperty('-webkit-font-smoothing',idx>=180?'auto':'antialiased')
           frame.append(row)
           if(i%27===0)records.push({idx,w,l})
         }
-        document.body.append(frame)
+        shell.append(frame)
+        document.body.append(shell)
         console.log('Samples',records)
       },n)
       await snap('history-'+n,691)
     }
-    await p.evaluate(()=>document.getElementById('sample-history')?.remove())
+    await p.evaluate(()=>document.getElementById('sample-shell')?.remove())
 
     await p.keyboard.press('Escape')
     await expect(bar).toHaveCount(0)

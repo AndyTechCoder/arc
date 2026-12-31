@@ -285,18 +285,24 @@ export function siteSearches(path: string) {
   return siteSearchList(path)?.entries ?? []
 }
 
-// This fallback is strictly for the sidebar. A visit, a bookmark, an
-// archive entry or a Reading List page must keep its own exact lookup.
+type IconRequests = {
+  wanted: ReadonlySet<string>
+  sidebar: ReadonlySet<string>
+  archived: ReadonlySet<string>
+  visited?: (url: string) => boolean
+}
+
+// The origin fallback is strictly for the sidebar. A visit, a bookmark,
+// an Archive entry or a Reading List page keeps its own lookup.
 function savedIcons(
   path: string,
-  wanted: Set<string>,
-  sidebar: Set<string>,
-  visited?: (url: string) => boolean,
+  { wanted, sidebar, archived, visited }: IconRequests,
   limited?: () => void,
 ) {
   const icons = new Map<string, string>()
   const sidebarFallback = new Map<string, string>()
-  if (!wanted.size && !visited) return { icons, sidebarFallback }
+  const archiveIcons = new Map<string, string>()
+  if (!wanted.size && !archived.size && !visited) return { icons, sidebarFallback, archiveIcons }
   fromTables(
     path,
     { icon_mapping: ['page_url', 'icon_id'], favicon_bitmaps: ['icon_id', 'width', 'image_data'] },
@@ -305,8 +311,11 @@ function savedIcons(
       // stored the icon against the document without its fragment.
       const pages = new Set([...wanted].map((url) => url.split('#', 1)[0]))
       const matches = new Map<string, number[]>()
-      const primary = new Set<number>()
-      const ids = new Set<number>()
+      // An icon can serve several categories. Charge its bitmap once
+      // against the earliest applicable budget, independent of row order.
+      const budgets = { pages: 0, history: 0, fallback: 0, archive: 0 }
+      type Bucket = keyof typeof budgets
+      const required = new Map<number, Bucket>()
       // Chromium's PageUrlType distinguishes real pages (0) from
       // redirect sources. Only try a fallback when this is known.
       const typed = available('icon_mapping', 'page_url_type')
@@ -339,21 +348,26 @@ function savedIcons(
             shared.set(origin, previous === undefined || previous === icon_id ? icon_id : null)
           }
         }
-        if (pages.has(page) || wanted.has(page)) primary.add(icon_id)
-        else if (!visited?.(page)) continue
+        let bucket: Bucket
+        if (pages.has(page) || wanted.has(page)) bucket = 'pages'
+        else if (visited?.(page)) bucket = 'history'
+        else if (archived.has(page)) bucket = 'archive'
+        else continue
         // Several bitmaps can refer to an address, including a large
         // touch icon that cannot be used in a browser's sidebar.
         const list = matches.get(page) ?? []
         if (list.length >= 8 || list.includes(icon_id)) continue
         list.push(icon_id)
         matches.set(page, list)
-        ids.add(icon_id)
+        const previous = required.get(icon_id)
+        if (!previous || previous === 'archive' || bucket === 'pages') required.set(icon_id, bucket)
       }
-      const fallbackIDs = new Set<number>()
-      for (const id of shared.values()) if (id !== null && !ids.has(id)) fallbackIDs.add(id)
-      if (!ids.size && !fallbackIDs.size) return
+      for (const id of shared.values()) {
+        if (id !== null && (!required.has(id) || required.get(id) === 'archive'))
+          required.set(id, 'fallback')
+      }
+      if (!required.size) return
       const png = new Map<number, { distance: number; url: string }>()
-      const used = [0, 0, 0]
       rows = 0
       for (const { icon_id, width, image_data } of db
         .prepare(
@@ -366,11 +380,12 @@ function savedIcons(
         }
         if (
           typeof icon_id !== 'number' ||
-          (!ids.has(icon_id) && !fallbackIDs.has(icon_id)) ||
           typeof width !== 'number' ||
           !(image_data instanceof Uint8Array)
         )
           continue
+        const bucket = required.get(icon_id)
+        if (!bucket) continue
         const bytes = Buffer.from(image_data.buffer, image_data.byteOffset, image_data.byteLength)
         if (
           bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
@@ -383,16 +398,15 @@ function savedIcons(
         const distance = Math.abs(width - 32)
         const old = png.get(icon_id)
         if (old && old.distance <= distance) continue
-        const category = primary.has(icon_id) ? 0 : fallbackIDs.has(icon_id) ? 2 : 1
         const sanitized = staticPNG(bytes.toString('base64'))
         if (!sanitized) continue
         const url = 'data:image/png;base64,' + sanitized
-        const next = used[category] + url.length - (old?.url.length ?? 0)
+        const next = budgets[bucket] + url.length - (old?.url.length ?? 0)
         if (next > 12 * MB) {
           limited?.()
           continue
         }
-        used[category] = next
+        budgets[bucket] = next
         png.set(icon_id, { distance, url })
       }
       function best(page: string) {
@@ -424,19 +438,25 @@ function savedIcons(
           const id = origin ? shared.get(origin) : undefined
           if (id != null) add(page, png.get(id)?.url, sidebarFallback)
         }
+      // A large Archive must not displace open tabs, History, or a
+      // sleeping Favorite. No fragment or host fallback for closed tabs.
+      for (const page of archived) {
+        const exact = best(page)
+        if (!exact) continue
+        if (icons.get(page) === exact) archiveIcons.set(page, exact)
+        else add(page, exact, archiveIcons)
+      }
     },
     { icon_mapping: ['page_url_type'] },
   )
-  return { icons, sidebarFallback }
+  return { icons, sidebarFallback, archiveIcons }
 }
 
 export function profileTables(
   files: SourceFolder,
   dir: string,
   id: string,
-  pages: Set<string>,
-  sidebar: Set<string>,
-  visited?: (url: string) => boolean,
+  requests: IconRequests,
   hints?: DownloadHints,
   locale?: string,
 ) {
@@ -452,10 +472,14 @@ export function profileTables(
   return {
     downloads: read('Download history', 'History', (p) => readDownloads(p, id, Date.now(), hints)) ?? [],
     ...(read('Website icons', 'Favicons', (p) =>
-      savedIcons(p, pages, sidebar, visited, () =>
+      savedIcons(p, requests, () =>
         files.problem(dir + ' · Some website icons exceeded the local import limits.'),
       ),
-    ) ?? { icons: new Map<string, string>(), sidebarFallback: new Map<string, string>() }),
+    ) ?? {
+      icons: new Map<string, string>(),
+      sidebarFallback: new Map<string, string>(),
+      archiveIcons: new Map<string, string>(),
+    }),
     hasSearchList: searches !== undefined,
     searches: searches?.entries ?? [],
     engineAliases: searches?.engineAliases ?? [],

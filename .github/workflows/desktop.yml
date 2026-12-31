@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure New Tab addresses and check Do Not Track permissions and disabled toggles
+      - name: Verify archived website icons and measure Mac address labels in History suggestions
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPrivacy.spec.ts siteRequests.spec.ts barRetina5109.spec.ts browserSettings.spec.ts -g 'approved extension can request Do Not Track|earlier privacy approvals|measure New Tab selection|optional privacy control prevents|site requests keep opt-out|Settings switches track|an extension can stop referrers' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts barRetina5109.spec.ts -g 'Switch restores exact Archive website icons|Switch restores a sleeping Favorite|Archive links reconnect|dated Archive|measure New Tab selection|Switch previews a dated Archive' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

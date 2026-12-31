@@ -1,7 +1,7 @@
 import type { ArcDocumentLink, ID, Note } from '../../shared/types'
 import type { ImportSpace, ImportItem } from '../../shared/transfer'
 import type { ArcLocalPage } from '../../shared/arcLocalPage'
-import { archiveDocuments, type ArchivePlan } from '../arcArchive'
+import { archivePages, type ArchivedPage, type ArchivePlan } from '../arcArchive'
 import { documentSource } from '../../shared/documentLinks'
 import { dict, unwrap, string, type Dict } from '../../shared/arcFormat'
 import { MB, label, type SourceFolder } from './files'
@@ -21,9 +21,9 @@ function noteText(row: Dict) {
 // Automatic local lookups require a unique Space in the selected sidebar.
 // Little Arc, missing Spaces and ambiguous IDs can be assigned at review,
 // but only the link can travel to a manually chosen destination.
-export function indexArchivedDocuments(archive: ArchivePlan | undefined, order: ImportSpace[]) {
+export function indexArchivedPages(archive: ArchivePlan | undefined, order: ImportSpace[]) {
   const bySpace = new Map<string, ImportSpace | undefined>()
-  const pages = new Map<ImportSpace, ArcLocalPage[]>()
+  const pages = new Map<ImportSpace, ArchivedPage[]>()
   if (!archive) return pages
   for (const space of order) {
     const id = space.arcSpaceId
@@ -32,7 +32,7 @@ export function indexArchivedDocuments(archive: ArchivePlan | undefined, order: 
   for (const source of archive.sources) {
     if (!source.original) continue
     const owner = bySpace.get(source.original)
-    if (owner) pages.set(owner, [...archiveDocuments(source)])
+    if (owner) pages.set(owner, [...archivePages(source)])
     else if (bySpace.has(source.original)) delete source.original
   }
   return pages

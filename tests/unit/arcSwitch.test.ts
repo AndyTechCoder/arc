@@ -8453,3 +8453,87 @@ test('Switch previews WebRTC routing for the right Profile and warns about site 
   assert.doesNotMatch(JSON.stringify([plan.preview, picked]), /call\.private\.example/)
   assert.deepEqual(hash(), before)
 })
+
+test('Archive pages use only exact Profile icons, after saved images and before the category decisions', (t) => {
+  const { root, read, hash } = fixture(t)
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const file = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(readFileSync(file, 'utf8'))
+  const first = rows.items[0]
+  const other = rows.items[1]
+  const preview = rows.items[2]
+  const address = url + 'old'
+  // On the sidebar the document's icon is a valid fallback for an
+  // anchor. An older Archive page still needs an exact match.
+  const sidebar = join(root, 'StorableSidebar.json')
+  const container = JSON.parse(readFileSync(sidebar, 'utf8'))
+  container.sidebar.containers[1].items.favorite.data.tab.savedURL = address + '#title'
+  writeFileSync(sidebar, JSON.stringify(container))
+  other.sidebarItem.data.tab.savedURL = address
+  preview.sidebarItem.data.tab.savedURL = address
+  const extra = (name: string, suffix: string) => ({
+    ...first,
+    archivedAt: first.archivedAt + rows.items.length,
+    sidebarItem: { id: name, data: { tab: { savedURL: address + suffix, savedTitle: name } } },
+  })
+  rows.items.push(extra('new section', '#title'), extra('other query', '?t=2'))
+  const embedded = extra('personalized', '?t=3')
+  Object.assign(embedded.sidebarItem.data.tab, { savedFaviconPNGData: saved.split(',')[1] })
+  rows.items.push(embedded)
+  writeFileSync(file, JSON.stringify(rows))
+  const backup = 'StorableArchiveItems.2026-03-11-09-10-12-858.json'
+  writeFileSync(join(root, backup), JSON.stringify(rows))
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  try {
+    const insert = db.prepare('INSERT INTO icon_mapping VALUES(?, ?)')
+    insert.run(address, 1)
+    insert.run(address + '?t=3', 1)
+    db.exec('ALTER TABLE icon_mapping ADD COLUMN page_url_type INTEGER DEFAULT 0')
+  } finally {
+    db.close()
+  }
+  const before = hash()
+  const plan = read()
+  const [a, b] = plan.profiles
+  assert.equal(a.tables.icons.get(address + '#title'), historyIcon)
+  assert.equal(a.summary.archiveIcons, 2)
+  assert.equal(b.summary.archiveIcons, undefined)
+  assert.equal(plan.preview.archiveGroups[0].icons, undefined)
+  assert.equal(JSON.stringify(plan.preview).includes(historyIcon), false)
+  function start(categories: SwitchChoice['categories']) {
+    return prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [a.id, b.id],
+      categories,
+      reopen: false,
+      archiveTargets: [a.summary.spaces[0].id],
+    })
+  }
+  const both = start(['icons', 'archive'])
+  const find = (suffix: string) =>
+    both.data.archive.find(
+      (row) =>
+        row.profileId === a.id && row.tab.pages[0].url === address + suffix && row.reason !== 'little',
+    )
+  assert.equal(find('')?.tab.pages[0].favicon, historyIcon)
+  assert.equal(find('#title')?.tab.pages[0].favicon, undefined)
+  assert.equal(find('?t=2')?.tab.pages[0].favicon, undefined)
+  assert.equal(find('?t=3')?.tab.pages[0].favicon, saved)
+  assert.equal(both.data.archive.filter((r) => r.tab.pages[0].favicon).length, 2)
+  assert.equal(both.report.counts.icons, (start(['icons']).report.counts.icons ?? 0) + 2)
+  assert.ok(start(['archive']).data.archive.every((row) => !row.tab.pages[0].favicon))
+  assert.equal(start(['icons']).data.archive.length, 0)
+  const older = readSource({
+    root,
+    standard: '',
+    preferences: '',
+    ticket: uid(),
+    setup: true,
+    preferredArchive: backup,
+  })
+  assert.equal(
+    older.preview.archiveGroups.reduce((sum, g) => sum + (g.icons ?? 0), 0),
+    1,
+  )
+  assert.deepEqual(hash(), before)
+})
