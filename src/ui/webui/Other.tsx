@@ -449,9 +449,16 @@ export function Other(props: SectionProps) {
     case 'performance':
       return (
         <>
+          <Group title="General">
+            <Setting
+              label="Inactive tabs appearance"
+              name="inactiveTabAppearance"
+              detail="A dotted circle appears around site icons."
+            />
+            <ActiveSites profile={p} />
+          </Group>
           <Group title="Memory">
             <MemorySaverOptions />
-            <ActiveSites profile={p} />
             <Jump label="Task manager" action={() => execute('taskManager')} />
           </Group>
           <Group title="Power">

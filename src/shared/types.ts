@@ -402,6 +402,7 @@ export interface Preferences {
   devLocalhost: boolean
   spellcheck: boolean
   clipboardConfirmations: boolean
+  inactiveTabAppearance: boolean
   sleepMinutes: number
   memorySaver?: import('./memorySaver').MemorySaver
   energySaver: boolean

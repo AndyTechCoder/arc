@@ -142,6 +142,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   shiftPeek: 'Shift-click for Peek',
   optionLittle: 'Option-Command-click for Little Arc',
   appearance: 'Appearance',
+  inactiveTabAppearance: 'Inactive tabs appearance',
   sleepMinutes: 'Memory Saver',
   energySaver: 'Energy Saver',
   clipboardConfirmations: 'Copied to clipboard confirmations',
@@ -302,11 +303,13 @@ export function localPreferences(localState: Dict) {
   const tuning = dict(localState.performance_tuning)
   const memory = dict(tuning.high_efficiency_mode)
   const power = dict(tuning.battery_saver_mode).state
+  const ring = dict(tuning.discard_ring_treatment).enabled
   const prefs: Partial<Preferences> = {}
   const confirm = dict(localState.browser).confirm_to_quit
   if (typeof confirm === 'boolean') prefs.warnBeforeQuit = confirm
   const alerts = dict(dict(localState.settings).toast).alert_level
   if (alerts === 0 || alerts === 1) prefs.clipboardConfirmations = alerts === 0
+  if (typeof ring === 'boolean') prefs.inactiveTabAppearance = ring
   if (power === 0 || power === 1 || power === 2) {
     prefs.energySaver = power !== 0
     if (power !== 0) prefs.saveWhenUnplugged = power === 2

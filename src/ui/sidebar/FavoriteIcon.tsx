@@ -5,6 +5,7 @@ import { favoriteImageTint, favoriteMark, type FavoriteTint } from '../../shared
 import { sitePixels } from '../common/sitePixels'
 import { ChatGlyph } from '../common/ChatGlyph'
 import { Favicon, GithubMark } from '../common/Icons'
+import { InactiveIcon } from './InactiveIcon'
 
 function emojiTint(icon: string) {
   if (icon.length > 32 || !/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(icon)) return
@@ -56,11 +57,21 @@ export function FavoriteSelection({ home, icon }: { home?: Bookmark; icon?: stri
 
 // Favorites have a small set of service-specific drawings. A pinned tab,
 // the address field and the library continue to show the site's favicon.
-export function FavoriteIcon({ home, icon }: { home: Bookmark; icon?: string }) {
+export function FavoriteIcon({
+  home,
+  icon,
+  inactive,
+}: {
+  home: Bookmark
+  icon?: string
+  inactive?: boolean
+}) {
   const host = hostOf(home.url)
   return (
     <span className="favorite-icon" aria-hidden>
-      {icon ? <Favicon {...home} icon={icon} /> : <TrayMark home={home} host={host} />}
+      <InactiveIcon inactive={!!inactive} size={20}>
+        {icon ? <Favicon {...home} icon={icon} /> : <TrayMark home={home} host={host} />}
+      </InactiveIcon>
     </span>
   )
 }

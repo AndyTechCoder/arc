@@ -80,6 +80,30 @@ test('a document still belongs to its Profile through a collapsed folder, a spli
   data.spaces[1].profileId = different.id
   assert.deepEqual(livePages(data, awake), new Set())
 })
+test('an inactive marker survives reparenting but not a reset, a closed pin or a Profile change', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const tab = openTab(data, 'https://example.test/one', { spaceId: space.id, zone: 'pinned' })
+  const page = tab.pages[0]
+  const inactive = { [page.id]: { profileId: space.profileId, discardedURL: page.url } }
+  const same = new Set([page.id])
+  assert.deepEqual(livePages(data, inactive), same)
+  space.pinned = space.pinned.filter((id) => id !== tab.id)
+  data.profiles[0].favorites.push(tab.id)
+  assert.deepEqual(livePages(data, inactive), same)
+  tab.sleeping = true
+  assert.deepEqual(livePages(data, inactive), new Set())
+  tab.sleeping = false
+  page.url = 'https://example.test/two'
+  assert.deepEqual(livePages(data, inactive), new Set())
+  page.url = inactive[page.id].discardedURL
+  const another = newProfile('Other')
+  data.profiles.push(another)
+  data.spaces[1].profileId = another.id
+  data.profiles[0].favorites = data.profiles[0].favorites.filter((id) => id !== tab.id)
+  another.favorites.push(tab.id)
+  assert.deepEqual(livePages(data, inactive), new Set())
+})
 test('Memory Saver uses both page and tab recency and leaves older Today items eligible for Auto-Archive', () => {
   const data = createWorkspace()
   const pos = { spaceId: data.lastSpaceId, zone: 'today' } as const
