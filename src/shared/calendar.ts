@@ -202,10 +202,19 @@ function visibleRange(label: string, language?: string) {
 }
 
 function atMinute(day: number, minutes: number, start?: number) {
-  const time = new Date(day).setMinutes(minutes)
-  // Clock-only end times roll into the next local day. Explicit timestamps
-  // are authoritative, including on days with 23 or 25 hours.
-  return start !== undefined && time < start ? new Date(day).setMinutes(minutes + 1440) : time
+  // Midnight can be skipped, making the first local time 1 AM. Set both
+  // clock fields, so e.g. 3 PM means 15:00 even on that day.
+  const time = new Date(day).setHours(0, minutes, 0, 0)
+  if (start === undefined || time >= start) return time
+  const tomorrow = new Date(day).setHours(24, minutes, 0, 0)
+  // setHours picks the first occurrence of a repeated hour. Before
+  // rolling into tomorrow, check for a later occurrence today.
+  const later = tomorrow - 24 * hour
+  if (later > start) {
+    const clock = new Date(later)
+    if (clock.getHours() * 60 + clock.getMinutes() === minutes) return later
+  }
+  return tomorrow
 }
 
 function times(row: CalendarRow, label: string, now: number) {
@@ -372,6 +381,20 @@ export function showJoin(event: CalendarEvent, lead: LinkLead = 2, now = Date.no
     event.start - lead * minute <= now &&
     event.end > now
   )
+}
+
+// The grid uses elapsed time for durations and local time for its lines.
+// Some zones advance by 30 minutes. Re-align to the next whole hour at
+// each step, keeping both distinct instants when an hour repeats.
+export function calendarHours(first: number, until: number) {
+  const ticks: Date[] = []
+  for (let stamp = first; stamp < until;) {
+    const date = new Date(stamp)
+    const mins = date.getMinutes()
+    if (!mins) ticks.push(date)
+    stamp += (60 - mins) * minute
+  }
+  return ticks
 }
 
 export function hourLabel(date: Date) {

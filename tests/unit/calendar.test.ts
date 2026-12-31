@@ -8,6 +8,7 @@ import {
   nextMeeting,
   showJoin,
   hourLabel,
+  calendarHours,
   eventLanes,
   type CalendarRow,
   type CalendarEvent,
@@ -398,4 +399,70 @@ test('localized declines, all-day labels and unanswered replies never become mee
     day(9),
   )
   assert.equal(budget.status, 'accepted')
+})
+
+test('clock labels survive midnight gaps, repeated hours and split-hour changes', () => {
+  const prior = process.env.TZ
+  const hour = 3600000
+  try {
+    process.env.TZ = 'America/Santiago'
+    const local = (h: number, m = 0) => new Date(2026, 8, 6, h, m).getTime()
+    assert.equal(new Date(local(0)).getHours(), 1)
+    const result = calendarEvents(
+      source,
+      [
+        { title: 'Launch', day: 'Today', start: '15:00', end: '15:30' },
+        { title: 'Late shift', day: '2026-09-06', start: '23:55', end: '00:15' },
+      ],
+      local(10),
+    )
+    assert.deepEqual(
+      result.map((e) => [e.start, e.end]),
+      [
+        [local(15), local(15, 30)],
+        [local(23, 55), local(24, 15)],
+      ],
+    )
+
+    process.env.TZ = 'America/Los_Angeles'
+    const first = new Date(2026, 10, 1).getTime()
+    const rows = calendarHours(first, first + 25 * hour)
+    assert.equal(rows.length, 25)
+    assert.deepEqual(rows.slice(1, 4).map(hourLabel), ['1 AM', '1 AM', '2 AM'])
+    const again = calendarEvents(
+      source,
+      [
+        { title: 'After the change', start: '2026-11-01T01:10:00-08:00', end: '01:40' },
+        { title: 'Spans the change', start: '2026-11-01T01:45:00-07:00', end: '01:15' },
+        { title: 'Following night', start: '2026-11-01T23:30:00-08:00', end: '01:15' },
+      ],
+      first,
+    )
+    assert.deepEqual(
+      again.map((e) => [e.title, (e.end - e.start) / 60000]),
+      [
+        ['Spans the change', 30],
+        ['After the change', 30],
+        ['Following night', 105],
+      ],
+    )
+
+    process.env.TZ = 'Australia/Lord_Howe'
+    for (const [month, day, duration] of [
+      [9, 4, 23.5],
+      [3, 5, 24.5],
+    ]) {
+      const start = new Date(2026, month, day).getTime()
+      const ticks = calendarHours(start, start + duration * hour)
+      assert.ok(ticks.every((time) => time.getMinutes() === 0))
+      assert.equal(
+        ticks.find((time) => hourLabel(time) === '3 PM')?.getTime(),
+        new Date(2026, month, day, 15).getTime(),
+      )
+      assert.equal(ticks.at(-1)?.getHours(), 23)
+    }
+  } finally {
+    if (prior === undefined) delete process.env.TZ
+    else process.env.TZ = prior
+  }
 })

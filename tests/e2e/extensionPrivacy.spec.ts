@@ -458,7 +458,7 @@ test('earlier privacy approvals keep their limits until search controls are appr
     const audit = () => panel.evaluate(() => chrome.privacy.websites.hyperlinkAuditingEnabled.get({}))
     const search = () => panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.get({}))
     const original = await audit()
-    expect(original.value).toBe(false)
+    expect(original).toMatchObject({ value: false })
     await expect(search()).rejects.toThrow(/Allow search suggestion controls/)
     await expect(
       panel.evaluate(() => chrome.privacy.services.searchSuggestEnabled.set({ value: false })),
