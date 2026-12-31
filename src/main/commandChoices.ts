@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { webURL } from '../shared/urls'
 import { commandsById } from '../shared/commands'
 import { activityDirectory } from './arcSwitch/files'
-import { menuCommand } from './arcSwitch/menuCommands'
+import { actionCommand } from './arcSwitch/menuCommands'
 
 export const commandLimit = 2048
 export function queryHash(query: string) {
@@ -117,7 +117,7 @@ function actionUsage(raw: unknown, now: number) {
     const candidate = object(key)
     const payload = object(candidate.typeTravel)
     const command = payload._0
-    const id = typeof command === 'string' && command.length <= 128 ? menuCommand(command) : ''
+    const id = typeof command === 'string' && command.length <= 128 ? actionCommand(command) : ''
     const { frequency, executed } = object(record)
     const elements = object(executed).elements
     if (

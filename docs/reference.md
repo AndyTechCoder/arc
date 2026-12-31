@@ -4896,3 +4896,9 @@ In [Arc’s Actions list](https://github.com/crabrowser/cra/issues/3208), **Reve
 Arc removed the automatic clipboard suggestion in [1.36.0 on March 28, 2024](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes). In a regular Mac window both the empty bar and New Tab now leave the clipboard alone by default. The older behavior is available through **More Settings → System → Offer Paste and Go**, an option specific to this build.
 
 The [tests](../tests/e2e/pasteAndGo.spec.ts) cover the default, enabling it, changing the clipboard, withdrawing permission while a choice is pending and reopening the browser. The explicit **Paste URL as New Tab** shortcut works independently.
+
+### 0.108.0 · Action icons and imported menu usage
+
+The `arcTypeTravelIcon` and `arcTypeTravelID` fields in Arc 1.178.2’s Mac menu give more precise names than the visible labels. For example, Restore Data uses the optical drive, Add Split View uses two squares within one outline and Separate Page from Split View uses scissors. [The drawings](../src/ui/command/CommandGlyph.tsx) pair the system names with vector alternatives. Point sizes and ink boxes are estimates from the [desktop recording](https://github.com/crabrowser/cra/issues/3208). Assignments for commands without menu artwork, including the vertical split, are inferred.
+
+A keyboard shortcut can use one ID while Actions uses another. [Switch](../src/main/arcSwitch/menuCommands.ts) translates usage separately. **Copy** and **Copy URL** keep distinct counters, as do the similarly named Reveal commands and the commands for resetting and expanding pins. If two IDs in one Profile refer to the same command, the reader still drops both. The [browser test](../tests/e2e/arcSwitch.spec.ts) switches two Profiles using the Actions ID for Downloads and checks the first row in each Profile after relaunch.
