@@ -1672,7 +1672,7 @@ if (process.platform === 'darwin') {
     await holder.dispose()
     const {
       pair,
-      initial: [width, height, right, top],
+      initial: [, height, right, top],
     } = await attachedVideoFrames(frames, id)
     await overlay.mouse.move(3, height - 5)
     await overlay.mouse.down()

@@ -152,15 +152,14 @@ async function checkEdges(
   standard: number[],
   retina: number[],
 ) {
-  const boxes = await Promise.all(
-    Object.values(controls).map(async (locator) => {
-      await expect(locator).toBeVisible()
-      return (await locator.boundingBox())!
-    }),
-  )
-  const viewport = await d.page.evaluate(() => innerWidth)
+  const locators = Object.values(controls)
+  await Promise.all(locators.map((locator) => expect(locator).toBeVisible()))
   const read = async () => {
+    // snap waits for the entrance animations to finish. A visible
+    // control can still be moving when we start that wait.
     await d.snap(path)
+    const boxes = await Promise.all(locators.map(async (locator) => (await locator.boundingBox())!))
+    const viewport = await d.page.evaluate(() => innerWidth)
     return d.app.evaluate(
       ({ nativeImage }, { path, boxes, viewport, columns }) => {
         const image = nativeImage.createFromPath(path)
@@ -172,7 +171,7 @@ async function checkEdges(
           const top = Math.round(box.y * scale)
           return columns.map((x) => buf[4 * (top * width + left + x * scale)])
         })
-        return { scale, readings }
+        return { scale, readings, boxes }
       },
       { path, boxes, viewport, columns },
     )
@@ -185,11 +184,13 @@ async function checkEdges(
     .poll(
       async () => {
         frame = await read()
-        return frame.readings.every((row) => row[row.length - 1] >= 245)
+        return frame.readings.flatMap((row, i) =>
+          row[row.length - 1] >= 245 ? [] : [{ name: names[i], box: frame.boxes[i], row }],
+        )
       },
       { intervals: [100, 250, 500] },
     )
-    .toBe(true)
+    .toEqual([])
   const { scale, readings } = frame!
   expect([1, 2]).toContain(scale)
   const expected = scale === 2 ? retina : standard

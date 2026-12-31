@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify delayed automatic playback requests and measure floating controls on Mac
+      - name: Measure the inside of a Favorite rim and verify the control surfaces after layout settles
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test pipSpeed5449.spec.ts media.spec.ts corners.spec.ts dock.spec.ts -g 'measure video and control presentation|returning before a video|window Picture in Picture follows a hidden video|automatic picture in picture follows the visible video|automatic video return on|the AppKit video controls receive native clicks|the AppKit video controls can pause without|the AppKit video controls stay attached|the AppKit video controls pinch|the AppKit video controls track a lower left|sidebar and Library curves|holding the Library|the header, dock and tab' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test measureRims.spec.ts corners.spec.ts -g '.' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
