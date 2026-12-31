@@ -36,36 +36,57 @@ export function topSites(db: DatabaseSync, profile: string, now = Date.now()): T
     db.function('arc_site_segment', { deterministic: true }, segment)
     prepared.add(db)
   }
-  // Only typed addresses and bookmarks originate a segment. We don't
-  // have Chromium's full referring-visit chains, so never guess them
-  // from nearby link clicks. Local dates avoid 23- and 25-hour DST days.
-  // With a single max() SQLite takes the ungrouped URL from that row.
+  // A typed address or bookmark starts a segment. Follow only recorded
+  // links to later successful visits in this Profile. Each visit has at
+  // most one parent, and a new direct visit starts its own segment.
+  // Local calendar days account for daylight saving time. The single
+  // max(started) selects the newest direct URL even if a link from an
+  // older visit is the most recent activity.
+  //
+  // CROSS JOIN fixes the path on the outer side. Otherwise SQLite can
+  // scan every reference in the Profile once for each visit.
   const rows = db
     .prepare(
       `
-    WITH daily AS (
-      SELECT arc_site_segment(url) AS site,
-             julianday(date(visited/1000,'unixepoch','localtime')) AS day,
-             count(*) AS hits, max(visited) AS latest, url
+    WITH RECURSIVE paths(url, visited, entry, started, site) AS (
+      SELECT t.url, t.visited, t.url, t.visited, arc_site_segment(t.url)
         FROM visitTypes t
-       WHERE profile=? AND kind IN (1,2) AND visited BETWEEN ? AND ?
+       WHERE t.profile=$profile AND t.kind IN (1,2) AND t.visited BETWEEN $start AND $now
          AND NOT EXISTS (SELECT 1 FROM visitAdjustments a
            WHERE a.profile=t.profile AND a.url=t.url AND a.visited=t.visited AND a.indirect=1)
          AND NOT EXISTS (SELECT 1 FROM visitFailures f
            WHERE f.profile=t.profile AND f.url=t.url AND f.visited=t.visited)
-       GROUP BY site, day
+         AND NOT EXISTS (SELECT 1 FROM remoteVisits r
+           WHERE r.profile=t.profile AND r.url=t.url AND r.visited=t.visited)
+      UNION ALL
+      SELECT v.url, v.visited, p.entry, p.started, p.site
+        FROM paths p CROSS JOIN visitReferrals v INDEXED BY visit_referral_source
+          ON v.profile=$profile AND v.fromURL=p.url AND v.fromTime=p.visited
+       WHERE v.visited>p.visited AND v.visited<=$now
+         AND NOT EXISTS (SELECT 1 FROM visitTypes t
+           WHERE t.profile=v.profile AND t.url=v.url AND t.visited=v.visited AND t.kind IN (1,2))
+         AND NOT EXISTS (SELECT 1 FROM visitAdjustments a
+           WHERE a.profile=v.profile AND a.url=v.url AND a.visited=v.visited AND a.indirect=1)
+         AND NOT EXISTS (SELECT 1 FROM visitFailures f
+           WHERE f.profile=v.profile AND f.url=v.url AND f.visited=v.visited)
+         AND NOT EXISTS (SELECT 1 FROM remoteVisits r
+           WHERE r.profile=v.profile AND r.url=v.url AND r.visited=v.visited)
+    ), daily AS (
+      SELECT site, julianday(date(visited/1000,'unixepoch','localtime')) AS day,
+             count(*) AS hits, max(started) AS latest, entry AS url
+        FROM paths GROUP BY site, day
     ), ranked AS (
       SELECT max(latest) AS recent, url,
-             sum((1.0+ln(hits)) * (1.0 + 14.0 / (7.0 + julianday(date(?/1000,'unixepoch','localtime')) - day))) AS score
+             sum((1.0+ln(hits)) * (1.0 + 14.0 / (7.0 + julianday(date($now/1000,'unixepoch','localtime')) - day))) AS score
         FROM daily WHERE site IS NOT NULL GROUP BY site
        ORDER BY score DESC, recent DESC, url LIMIT 10
     )
     SELECT ranked.url AS url, h.title AS title
-      FROM ranked JOIN history h ON h.profile=? AND h.url=ranked.url
+      FROM ranked JOIN history h ON h.profile=$profile AND h.url=ranked.url
      ORDER BY ranked.score DESC, ranked.recent DESC, ranked.url
   `,
     )
-    .all(profile, firstVisitDay(now), now, now, profile)
+    .all({ $profile: profile, $start: firstVisitDay(now), $now: now })
   return rows.map(({ url, title }) => ({
     url: String(url),
     title: typeof title === 'string' && title ? title.slice(0, 4096) : String(url),

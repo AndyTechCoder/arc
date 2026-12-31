@@ -102,7 +102,7 @@ function sourceKind(flags: unknown, credit: unknown) {
     credit === 0 || credit === 1
       ? credit === 1
       : !forwardBack && ((core === 1 && !redirect) || core === 10)
-  const indirect = (core === 1 || core === 2) && (forwardBack || redirect)
+  const indirect = redirect || ((core === 1 || core === 2) && forwardBack)
   return core | (counted ? typedBit : 0) | (indirect ? indirectBit : 0)
 }
 

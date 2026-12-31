@@ -1,5 +1,7 @@
 import type { Page } from 'playwright'
 import { DatabaseSync } from 'node:sqlite'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { base, createHistoryFile, garden } from '../chromiumHistory'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -486,4 +488,67 @@ test('History does not invent a referring visit for a link with no referrer or a
   await expect
     .poll(() => checkVisits(options, d.url + 'elsewhere'))
     .toMatchObject([{ referringVisitId: '0', transition: 'typed' }])
+})
+
+test('a visit from a typed page changes its rank without adding the link or a redirect to Top Sites', async ({
+  desktop: d,
+}) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/jump') {
+      res.writeHead(302, { Location: '/arrived' })
+      res.end()
+      return
+    }
+    const title = req.url?.slice(1) || 'Home'
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(
+      '<!doctype html><title>' +
+        title +
+        '</title><a id="via" href="/jump">via redirect</a><a id="link" href="/detail">read</a>',
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  try {
+    await d.skip()
+    const profileId = (await d.snapshot()).profiles[0].id
+    const { id, options } = await reviewer(d, profileId, true, false, true)
+    await d.page.evaluate(
+      ({ profileId, id }) => window.arc.request('extensions', { op: 'grantTopSites', profileId, id }),
+      { profileId, id },
+    )
+    const bar = () =>
+      d.page.evaluate((profileId) => window.arc.request('commandSites', profileId), profileId)
+    const sites = () =>
+      options.evaluate(async () => (await chrome.topSites.get()).map((page) => page.url))
+    const row = (name: string) => d.page.locator('.today .side-row.tab').filter({ hasText: name })
+    for (const name of ['Coast', 'City', 'Hills']) {
+      await d.open(origin + '/' + name)
+      await d.ready(name)
+    }
+    const initial = ['Hills', 'City', 'Coast'].map((name) => origin + '/' + name)
+    await expect.poll(bar).toEqual(initial)
+    await row('City').click()
+    await d.ready('City')
+    await d.guestClick('#via')
+    await d.ready('arrived')
+    expect(await sites()).toEqual(initial)
+    await row('Coast').click()
+    await d.ready('Coast')
+    await d.guestClick('#link')
+    await d.ready('detail')
+    const after = [initial[2], initial[0], initial[1]]
+    await expect.poll(bar).toEqual(after)
+    expect(await sites()).toEqual(after)
+    expect(await denied(options)).toBe(true)
+    await d.page.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+      profileId,
+      url: origin + '/detail',
+    })
+    await expect.poll(sites).toEqual(initial)
+    expect(await bar()).toEqual(initial)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })

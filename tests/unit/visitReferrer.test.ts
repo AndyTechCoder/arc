@@ -65,3 +65,22 @@ test('no referrer is inferred for an unrelated request, owner change, stale docu
     )
   }
 })
+
+test('multiple hops sharing a request ID do not credit a hidden redirect as a direct link', () => {
+  let url = start
+  const page = { getURL: () => url }
+  recordVisitPosition(page, profile, start, 1)
+  for (const path of ['jump', 'trace', 'map']) {
+    matchVisitRequest(page, profile, 'https://two.example/' + path, 'https://one.example/', 125)
+  }
+  url = finish
+  assert.equal(recordVisitPosition(page, profile, finish, 2), undefined)
+  matchVisitRequest(page, profile, start, 'https://two.example/', 126)
+  url = start
+  assert.deepEqual(recordVisitPosition(page, profile, start, 3), {
+    url: start,
+    time: 3,
+    fromURL: finish,
+    fromTime: 2,
+  })
+})

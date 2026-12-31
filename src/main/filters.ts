@@ -252,7 +252,7 @@ export function installBlocker(
       if (request.resourceType === 'mainFrame') {
         if (request.webContents && !request.webContents.isDestroyed()) {
           mainRequest(request.webContents, request.method)
-          matchVisitRequest(request.webContents, profileId, request.url, request.referrer)
+          matchVisitRequest(request.webContents, profileId, request.url, request.referrer, request.id)
         }
         const mode = store.data.profiles.find((p) => p.id === profileId)?.httpsFirst
         const redirectURL = upgradeRequest(request.webContents, mode, request.url, request.method)
