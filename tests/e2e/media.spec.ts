@@ -613,6 +613,29 @@ function frameReader(d: Desktop, path = buildFixture(d)) {
     }, path)
 }
 
+// The controls can have a DOM and a width before AppKit attaches them
+// to the actual video. Read the initial anchor from the first matched
+// pair. AppKit measures y from the lower left of the display.
+async function attachedVideoFrames(frames: ReturnType<typeof frameReader>, id: number) {
+  const pair = async () => {
+    const rows = await frames()
+    const child = rows.find((w) => w.id === id)
+    const parent = rows.find((w) => w.hosted && w.visible)
+    if (!child || !parent) return []
+    return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
+  }
+  let initial: number[] = []
+  await expect
+    .poll(async () => {
+      const [controls, player] = await pair()
+      if (!controls || !player || controls.some((value, i) => player[i] !== value)) return
+      initial = controls
+      return controls.slice(0, 2)
+    })
+    .toEqual([360, 199])
+  return { pair, initial }
+}
+
 test('window Picture in Picture stays over an outside link in Little Arc until the movie window returns', async ({
   desktop: d,
 }) => {
@@ -915,6 +938,69 @@ test('automatic picture in picture follows the visible video tab and comes back 
   await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   await d.ready('Hotel de Russie')
   await expect.poll(() => d.guest('!!document.pictureInPictureElement')).toBe(false)
+})
+
+test('returning before a video answers the Picture in Picture check cancels the entry', async ({
+  desktop: d,
+}) => {
+  await film(d)
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((view: Electron.WebviewTag) => view.getWebContentsId())
+  await d.guest(`window.changes = []
+    for (const name of ['enterpictureinpicture', 'leavepictureinpicture'])
+      movie.addEventListener(name, () => changes.push(name))`)
+  // Deliver a real positive result late, without sleeping or making the
+  // video page unresponsive. Count requests made with user activation.
+  const gate = await d.app.evaluateHandle(({ webContents }, id) => {
+    const guest = webContents.fromId(id)!
+    const execute = guest.executeJavaScriptInIsolatedWorld
+    let release!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let waiting = false,
+      activated = 0
+    guest.executeJavaScriptInIsolatedWorld = async function (world, code, gesture) {
+      if (world === 218 && gesture) activated++
+      const result = await execute.call(this, world, code, gesture)
+      if (world === 218 && !gesture && result === true) {
+        waiting = true
+        await blocked
+      }
+      return result
+    }
+    return {
+      waiting: () => waiting,
+      resume: async () => {
+        release()
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        return activated
+      },
+      reset: () => {
+        guest.executeJavaScriptInIsolatedWorld = execute
+        release()
+      },
+    }
+  }, id)
+  const home = d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  try {
+    await start(d)
+    await expect.poll(() => gate.evaluate((state) => state.waiting())).toBe(true)
+    await home.click()
+    await d.ready('Hotel de Russie')
+    await expect(home).toHaveClass(/current/)
+    expect(await gate.evaluate((state) => state.resume())).toBe(0)
+  } finally {
+    await gate.evaluate((state) => state.reset())
+    await gate.dispose()
+  }
+  // The next real switch must still open and close one automatic player.
+  await start(d)
+  await expect.poll(() => inPicture(d)).toBe(true)
+  await home.click()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest('changes')).toEqual(['enterpictureinpicture', 'leavepictureinpicture'])
 })
 
 test('automatic picture in picture floats only the playing opted-out video and restores its exact attribute', async ({
@@ -1514,13 +1600,10 @@ if (process.platform === 'darwin') {
     const win = await d.app.browserWindow(overlay)
     const id = await win.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
     await win.dispose()
-    const pair = async () => {
-      const rows = await frames()
-      const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.hosted && w.visible)!
-      return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
-    }
-    const [[, , right, top]] = await pair()
+    const {
+      pair,
+      initial: [, , right, top],
+    } = await attachedVideoFrames(frames, id)
     const pinch = async (delta: number, width: number) => {
       expect(
         await d.app.evaluate(
@@ -1587,16 +1670,10 @@ if (process.platform === 'darwin') {
     const holder = await d.app.browserWindow(overlay)
     const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
     await holder.dispose()
-    const pair = async () => {
-      const rows = await frames()
-      const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.hosted && w.visible)!
-      // AppKit's origin is the lower left. Keep the opposite top right
-      // corner fixed through every change in size.
-      return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
-    }
-    const [[width, height, right, top]] = await pair()
-    expect([width, height]).toEqual([360, 199])
+    const {
+      pair,
+      initial: [, height, right, top],
+    } = await attachedVideoFrames(frames, id)
     await overlay.mouse.move(3, height - 5)
     await overlay.mouse.down()
     try {
