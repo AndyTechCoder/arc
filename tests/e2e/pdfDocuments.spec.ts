@@ -309,24 +309,26 @@ test('Save Page As keeps the inline PDF returned by a form, without repeating th
     docs.close()
   }
 })
-async function viewerReady(d: Desktop) {
+async function viewerReady(d: Desktop, timeout?: number) {
   await expect.poll(() => d.guest('document.contentType').catch(() => undefined)).toBe('application/pdf')
   const id = await d.page
     .locator('.page-frame.active webview')
     .first()
     .evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
   await expect
-    .poll(() =>
-      d.app.evaluate(async ({ webContents }, id) => {
-        const frame = webContents
-          .fromId(id)
-          ?.mainFrame.frames.find(
-            (f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html',
-          )
-        return frame
-          ?.executeJavaScript('document.querySelector("pdf-viewer")?.loadProgress_')
-          .catch(() => 0)
-      }, id),
+    .poll(
+      () =>
+        d.app.evaluate(async ({ webContents }, id) => {
+          const frame = webContents
+            .fromId(id)
+            ?.mainFrame.frames.find(
+              (f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html',
+            )
+          return frame
+            ?.executeJavaScript('document.querySelector("pdf-viewer")?.loadProgress_')
+            .catch(() => 0)
+        }, id),
+      { timeout },
     )
     .toBe(100)
   return id
@@ -360,7 +362,9 @@ test('saving a large PDF from the keyboard keeps every block and the page fragme
   try {
     await docs.visit()
     await d.guest('location.assign("/map.pdf#page=1");void 0')
-    await viewerReady(d)
+    // The viewer is already attached at this point, but can still be
+    // receiving the 16 MB response. Match the budget for writing it.
+    await viewerReady(d, 25_000)
     const path = join(d.profile, 'City plan.pdf')
     await choosePDF(d, path)
     await d.guestKey('S', [primary, 'shift'])
