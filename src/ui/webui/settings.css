@@ -190,7 +190,8 @@
 .ws-nav button:hover,
 .ws-round:hover,
 .web-settings button.ws-row:hover,
-.web-settings label.ws-row:hover {
+.web-settings label.ws-row:hover,
+.web-settings .ws-help-toggle:hover {
   background: var(--ws-hover);
 }
 .ws-nav button[aria-current='page'] {
@@ -1812,8 +1813,26 @@
 }
 .ws-cookie-advanced + .ws-row {
   min-height: 64px;
-  gap: 21px;
+  gap: 20px;
   margin-bottom: 12px;
+}
+.ws-cookie-advanced + .ws-row + .ws-help-toggle {
+  border-top: 0;
+  gap: 20px;
+}
+.web-settings[data-route='performance'] .ws-card > .ws-help-toggle + .ws-row {
+  border-top: 0;
+}
+.ws-toggle-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-height: 24px;
+}
+.ws-help-toggle .ws-link {
+  display: inline;
+  font: inherit;
 }
 @container web-settings (width < 490px) {
   .web-settings[data-route='cookies'] .ws-toprow {
@@ -1831,7 +1850,8 @@
   .ws-cookie-options {
     padding: 0 14px;
   }
-  .ws-cookie-advanced + .ws-row {
+  .ws-cookie-advanced + .ws-row,
+  .ws-cookie-advanced + .ws-row + .ws-help-toggle {
     flex-wrap: nowrap;
     gap: 12px;
   }

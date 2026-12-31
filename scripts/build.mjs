@@ -111,6 +111,8 @@ const [, , main, ui] = await Promise.all([
       'command-import': 'src/main/commandImportWorker.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',
+      'global-privacy-control': 'src/preload/globalPrivacyControl.ts',
+      'do-not-track': 'src/preload/doNotTrack.ts',
       receiver: 'src/preload/receiver.ts',
       'extension-popup': 'src/preload/extensionPopup.ts',
       'extension-namespaces': 'src/preload/extensionNamespaces.ts',

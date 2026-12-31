@@ -6,6 +6,7 @@ import type { SettingsRoute } from '../../shared/browserSettings'
 import type { Profile, Preferences } from '../../shared/types'
 import { patchWorkspace, useUI } from '../store'
 import { preference } from '../settings/Fields'
+import { openURL } from '../browser/navigation'
 
 export type SectionProps = {
   profile: Profile
@@ -24,11 +25,13 @@ export function editProfile(id: string, edit: (p: Profile) => void) {
 type RowProps = {
   label: string
   detail?: ReactNode
+  learnMore?: { label: string; topic: 'opt_out_request' | 'performance_personalization' }
   icon?: LucideIcon | SiteIconName
   avatar?: ReactNode
   children?: ReactNode
 }
-function Title({ label, detail, icon: Icon, avatar }: RowProps) {
+function Title({ label, detail, icon: Icon, avatar, learnMore }: RowProps) {
+  const help = learnMore && 'https://support.google.com/chrome?p=' + learnMore.topic
   return (
     <>
       {avatar ? (
@@ -42,7 +45,26 @@ function Title({ label, detail, icon: Icon, avatar }: RowProps) {
       )}
       <span className="ws-name">
         {label}
-        {detail && <span className="ws-detail">{detail}</span>}
+        {detail && (
+          <span className="ws-detail">
+            {detail}
+            {learnMore && help && (
+              <>
+                {' '}
+                <a
+                  className="ws-link"
+                  href={help}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    openURL(help)
+                  }}
+                >
+                  {learnMore.label}
+                </a>
+              </>
+            )}
+          </span>
+        )}
       </span>
     </>
   )
@@ -69,6 +91,26 @@ export function Switch({
   disabled,
   ...props
 }: RowProps & { value: boolean; change: (value: boolean) => void; disabled?: boolean }) {
+  // Keep the help link separate from the switch's button and its drag
+  // target. A click on the rest of the row still changes the preference.
+  if (props.learnMore)
+    return (
+      <div
+        className="ws-row ws-help-toggle"
+        onClick={(event) => {
+          if (!disabled && !(event.target as Element).closest('button, a')) change(!value)
+        }}
+      >
+        <Title {...props} />
+        <BrowserSwitch
+          className="ws-toggle-control"
+          label={props.label}
+          value={value}
+          disabled={disabled}
+          change={change}
+        />
+      </div>
+    )
   return (
     <BrowserSwitch
       className="ws-row"

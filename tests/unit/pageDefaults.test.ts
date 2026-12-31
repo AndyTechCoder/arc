@@ -50,3 +50,15 @@ test('the importer restores only an explicit 3D block, independent of language o
   }
   assert.deepEqual(documentDefaults(undefined), {})
 })
+
+test('Switch reads only selected site requests, independently of eligibility or a DNT choice', () => {
+  const read = (universal_optout: unknown, enable_do_not_track?: unknown) => {
+    const { changes } = profilePreferences({ universal_optout, enable_do_not_track }, {})
+    return [changes.globalPrivacyControl, changes.doNotTrack]
+  }
+  assert.deepEqual(read({ enabled: true, eligible: false }), [true, undefined])
+  assert.deepEqual(read({ enabled: true }, true), [true, true])
+  assert.deepEqual(read({ eligible: true }, true), [undefined, true])
+  for (const other of [{ enabled: false }, { enabled: 1 }, { enabled: 'true' }, true, 1, undefined])
+    assert.deepEqual(read(other, 'true'), [undefined, undefined])
+})

@@ -21,6 +21,7 @@ LINK = 'ui/webui/resources/images/open_in_new.svg'
 IMAGES = {
     'delete-gray': 'icon_delete_gray.svg',
     'clear': 'icon_clear.svg',
+    'edit': 'icon_edit.svg',
 }
 NAMES = {
     '': 'person',
@@ -101,6 +102,7 @@ SITE_SYMBOLS = (
     'settings20:desktop-access-disabled',
     'settings20:desktop-windows',
     'settings20:filter-list',
+    'settings20:front-hand',
     'settings20:keyboard-lock',
     'settings20:keyboard-lock-off',
     'settings20:router',
@@ -108,6 +110,7 @@ SITE_SYMBOLS = (
     'settings20:undo',
     'settings:bluetooth',
     'settings:devices',
+    'settings:forward',
     'settings:language',
     'settings:location-on',
     'settings:picture-in-picture',

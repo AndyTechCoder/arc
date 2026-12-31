@@ -44,7 +44,8 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   payments: 'autofill credit debit cards fill payments',
   addresses: 'autofill fill saved contact phone number email street shipping zip code',
   privacy: 'cookie banners ad blockers tracker do not track dnt',
-  cookies: 'third party cookies privacy block allow cross site',
+  cookies:
+    'third party cookies privacy block allow cross site opt out opt-out requests global privacy control gpc do not track dnt',
   security:
     'secure dns service provider always use secure connections https encryption insecure public private warnings incognito ads trackers protection boosts cloudflare google',
   content: 'site permissions devices',
@@ -67,7 +68,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   defaultBrowser: 'set default',
   onStartup: 'restore windows previous session warn before quitting',
   performance:
-    'always keep these sites active exceptions sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
+    'always keep these sites active exceptions sleep inactive tabs appearance memory saver moderate balanced maximum pause cpu background performance issue alerts task manager energy battery saver mode power charging unplugged',
   editDictionary: 'spelling dictionary custom words learn learned import remove',
   languages:
     'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs fallback text encoding charset utf-8',

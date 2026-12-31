@@ -282,6 +282,7 @@ export interface Profile {
   blockProtocolHandlers?: boolean
   downloadPDFs?: boolean
   doNotTrack?: boolean
+  globalPrivacyControl?: boolean
   disabledFill?: import('./savedData').ManagerSection[]
   jsonDisplay?: import('./jsonDocument').JsonDisplay
   noteProvider?: 'Confluence Page' | 'Google Doc' | 'Notion Page' | 'Word Doc'
