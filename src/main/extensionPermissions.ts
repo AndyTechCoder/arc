@@ -36,7 +36,7 @@ type Controls = {
   collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
   edit(id: string, permission: Collection, allowed: boolean): void
   privacy(ext: Identity, disabled?: boolean): PrivacyChoice | undefined
-  setPrivacy(ext: Identity, values: PrivacyValues): void
+  setPrivacy(ext: Identity, values: PrivacyValues, extend?: true): void
   fonts(ext: Identity, disabled?: boolean): FontChoice | undefined
   setFonts(ext: Identity, values: FontOverrides): void
   siteRules(ext: Identity, disabled?: boolean): ContentRules | undefined
@@ -203,10 +203,13 @@ export function bindExtensionPermissions(
     if (!read(ext, disabled).includes('privacy')) return
     return (disabled ? stored[ext.id] : grants.get(ext.id))?.privacy
   }
-  function setPrivacy(ext: Identity, values: PrivacyValues) {
+  function setPrivacy(ext: Identity, values: PrivacyValues, extend?: true) {
     const row = grants.get(ext.id)
     if (!row?.privacy || !privacy(ext)) throw Error('This extension requires the privacy permission.')
-    publish(ext.id, { ...row, privacy: { ...row.privacy, values } })
+    publish(ext.id, {
+      ...row,
+      privacy: { ...row.privacy, values, searchControl: extend ?? row.privacy.searchControl },
+    })
   }
   function fonts(ext: Identity, disabled = false) {
     if (!read(ext, disabled).includes('fontSettings')) return
@@ -232,6 +235,7 @@ export function bindExtensionPermissions(
     const edits = row.edits?.filter((p) => permissions.includes(p))
     const privacy = permissions.includes('privacy')
       ? ((row.permissions.includes('privacy') ? row.privacy : undefined) ?? {
+          searchControl: true as const,
           grantedAt: Date.now(),
           values: {},
         })

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify ranked Command Bar matches with live Mac panes, typed addresses and Favorites
+      - name: Verify search controls and precise Actions on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandSpaces.spec.ts commandSplit.spec.ts commandImport.spec.ts historySearch.spec.ts -g 'fresh navigation|lower pin|inactive Split View|only promotes existing|History uses known|breaks close history' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionBlankWindow.spec.ts extensionPrivacy.spec.ts extensionPermissions.spec.ts commandActions.spec.ts -g 'privacy control|can stop suggestions|earlier privacy|managed grant|normal window starting|single Note|window actions|Back and Forward resolve' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

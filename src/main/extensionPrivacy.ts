@@ -8,7 +8,6 @@ import {
   validPrivacyChoice,
   type PrivacyChoice,
   type PrivacyKey,
-  type PrivacyValues,
 } from '../shared/extensionPrivacy'
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { extensionHost, addExtensionMethod } from './extensionHost'
@@ -21,7 +20,8 @@ type Identity = Pick<Extension, 'id' | 'version'> & { path?: string }
 type Grant = Pick<Extension, 'id' | 'path' | 'version'> & PrivacyChoice
 type Controls = {
   permissionsChanged: () => void
-  read: (ext: Identity) => PrivacyValues | undefined
+  read: (ext: Identity) => PrivacyChoice | undefined
+  searchSignal: () => AbortSignal
   change: (id: string, enabled: boolean) => void
   blocked: (key: PrivacyKey) => boolean
 }
@@ -50,7 +50,11 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
   const { library, shared } = ctx
   const optional = optionalPermissions(ses)
   const key = 'extension-privacy-' + profileId
-  const profile = () => shared.data.profiles.find((p) => p.id === profileId)
+  const profile = () => {
+    const p = shared.data.profiles.find((p) => p.id === profileId)
+    return p && p.suggest === undefined ? { ...p, suggest: shared.data.settings.suggest } : p
+  }
+  let suggestions = new AbortController()
   const saved = library.get<Grant[]>(key, [])
   let grants: Grant[] = Array.isArray(saved)
     ? saved.filter(
@@ -76,8 +80,13 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
           version: ext.version,
           values: choice.values,
           grantedAt: choice.grantedAt,
+          searchControl: choice.searchControl,
         })
     }
+    // Cancel in-flight queries in every window sharing this session. A
+    // quick clear must not revive the reply from an earlier request.
+    if (blocked('searchSuggestEnabled')) suggestions.abort()
+    else if (suggestions.signal.aborted) suggestions = new AbortController()
     siteRequests(ses, base, blocked('hyperlinkAuditingEnabled'))
     for (const field of privacyKeys) {
       const past = before.get(field)
@@ -85,6 +94,7 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       before.set(field, now)
       if (!past || (now.value === past.value && now.owner === past.owner)) continue
       for (const row of active) {
+        if (field === 'searchSuggestEnabled' && !row.searchControl) continue
         if (!recipients.some((prior) => same(prior, row))) continue
         const update = privacyDetails(now, row.id)
         if (
@@ -118,14 +128,33 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       return
     }
     const ext = ses.extensions.getExtension(id)
-    if (!ext || !ext.path || !ext.version || !declares(ext))
+    if (!ext || !ext.path || !ext.version)
       throw Error('Enable an extension with the privacy permission first.')
-    if (!find(ext))
-      save([...rest, { id, path: ext.path, version: ext.version, values: {}, grantedAt: Date.now() }])
+    if (!declares(ext)) {
+      const earlier = optional?.privacy(ext)
+      if (!optional || !earlier) throw Error('This extension requires the privacy permission.')
+      optional.setPrivacy(ext, earlier.values, true)
+      refresh()
+      return
+    }
+    const earlier = find(ext)
+    if (!earlier?.searchControl)
+      save([
+        ...rest,
+        {
+          id,
+          path: ext.path,
+          version: ext.version,
+          values: earlier?.values ?? {},
+          grantedAt: earlier?.grantedAt ?? Date.now(),
+          searchControl: true,
+        },
+      ])
   }
   controls.set(ses, {
     permissionsChanged: () => refresh(false),
-    read: (ext) => find(ext)?.values,
+    read: find,
+    searchSignal: () => suggestions.signal,
     change,
     blocked,
   })
@@ -156,6 +185,8 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
       const base = profile()
       if (!base) throw Error('This Profile is no longer available.')
       if (!isPrivacyKey(field)) throw Error('Unsupported privacy setting.')
+      if (field === 'searchSuggestEnabled' && !grant.searchControl)
+        throw Error('Allow search suggestion controls in Extensions → Details first.')
       const value = privacyEdit(action, input)
       if (action === 'get') return privacyDetails(privacyState(base, active, field), ext.id)
       if (

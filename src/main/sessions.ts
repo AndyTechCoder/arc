@@ -302,7 +302,10 @@ export async function extensions(
   let { op } = args
   if (ctx.options.mode === 'incognito') return []
   // Visiting General shouldn't launch extension workers for dormant Profiles.
-  if (op === 'activeBlockers' && !initialized.has(session.fromPartition(partition(profileId, false))))
+  if (
+    (op === 'activeBlockers' || op === 'suggestionBlockers') &&
+    !initialized.has(session.fromPartition(partition(profileId, false)))
+  )
     return []
   const ses = profileSession(ctx, profileId)
   await installed(ses)
@@ -548,8 +551,16 @@ export async function extensions(
     }
   }
   const all = await enabledExtensions(ses)
-  if (op === 'activeBlockers')
-    return all.filter(knownBlocker).map(({ id, name, version, path }) => ({ id, name, version, path }))
+  function blocksSuggestions(ext: (typeof all)[number]) {
+    const privacy = ext.permissions?.includes('privacy')
+      ? extensionPrivacy(ses)?.read(ext)
+      : optionalPermissions(ses)?.privacy(ext)
+    return privacy?.values.searchSuggestEnabled === false
+  }
+  if (op === 'activeBlockers' || op === 'suggestionBlockers')
+    return all
+      .filter(op === 'activeBlockers' ? knownBlocker : (ext) => blocksSuggestions(ext))
+      .map(({ id, name, version, path }) => ({ id, name, version, path }))
   restoreContentBlocker(ctx, profileId, all)
   if (op === 'add' || op === 'remove' || op === 'enable' || op === 'disable')
     ctx.library.put(
@@ -579,9 +590,10 @@ export async function extensions(
       .map((ext) => {
         const unpacked = !storeExtension(ses, ext.path)
         const declaredPrivacy = ext.permissions?.includes('privacy')
-        const privacySettings = declaredPrivacy
+        const privacy = declaredPrivacy
           ? extensionPrivacy(ses)?.read(ext)
-          : optional?.privacy(ext, ext.disabled)?.values
+          : optional?.privacy(ext, ext.disabled)
+        const privacySettings = privacy?.values
         const declaredFonts = ext.permissions?.includes('fontSettings')
         const declaredRules = ext.permissions?.includes('contentSettings')
         const optionalRules = optional?.siteRules(ext, ext.disabled)
@@ -623,6 +635,7 @@ export async function extensions(
           sessionsAccess,
           privacyAccess: declaredPrivacy || privacySettings ? privacySettings !== undefined : undefined,
           privacySettings,
+          privacyReview: privacy && !privacy.searchControl ? true : undefined,
           fontSettingsAccess:
             declaredFonts || optionalFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,
@@ -639,8 +652,11 @@ export async function extensions(
       .sort((a, b) => a.name.localeCompare(b.name))
   // Site Control, pinned icons and the Command Bar all use the live list.
   // Read grants at dispatch time without changing the cached manifest.
+  const suppressSuggestions = extensionPrivacy(ses)?.blocked('searchSuggestEnabled')
   return all.map((ext) => {
     const granted = optional?.read(ext)
+    if (suppressSuggestions && blocksSuggestions(ext))
+      return { ...ext, optionalPermissions: granted, privacySettings: { searchSuggestEnabled: false } }
     return granted?.length ? { ...ext, optionalPermissions: granted } : ext
   })
 }

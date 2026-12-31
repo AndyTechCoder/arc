@@ -683,3 +683,40 @@ test('Back and Forward resolve to page navigation in Actions when a visit is ava
   await travel('Back', String(original))
   await travel('Forward', original + '#where')
 })
+
+test('Actions opens a single Note and the floating guide from exact menu keywords', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const field = p.locator('.command input')
+  const picked = p.locator('.result.selected strong').first()
+  await p.keyboard.press(mod + '+t')
+  await field.press('Tab')
+  await expect(p.locator('.command .scope')).toHaveText('Actions')
+  await field.fill('Note')
+  await expect(picked).toHaveText('New Note')
+  await field.press('Enter')
+  await expect(p.getByLabel('Note title')).toBeVisible()
+  await p.getByLabel('Note title').fill('Walking routes')
+  await expect
+    .poll(async () => {
+      const data = await d.snapshot()
+      const space = data.spaces.find((s) => s.id === data.lastSpaceId)
+      const tab = space?.activeId && data.items[space.activeId]
+      return tab && tab.kind === 'tab' ? tab.pages.length : 0
+    })
+    .toBe(1)
+  await p.keyboard.press(mod + '+t')
+  await field.fill('/ keyboard')
+  await expect(p.locator('.command .scope')).toHaveText('Actions')
+  await expect(picked).toHaveText('Essential Keyboard Shortcuts')
+  const show = d.app.waitForEvent('window')
+  await field.press('Enter')
+  const guide = await show
+  await expect(guide.getByRole('heading', { name: 'Essential Keyboard Shortcuts' })).toBeVisible()
+  await expect(p.getByLabel('Note title')).toHaveValue('Walking routes')
+  const panel = await d.app.browserWindow(guide)
+  expect(await panel.evaluate((w) => w.isAlwaysOnTop())).toBe(true)
+  await panel.dispose()
+})

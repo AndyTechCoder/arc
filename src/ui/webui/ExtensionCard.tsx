@@ -400,9 +400,27 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
             Allow privacy settings
           </ExtensionSwitch>
           <p>
-            See and restrict hyperlink auditing and page preloading in this Profile. Turning this off
-            restores your settings.
+            {item.privacyReview
+              ? 'See and restrict hyperlink auditing and page preloading in this Profile.'
+              : 'See and restrict hyperlink auditing, page preloading and online search suggestions in this Profile.'}{' '}
+            Turning this off restores your settings.
           </p>
+          {item.privacyReview && (
+            <>
+              <p>
+                This extension needs a separate approval to see and restrict the search suggestion
+                setting. This does not share what you type.
+              </p>
+              <button
+                type="button"
+                className="ws-button"
+                disabled={props.busy || item.disabled}
+                onClick={() => run('grantPrivacy', item.id)}
+              >
+                Allow search suggestion controls
+              </button>
+            </>
+          )}
         </div>
       )}
       {item.fontSettingsAccess !== undefined && (

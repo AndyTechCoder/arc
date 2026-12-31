@@ -147,6 +147,7 @@ import {
   revertDownloadName,
 } from './downloads'
 import { installed } from './extensions'
+import { extensionPrivacy } from './extensionPrivacy'
 import { keywordInput } from './extensionOmnibox'
 import { closeAllLittleWindows, hasLittleWindows } from './dockMenu'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
@@ -966,13 +967,13 @@ export function serveIPC(
       const current = new AbortController()
       suggestions.set(ctx, current)
       try {
-        const results = await fetchSuggestions(
-          profileSession(ctx, profileId),
-          engine,
-          query,
-          current.signal,
-        )
-        return suggestions.get(ctx) === current && allowed() ? results : []
+        const ses = profileSession(ctx, profileId)
+        await installed(ses)
+        const gate = extensionPrivacy(ses)?.searchSignal()
+        if (current.signal.aborted || gate?.aborted || !allowed()) return []
+        const signal = gate ? AbortSignal.any([current.signal, gate]) : current.signal
+        const results = await fetchSuggestions(ses, engine, query, signal)
+        return !signal.aborted && suggestions.get(ctx) === current && allowed() ? results : []
       } finally {
         if (suggestions.get(ctx) === current) suggestions.delete(ctx)
       }

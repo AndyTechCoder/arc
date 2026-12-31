@@ -85,3 +85,28 @@ test('privacy settings validate regular scopes, boolean choices and exact saved 
   ])
     assert.throws(() => privacyEdit('clear', bad))
 })
+
+test('online suggestions stay opt-in and an older grant covers only the two settings it named', () => {
+  const suggest = 'searchSuggestEnabled'
+  const earlier = { grantedAt: 1, values: { [ping]: false } }
+  const limits = {
+    searchControl: true as const,
+    grantedAt: 4,
+    values: { [suggest]: false },
+    id: 'first',
+  }
+  assert.equal(isPrivacyKey(suggest), true)
+  assert.equal(validPrivacyChoice(earlier), true)
+  assert.equal(validPrivacyChoice({ ...earlier, values: limits.values }), false)
+  assert.equal(validPrivacyChoice(limits), true)
+  assert.equal(validPrivacyChoice({ ...limits, searchControl: JSON.parse('1') }), false)
+  assert.deepEqual(privacyState({}, [], suggest), { value: false })
+  const allow = { ...limits, id: 'second', grantedAt: 5, values: { [suggest]: true } }
+  assert.deepEqual(privacyState({ suggest: false }, [allow], suggest), { value: false })
+  assert.deepEqual(privacyState({ suggest: true }, [allow, limits], suggest), {
+    value: false,
+    owner: 'first',
+  })
+  assert.deepEqual(privacyState({ suggest: true }, [allow], suggest), { value: true, owner: 'second' })
+  assert.deepEqual(privacyState({ suggest: true }, [], suggest), { value: true })
+})

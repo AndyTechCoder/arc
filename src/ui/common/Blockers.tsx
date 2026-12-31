@@ -10,7 +10,15 @@ export type BlockerRow = {
   items: Blocker[]
 }
 
+export function useSuggestionBlocker(profileId: string) {
+  return useControllers([profileId], 'suggestionBlockers')[profileId]?.[0]
+}
+
 export function useBlockers(profileIds: string[]) {
+  return useControllers(profileIds, 'activeBlockers')
+}
+
+function useControllers(profileIds: string[], op: 'activeBlockers' | 'suggestionBlockers') {
   const profiles = profileIds.join('|')
   const [lists, update] = useState<Record<string, Blocker[]>>({})
   useEffect(() => {
@@ -22,7 +30,7 @@ export function useBlockers(profileIds: string[]) {
       if (!visible.has(profileId)) return
       const revision = (revisions.get(profileId) ?? 0) + 1
       revisions.set(profileId, revision)
-      void request('extensions', { profileId, op: 'activeBlockers' })
+      void request('extensions', { profileId, op })
         .then((items) => {
           if (!stopped && revisions.get(profileId) === revision)
             update((prev) => ({ ...prev, [profileId]: items.map(({ id, name }) => ({ id, name })) }))
@@ -35,7 +43,7 @@ export function useBlockers(profileIds: string[]) {
       stopped = true
       off()
     }
-  }, [profiles])
+  }, [profiles, op])
   return lists
 }
 

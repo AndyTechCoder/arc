@@ -452,12 +452,13 @@ function install(api: {
     const privacy = api.privacy
     for (const [section, name] of [
       ['network', 'networkPredictionEnabled'],
+      ['services', 'searchSuggestEnabled'],
       ['websites', 'hyperlinkAuditingEnabled'],
     ] as const) {
       const target = chrome.privacy[section]
       if (!target) continue
       // Electron can expose a native ChromeSetting whose methods never
-      // settle. Replace only the two fields backed by this Profile.
+      // settle. Replace only the fields backed by this Profile.
       Object.assign(target, {
         [name]: {
           get: (details: unknown, callback?: (value: unknown) => void) =>
@@ -1439,6 +1440,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       changes: {
         hyperlinkAuditingEnabled: signal('privacy.hyperlinkAuditingEnabled.onChange'),
         networkPredictionEnabled: signal('privacy.networkPredictionEnabled.onChange'),
+        searchSuggestEnabled: signal('privacy.searchSuggestEnabled.onChange'),
       },
     },
     fonts: {

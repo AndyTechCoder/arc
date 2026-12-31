@@ -205,6 +205,7 @@ export interface ExtensionInfo {
   notificationAccess?: boolean
   sessionsAccess?: boolean
   privacyAccess?: boolean
+  privacyReview?: boolean
   privacySettings?: import('./extensionPrivacy').PrivacyValues
   fontSettingsAccess?: boolean
   fontSettingCount?: number
@@ -709,6 +710,7 @@ export interface Requests {
       op:
         | 'list'
         | 'activeBlockers'
+        | 'suggestionBlockers'
         | 'add'
         | 'remove'
         | 'open'

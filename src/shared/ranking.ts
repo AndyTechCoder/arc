@@ -403,6 +403,19 @@ const splitRequired = new Set([
   'flip',
   'expandPane',
 ])
+// The Mac menu gives a few commands a small, fixed preference. Use the
+// individual Action IDs. Toggle Sidebar and Reveal Current Tab also have
+// separate rows for the current state and the bound keyboard shortcut.
+const commandPreference = new Map([
+  ['shortcuts', 0.1],
+  ['exportNotes', 1.5],
+  ['revealData', 0.1],
+  ['copyInfo', 0.1],
+  ['shareArc', 1.3],
+  ['noteSplit', 0.9],
+  ['toggleSidebar', 0.5],
+  ['revealCurrentTab', 0.5],
+])
 const startingActions = ['close', 'closeWindow', 'sidebar', 'nextTab', 'reopen']
 const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBottom']
 // The same operation can have different names in the Command Bar,
@@ -1141,15 +1154,24 @@ export function matches(args: Query): Result[] {
             ? 'remove from favorites'
             : 'add to favorites star'
           : (action.aliases ?? '')
+      const trigger = q ? phraseScore(action.id, phrase, actionsOnly) : 0
       let score = q
         ? Math.max(
             matchScore(q, title),
             barTitles[action.id] ? matchScore(q, action.title) : 0,
             matchScore(q, aliases) * 0.9,
-            phraseScore(action.id, phrase, actionsOnly),
+            trigger,
           )
         : 1
       if (!score) continue
+      if (q) {
+        // A prefix that covers more of a title is a closer match. The
+        // small menu preference resolves near ties without making a
+        // short query like “copy” prefer Copy Arc Info over Copy URL.
+        if (title.toLowerCase().startsWith(phrase))
+          score += phrase.length / title.length + (trigger ? 0.25 : 0)
+        score += (commandPreference.get(action.id) ?? 0) / 16
+      }
       // Typing “history” offers View History above the literal search.
       if (q && title.toLowerCase() === 'view ' + q.toLowerCase()) score = 112
       if (q && action.id === 'clearSiteCache') score += 1
