@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { commandBarActions, creationURL, documentURLs, shortcutIndex } from '../../src/shared/commands'
-import { matches, resultKey, actionQuery } from '../../src/shared/ranking'
+import { matches, resultKey, resultPreview, actionQuery } from '../../src/shared/ranking'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { resultTravel } from '../../src/ui/command/useResultScroll'
 
@@ -294,4 +294,53 @@ test('Copy, Select All and Paste and Match Style are scoped to web pages in Acti
   assert.equal(resultKey(run('Copy URL')[0]), 'action:copy')
   assert.equal(shortcutIndex.get('pasteMatch')?.key, 'Mod+Shift+V')
   for (const id of ['copySelection', 'selectAll']) assert.equal(shortcutIndex.has(id), false)
+})
+
+test('Actions shows other Spaces, pin targets and the current unpin shortcut without expanding every folder', () => {
+  const { data, space, run } = actions()
+  const work = data.spaces[1]
+  space.activeId = null
+  const targets = (q: string, scoped = true) =>
+    run(q, scoped).filter((row) => row.kind === 'space' || row.kind === 'move')
+  const rows = (q: string, scoped = true) => targets(q, scoped).map(resultPreview)
+  assert.deepEqual(rows(''), ['Focus on Work'])
+  openTab(data, 'https://actions.example/', { spaceId: space.id, zone: 'pinned' })
+  assert.deepEqual(rows('').sort(), ['Focus on Work', 'Move to Today in Personal', 'Pin to Work'])
+  assert.deepEqual(rows('', false), [])
+  assert.equal(
+    run('').some((row) => row.kind === 'folder'),
+    false,
+  )
+  assert.deepEqual(rows('pin to'), [])
+  assert.deepEqual(rows('pin to wo'), ['Pin to Work'])
+  assert.deepEqual(rows('pin to work', false), ['Pin to Work'])
+  assert.equal(resultPreview(run('pin to work')[0]), 'Pin to Work')
+  assert.equal(resultPreview(run('move to today in personal')[0]), 'Move to Today in Personal')
+  assert.equal(resultPreview(run('move to pinned in work')[0]), 'Move to Pinned in Work')
+  const key = (query: string) => resultKey(run(query)[0])
+  assert.equal(key('Focus on Work'), 'space:' + work.id)
+  assert.equal(key('Move to Pinned in Work'), 'move:' + work.id)
+  assert.notEqual(key('Pin to Work'), key('Move to Pinned in Work'))
+  openTab(data, 'https://actions.example/new', { spaceId: space.id, zone: 'today' })
+  assert.deepEqual(rows('').sort(), ['Focus on Work', 'Pin to Personal', 'Pin to Work'])
+  assert.equal(resultPreview(run('Move to Today in Work')[0]), 'Move to Today in Work')
+  for (const windowMode of ['incognito', 'little', 'blank'] as const) {
+    const matchesInWindow = matches({
+      data,
+      space,
+      windowMode,
+      currentId: space.activeId!,
+      input: '',
+      mode: 'actions',
+      actionsOnly: true,
+      history: [],
+      recent: [],
+      suggestions: [],
+    })
+    assert.equal(
+      matchesInWindow.some((row) => row.kind === 'space' || row.kind === 'move'),
+      false,
+      windowMode,
+    )
+  }
 })

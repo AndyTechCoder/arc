@@ -11,7 +11,19 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react'
-import { ArrowRight, ArrowUpRight, Calculator, Globe, Info, Puzzle, Search, Star, X } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Calculator,
+  Compass,
+  Globe,
+  Info,
+  Pin,
+  Puzzle,
+  Search,
+  Star,
+  X,
+} from 'lucide-react'
 import { actionBinding, commandsById, keyFor, shortcutText } from '../../shared/commands'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
@@ -98,6 +110,18 @@ function ResultIcon({
     return (
       <SystemSymbol name="commandFocus">
         <ArrowRight size={16} strokeWidth={2.25} />
+      </SystemSymbol>
+    )
+  if (r.kind === 'move' && r.zone === 'pinned')
+    return (
+      <SystemSymbol name="commandPinTo">
+        <Pin size={size} fill="currentColor" />
+      </SystemSymbol>
+    )
+  if (r.kind === 'move' && (r.zone || r.title.endsWith(' ')))
+    return (
+      <SystemSymbol name="commandHelp">
+        <Compass size={size} />
       </SystemSymbol>
     )
   if (r.kind === 'move')
@@ -846,6 +870,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                     className={
                       'result-icon result-' +
                       result.kind +
+                      (result.kind === 'move' && !moving ? ' result-destination' : '') +
                       (result.kind === 'address' && result.currentTitles ? ' current-address' : '')
                     }
                   >
@@ -901,6 +926,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
                     )}
                     {(result.kind === 'space' || (result.kind === 'move' && !moving)) && (
                       <span className="move-target">
+                        {result.kind === 'move' && result.zone && !result.icon && (
+                          <i aria-hidden className="target-dot" />
+                        )}
                         {result.icon && (
                           <span className="target-glyph" aria-hidden>
                             <SymbolMark icon={result.icon} size={13} />
@@ -912,6 +940,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   </div>
                   {result.kind === 'command' ? (
                     <ActionKeys id={result.action.id} />
+                  ) : result.kind === 'move' && result.zone && result.id === space.id ? (
+                    <ActionKeys id="pin" />
                   ) : result.kind === 'extension' && result.item.shortcut ? (
                     <Keys keys={result.item.shortcut} />
                   ) : (

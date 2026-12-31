@@ -212,7 +212,7 @@ export function runResult(
           [tab.id],
           {
             spaceId,
-            zone: result.kind === 'move' && !page?.home ? 'today' : 'pinned',
+            zone: result.kind === 'move' ? (result.zone ?? (page?.home ? 'pinned' : 'today')) : 'pinned',
             folderId: result.kind === 'folder' ? result.id : undefined,
           },
           true,

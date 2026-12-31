@@ -435,3 +435,79 @@ test('a visit to a pin in another Space opens here and keeps the original tab in
   await d.ready('Italian Gardens')
   expect(await d.guest('document.body.dataset.edition')).toBe('Work')
 })
+
+test('Space destinations in Actions follow the live tab and respect the other Profile’s warning', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.warnBeforeProfileMove = true
+  data.settings.devLocalhost = false
+  data.settings.shortcuts = { ...data.settings.shortcuts, pin: 'Mod+Alt+D' }
+  const [first, work] = data.spaces
+  first.name = 'Test'
+  first.icon = ''
+  work.name = 'Personal'
+  work.icon = 'symbol:thumbsUp'
+  const other = newProfile('Studio')
+  data.profiles.push(other)
+  data.spaces.push(newSpace('Studio', other.id))
+  openTab(data, d.url, { spaceId: first.id, zone: 'pinned' })
+  const id = first.activeId!
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("input").value="Trastevere"')
+  const field = p.locator('.command input')
+  const actions = async () => {
+    await d.guestKey('T', [primary])
+    await field.press('Tab')
+    await expect(p.locator('.command .scope')).toHaveText('Actions')
+  }
+  const row = (name: string) => p.getByRole('option').filter({ hasText: name })
+  const unpin = row('Move to Today in Test')
+  const pin = p.getByRole('option').filter({ hasText: /Pin to .*Personal/ })
+  const focus = p.getByRole('option').filter({ hasText: /Focus on .*Personal/ })
+  const mac = process.platform === 'darwin'
+  await actions()
+  await expect(unpin.locator('.target-dot')).toBeVisible()
+  await expect(unpin.locator('kbd')).toHaveText(mac ? '⌥⌘D' : 'Ctrl+Alt+D')
+  await expect(pin.locator('kbd')).toHaveCount(0)
+  await expect(pin.locator('.target-glyph [data-symbol="thumbsUp"]')).toBeVisible()
+  await expect(focus.locator('.move-target')).toHaveText(/Personal/)
+  if (mac) {
+    await expect(unpin.locator('[data-system-symbol="commandHelp"]')).toHaveCount(1)
+    await expect(pin.locator('[data-system-symbol="commandPinTo"]')).toHaveCount(1)
+    await expect(focus.locator('[data-system-symbol="commandFocus"]')).toHaveCount(1)
+  }
+  await unpin.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('actions-space-targets.png'))
+  await unpin.click()
+  await expect(field).toBeHidden()
+  const spaces = async () => (await d.snapshot()).spaces
+  await expect.poll(async () => (await spaces())[0].today).toContain(id)
+  await d.ready('Hotel de Russie')
+  await actions()
+  await field.fill('Pin to Personal')
+  await expect(pin).toHaveClass(/selected/)
+  await field.press('Enter')
+  await expect(field).toBeHidden()
+  await expect.poll(async () => (await spaces())[1].pinned).toContain(id)
+  await expect(p.locator('.space-name').first()).toHaveText('Personal')
+  expect((await spaces())[0].today).not.toContain(id)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Trastevere')
+  await actions()
+  await field.fill('Pin to Studio')
+  await field.press('Enter')
+  const warning = p.getByRole('dialog', { name: 'Move tab to Studio?' })
+  await expect(warning).toBeVisible()
+  await warning.getByRole('button', { name: 'Cancel' }).click()
+  await expect(warning).toBeHidden()
+  expect((await spaces())[1].pinned).toContain(id)
+  expect((await spaces())[2].pinned).not.toContain(id)
+  expect(await d.guest('document.querySelector("input").value')).toBe('Trastevere')
+})

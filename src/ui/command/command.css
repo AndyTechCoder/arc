@@ -264,6 +264,7 @@
   color: rgb(var(--panel-rgb) / 0.71);
 }
 .result-icon.result-command,
+.result-icon.result-destination,
 .result-icon.result-space,
 .result-icon.result-folder:has([data-system-symbol='commandFocus']),
 .result-arrow {
@@ -491,7 +492,15 @@
   mask-size: 108%;
   filter: drop-shadow(0 0.5px 0.25px #0004);
 }
-.move-target:not(:has(.target-glyph)) {
+.target-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline: 3px 4px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.move-target:not(:has(.target-glyph, .target-dot)) {
   padding-left: 9px;
 }
 .selected .move-target {
