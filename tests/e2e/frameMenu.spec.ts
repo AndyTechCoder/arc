@@ -5,11 +5,12 @@ import { pick } from './nativeMenu'
 
 const rightClickFrame = (d: Desktop) => d.guestClick('#garden', [], undefined, 'right')
 
-for (const scaled of [false, true, 'pinch'] as const)
+for (const scaled of [false, true, 'pinch', 'padded'] as const)
   test(
     'a frame menu acts on the clicked field and captures a nested image' +
       (scaled ? ' at 110% zoom and 125% CSS scale' : '') +
-      (scaled === 'pinch' ? ' with pinch magnification' : ''),
+      (scaled === 'pinch' ? ' with pinch magnification' : '') +
+      (scaled === 'padded' ? ' with asymmetric padding' : ''),
     async ({ desktop: d }, info) => {
       test.skip(
         scaled === 'pinch' && process.env.ARC_NATIVE_PAGES === '0',
@@ -79,6 +80,8 @@ for (const scaled of [false, true, 'pinch'] as const)
         await expect.poll(topDir).toBe('ltr')
         if (scaled) {
           const initial = await d.guest<number>('devicePixelRatio')
+          if (scaled === 'padded')
+            await d.guest("document.querySelector('#garden').style.padding='3.7px 5.2px 6px 9.5px'")
           await d.guest("document.querySelector('#garden').style.transform='scale(1.25)'")
           await d.guestKey('=', [primary])
           await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeCloseTo(initial * 1.1, 3)

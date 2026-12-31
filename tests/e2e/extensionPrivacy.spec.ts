@@ -489,7 +489,18 @@ test('earlier privacy approvals keep their limits until search controls are appr
     const allowRtc = d.page.getByRole('button', { name: 'Allow WebRTC controls' })
     const allowFill = d.page.getByRole('button', { name: 'Allow autofill controls' })
     const fill = () => panel.evaluate(() => chrome.privacy.services.autofillAddressEnabled.get({}))
+    const exclusions = () =>
+      panel.evaluate(() => {
+        const services = chrome.privacy.services as typeof chrome.privacy.services & {
+          autofillSettings: chrome.types.ChromeSetting
+        }
+        return services.autofillSettings.get({})
+      })
+    await expect(exclusions()).rejects.toThrow(/Allow autofill controls/)
     await expect(allowFill).toBeVisible()
+    await expect(
+      panel.evaluate(() => chrome.privacy.services.autofillEnabled.set({ value: false })),
+    ).rejects.toThrow(/Allow autofill controls/)
     await expect(fill()).rejects.toThrow(/Allow autofill controls/)
     await expect(upgrade).toBeVisible()
     await expect(allowRtc).toBeVisible()
@@ -562,6 +573,17 @@ test('earlier privacy approvals keep their limits until search controls are appr
     await expect(offers()).rejects.toThrow(/Allow translation controls/)
     await allowFill.click()
     await expect(allowFill).toHaveCount(0)
+    // An optional permission cannot observe a required extension's site
+    // list, including while both are approved in the same Profile.
+    expect(await exclusions()).toEqual({ value: [], levelOfControl: free })
+    const rules = [{ urlPattern: id + '.example', blockedTypes: ['payments'] }]
+    await panel.evaluate((value) => {
+      const services = chrome.privacy.services as typeof chrome.privacy.services & {
+        autofillSettings: chrome.types.ChromeSetting
+      }
+      return services.autofillSettings.set({ value })
+    }, rules)
+    expect(await exclusions()).toEqual({ value: rules, levelOfControl: owned })
     expect(await fill()).toEqual({ value: true, levelOfControl: free })
     await expect(offers()).rejects.toThrow(/Allow translation controls/)
     const allowReferrer = d.page.getByRole('button', { name: 'Allow referrer controls' })
@@ -641,6 +663,7 @@ test('earlier privacy approvals keep their limits until search controls are appr
     expect(item?.privacySettings).toEqual({
       hyperlinkAuditingEnabled: false,
       ...(id === required.id && { webRTCIPHandlingPolicy: 'default_public_interface_only' }),
+      autofillSettings: [{ urlPattern: id + '.example', blockedTypes: ['payments'] }],
     })
     expect(item?.privacyReview).toBeUndefined()
     expect(item?.rtcReview).toBeUndefined()

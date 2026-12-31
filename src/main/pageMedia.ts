@@ -10,7 +10,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { shadowMedia, isFloating } from '../shared/shadowMedia'
 import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 import { documentViewport } from '../shared/pageViewport'
-import type { Box } from '../shared/capture'
+import { pixelCrop, type Box } from '../shared/capture'
 import { send, whenMainCommit, type WindowContext } from './windows'
 import { saveFile } from './files'
 import { menuFrame } from './menuFrame'
@@ -98,8 +98,8 @@ async function operateAt(
   embedded = false,
 ) {
   if (embedded) {
-    x *= innerWidth
-    y *= innerHeight
+    x = view.x + x * view.width
+    y = view.y + y * view.height
   } else {
     x = view.x + x / view.scale
     y = view.y + y / view.scale
@@ -242,10 +242,11 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
         }
       }
       const zoom = guest.getZoomFactor()
-      const target = embedded ? await menuFrame(guest, frame, p, bounds) : undefined
+      const layout = { width: Math.round(bounds.width) / zoom, height: Math.round(bounds.height) / zoom }
+      const target = embedded ? await menuFrame(guest, frame, p, bounds, layout) : undefined
       if (!valid()) return
       const point = target ? [op, target.point.x, target.point.y, true] : [op, p.x / zoom, p.y / zoom]
-      const code = `(${operateAt.toString()})(${requestVideo.toString()},${isFloating.toString()},(${documentViewport.toString()})(),...${JSON.stringify(point)})`
+      const code = `(${operateAt.toString()})(${requestVideo.toString()},${isFloating.toString()},(${documentViewport.toString()})(${JSON.stringify(target?.layout ?? layout)}),...${JSON.stringify(point)})`
       const result = target
         ? await frame.executeJavaScript(code, op === 'pip')
         : await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)
@@ -272,14 +273,7 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       const image = data ? nativeImage.createFromDataURL(data) : await guest.capturePage()
       if (!valid() || image.isEmpty()) return
       const size = image.getSize()
-      const raster = data
-        ? image
-        : image.crop({
-            x: Math.round(box.x * size.width),
-            y: Math.round(box.y * size.height),
-            width: Math.round(box.width * size.width),
-            height: Math.round(box.height * size.height),
-          })
+      const raster = data ? image : image.crop(pixelCrop(box, size))
       if (op === 'copyImage') {
         if (raster.isEmpty()) throw Error('Image is no longer available.')
         await clipboard.write([

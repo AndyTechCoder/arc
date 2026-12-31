@@ -1,4 +1,4 @@
-import { portraitTint, sliderTint, scaleBox, type Box } from '../../shared/capture'
+import { portraitTint, sliderTint, pixelCrop, type Box } from '../../shared/capture'
 import type { Preferences } from '../../shared/types'
 import type { PortraitInput } from './portraitWorker'
 
@@ -10,21 +10,12 @@ export function canvas(size: { width: number; height: number }) {
 }
 
 export function cropImage(source: HTMLImageElement, box: Box, frame: Box) {
-  const rect = scaleBox(box, source.naturalWidth / frame.width, source.naturalHeight / frame.height)
+  const bitmap = { width: source.naturalWidth, height: source.naturalHeight }
+  const rect = pixelCrop(box, bitmap, bitmap.width / frame.width, bitmap.height / frame.height)
   const result = canvas(rect)
   result
     .getContext('2d')!
-    .drawImage(
-      source,
-      Math.round(rect.x),
-      Math.round(rect.y),
-      result.width,
-      result.height,
-      0,
-      0,
-      result.width,
-      result.height,
-    )
+    .drawImage(source, rect.x, rect.y, result.width, result.height, 0, 0, result.width, result.height)
   return result.toDataURL('image/png')
 }
 

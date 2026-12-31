@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import { expect, mod, test, type Desktop } from './browser'
+import { expect, mod, primary, test, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
 import { searchAction } from './searchActions'
 import { pick, focusNativeWindow } from './nativeMenu'
@@ -951,4 +951,53 @@ test('image search follows the built-in provider even after two engines trade na
   )
   await expect.poll(async () => (await d.snapshot()).profiles[0].engine).toBe('Bing')
   expect(await imageMenu()).toEqual([])
+})
+
+test('Capture Image keeps all four painted edges at fractional page zoom', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const scale = await p.evaluate(() => devicePixelRatio)
+  await d.guestKey('-', [primary])
+  await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeCloseTo(scale * 0.9, 3)
+  await d.guest(`(async()=>{
+    document.body.innerHTML='<img id="image" style="position:fixed;left:125.94px;top:93px;width:128.19px;height:31.86px">'
+    const image=document.getElementById('image')
+    image.src="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="130" height="32" preserveAspectRatio="none" viewBox="0 0 130 32"><rect width="130" height="32" fill="#ff006c"/></svg>')
+    await image.decode()
+  })()`)
+  await choose(d, '#image', 'Capture Image…')
+  await expect(p.locator('.capture-menu')).toBeVisible()
+  await d.snap(info.outputPath('image-at-90.png'))
+  const check = (selector: string) =>
+    p.locator(selector).evaluate(async (image: HTMLImageElement) => {
+      await image.decode()
+      const c = document.createElement('canvas').getContext('2d')!
+      const width = (c.canvas.width = image.naturalWidth)
+      const height = (c.canvas.height = image.naturalHeight)
+      c.drawImage(image, 0, 0)
+      const rgba = c.getImageData(0, 0, width, height).data
+      let ink = 0,
+        x = width,
+        y = height,
+        right = 0,
+        bottom = 0
+      for (let i = 0; i < height * width; i++) {
+        if (rgba[4 * i] < 236 || rgba[4 * i + 1] > 28 || rgba[4 * i + 2] > 130 || rgba[4 * i + 2] < 85)
+          continue
+        x = Math.min(x, i % width)
+        y = Math.min(y, Math.floor(i / width))
+        right = Math.max(right, (i % width) + 1)
+        bottom = Math.max(bottom, Math.floor(i / width) + 1)
+        ink++
+      }
+      return { width, height, ink, w: right - x, h: bottom - y }
+    })
+  const original = await check('.cap-dim')
+  const crop = await check('img[alt="Selected area"]')
+  expect(original.ink).toBeGreaterThan(3000)
+  expect(crop).toMatchObject({ width: original.w, height: original.h, ink: original.ink })
 })

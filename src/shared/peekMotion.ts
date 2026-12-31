@@ -18,6 +18,22 @@ export function peekProgress(ms: number, closing: boolean) {
 
 type Box = { x: number; y: number; width: number; height: number }
 
+// The site may already be zoomed. Snap both ends of each axis on the
+// display grid, so a Retina half-point survives the trip through Peek.
+export function peekLink(
+  link: Box,
+  zoom: number,
+  scale: number,
+  viewport: { width: number; height: number },
+): Box | undefined {
+  const edge = (v: number) => Math.round(v * zoom * scale) / scale
+  const x = Math.max(0, edge(link.x))
+  const y = Math.max(0, edge(link.y))
+  const width = Math.min(viewport.width, edge(link.x + link.width)) - x
+  const height = Math.min(viewport.height, edge(link.y + link.height)) - y
+  return width > 1 && height > 1 ? { x, y, width, height } : undefined
+}
+
 // The card's center, uniform zoom and clip bounds move on the same spring.
 // Scale the changing bounds *after* interpolating them. For a wide link the
 // visible height initially trails the width, even though neither is delayed.

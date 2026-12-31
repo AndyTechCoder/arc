@@ -48,6 +48,11 @@ export function patternKeys(origin: string) {
   // and finally an extension's all-sites fallback.
   const canonical = url.origin
   const matched = [canonical]
+  // A DNS root dot changes URL.origin. contentPattern strips it while
+  // canonicalizing an exact origin, so include the equivalent key with
+  // the default port omitted, just as URL.origin would.
+  if (host && host !== url.hostname)
+    matched.push(url.protocol + '//' + host + (url.port ? ':' + url.port : ''))
   function match(name: string) {
     for (const p of [port, '*']) {
       for (const s of [scheme, '*']) {

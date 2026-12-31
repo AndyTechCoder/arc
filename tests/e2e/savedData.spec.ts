@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { focusNativeWindow, pick } from './nativeMenu'
 import { installNotebook } from './notebook'
+import { fieldLabels, mockForms } from './formFixture'
 import { test, expect, type Desktop } from './browser'
 
 const phrase = 'A throwaway passphrase just for this test'
@@ -146,29 +147,6 @@ test('card summary shows only the last four digits, disappears on lock and is is
   await expect(peer.locator('body')).not.toContainText('4242')
 })
 
-async function mockForms(d: Desktop) {
-  const id = (await d.snapshot()).profiles[0].id
-  await d.app.evaluate(({ session }, id) => {
-    const isolated = session.fromPartition('persist:arc-' + id)
-    isolated.protocol.handle(
-      'https',
-      () =>
-        new Response(
-          `<!doctype html><meta charset="utf-8"><title>Test form</title>
-    <style>input{display:block;width:300px;height:42px;margin:18px;}</style>
-    <form onsubmit="event.preventDefault();document.body.dataset.submitted='yes'">
-      <input id="user" autocomplete="username">
-      <input id="secret" type="password" autocomplete="current-password">
-      <input id="payment" type="text" autocomplete="cc-number">
-      <input id="postcode" autocomplete="shipping postal-code">
-      <input id="street" autocomplete="shipping street-address">
-      <button>Submit test</button>
-    </form>`,
-          { headers: { 'content-type': 'text/html' } },
-        ),
-    )
-  }, id)
-}
 async function chooseField(d: Desktop, id = 'secret', label = 'Select password') {
   const wait = d.app.waitForEvent('window', { timeout: 6500 })
   void wait.catch(() => {})
@@ -554,24 +532,6 @@ test('street address line breaks survive in a text area and region menus require
   expect(await d.guest('document.getElementById("single").value')).toBe('20 Sample Street, Unit 3')
 })
 
-async function fieldLabels(d: Desktop, id: string) {
-  await d.app.evaluate(({ Menu }) => {
-    const type = Menu as typeof Menu & { fieldLabels?: string[] }
-    delete type.fieldLabels
-    const popup = Menu.prototype.popup
-    Menu.prototype.popup = function (options) {
-      Menu.prototype.popup = popup
-      type.fieldLabels = this.items.map((row) => row.label)
-      options?.callback?.()
-    }
-  })
-  await d.guestClick('#' + id, [], undefined, 'right')
-  const result = () =>
-    d.app.evaluate(({ Menu }) => (Menu as typeof Menu & { fieldLabels?: string[] }).fieldLabels)
-  await expect.poll(result).toBeDefined()
-  return result()
-}
-
 test('changing a Profile filling preference removes just that field action on an already open page', async ({
   desktop: d,
 }) => {
@@ -779,4 +739,173 @@ test('locking a fill chooser clears an unfinished passphrase before the Profile 
   await d.app.evaluate(({ powerMonitor }) => powerMonitor.emit('suspend'))
   await expect(chooser.locator('.matches')).toHaveCount(0)
   await expect.poll(empty).toBe(true)
+})
+
+test('the legacy autofill extension switch writes both choices together and only clears its own value', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const panel = await installNotebook(d, {
+    search: ['privacy'],
+    worker: `
+      const services = chrome.privacy.services
+      const combined = services.autofillEnabled
+      const events = []
+      const settings = [services.autofillCreditCardEnabled, services.autofillAddressEnabled, combined]
+      settings.forEach((s, i) => s?.onChange.addListener(val => events.push([i, val.value])))
+      chrome.runtime.onMessage.addListener((message, sender, send) => {
+        if (message === 'events') { send(events.splice(0)); return }
+        if (!combined) { send('missing autofillEnabled'); return }
+        combined.set({value: message}, () => send(chrome.runtime.lastError?.message || 'done'))
+        return true
+      })
+    `,
+  })
+  const window = await d.app.browserWindow(panel)
+  await window.evaluate((w) => w.hide())
+  await window.dispose()
+  const id = await panel.evaluate(() => chrome.runtime.id)
+  const set = (value: boolean) => panel.evaluate((v) => chrome.runtime.sendMessage(v), value)
+  const events = () => panel.evaluate(() => chrome.runtime.sendMessage('events'))
+  const status = () =>
+    panel.evaluate(async () => {
+      const services = chrome.privacy.services
+      return Promise.all([
+        services.autofillEnabled.get({}),
+        services.autofillAddressEnabled.get({}),
+        services.autofillCreditCardEnabled.get({}),
+      ])
+    })
+  const off = { value: false, levelOfControl: 'controlled_by_this_extension' }
+  const enabled = { value: true, levelOfControl: 'controlled_by_this_extension' }
+  const free = { value: true, levelOfControl: 'controllable_by_this_extension' }
+  await focusNativeWindow(d, d.page)
+  expect(await set(false)).toContain('Allow privacy settings')
+  await d.open('arc://extensions/?id=' + id)
+  const grant = d.page.getByRole('switch', { name: 'Allow privacy settings' })
+  await grant.click()
+  await expect(grant).toBeChecked()
+  expect(await status()).toEqual([free, free, free])
+  expect(await set(false)).toBe('done')
+  expect(await status()).toEqual([off, off, off])
+  expect(await events()).toEqual([
+    [0, false],
+    [1, false],
+    [2, false],
+  ])
+  await panel.evaluate(() => chrome.privacy.services.autofillCreditCardEnabled.set({ value: true }))
+  expect(await status()).toEqual([off, off, enabled])
+  // Setting the same value again must reapply the two independent choices.
+  await panel.evaluate(() => chrome.privacy.services.autofillEnabled.set({ value: false }))
+  expect(await status()).toEqual([off, off, off])
+  await panel.evaluate(() => chrome.privacy.services.autofillEnabled.clear({}))
+  expect(await status()).toEqual([free, off, off])
+  expect(await events()).toEqual([
+    [0, true],
+    [0, false],
+    [2, true],
+  ])
+  await panel.evaluate(() => chrome.privacy.services.autofillAddressEnabled.clear({}))
+  await d.open('arc://settings/addresses')
+  const toggle = d.page.getByRole('switch', { name: 'Offer to fill addresses' })
+  await expect(toggle).toBeEnabled()
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  const disabled = { ...free, value: false }
+  await expect.poll(status).toEqual([free, disabled, off])
+  // An address preference must also prevent a partial write to cards.
+  expect(await set(true)).toContain('cannot turn it on')
+  expect(await status()).toEqual([free, disabled, off])
+  await expect(
+    panel.evaluate(() =>
+      chrome.privacy.services.autofillEnabled.clear({ scope: 'incognito_session_only' }),
+    ),
+  ).rejects.toThrow(/regular Profile/)
+  expect((await d.snapshot()).profiles[0].disabledFill).toEqual(['addresses'])
+})
+
+test('an extension can exclude one site from autofill without seeing the Profile’s other sites', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const data = await d.snapshot()
+  const id = data.profiles[0].id
+  data.profiles[0].fillBlocks = { 'https://personal.example.test': ['cards'] }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const panel = await installNotebook(d, {
+    search: ['privacy'],
+    worker: `
+      const setting = chrome.privacy.services.autofillSettings
+      const events = []
+      setting?.onChange.addListener(value => events.push(value))
+      chrome.runtime.onMessage.addListener((message, sender, send) => {
+        if (!setting) { send('missing autofillSettings'); return }
+        if (message === 'events') { send(events); return }
+        const reply = v => send(chrome.runtime.lastError?.message || v || 'ok')
+        if (message === 'get') setting.get({}, reply)
+        else if (message === 'clear') setting.clear({}, reply)
+        else setting.set({value: message}, reply)
+        return true
+      })
+    `,
+  })
+  const options = await d.app.browserWindow(panel)
+  await options.evaluate((w) => w.hide())
+  await options.dispose()
+  const extension = await panel.evaluate(() => chrome.runtime.id)
+  const ask = (message: unknown) => panel.evaluate((m) => chrome.runtime.sendMessage(m), message)
+  const rule = { urlPattern: 'https://[*.]forms.example.test', blockedTypes: ['contact_info'] }
+  const free = { value: [], levelOfControl: 'controllable_by_this_extension' }
+  const owned = { value: [rule], levelOfControl: 'controlled_by_this_extension' }
+  await focusNativeWindow(d, d.page)
+  expect(await ask('get')).toContain('Allow privacy settings')
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { profileId, id, op: 'grantPrivacy' }),
+    { profileId: id, id: extension },
+  )
+  expect(await ask('get')).toEqual(free)
+  await mockForms(d)
+  const url = 'https://order.forms.example.test/checkout'
+  await d.open(url)
+  await d.ready('Test form')
+  expect(await fieldLabels(d, 'postcode')).toContain('Fill Postal code…')
+  expect(await ask([rule])).toBe('ok')
+  expect(await ask('get')).toEqual(owned)
+  expect(await ask('events')).toEqual([owned])
+  expect(await fieldLabels(d, 'postcode')).not.toContain('Fill Postal code…')
+  expect(await fieldLabels(d, 'payment')).toContain('Fill Card Number…')
+  expect(await fieldLabels(d, 'secret')).toContain('Select password')
+  expect(await ask([{ ...rule, urlPattern: 'https://*.test' }])).toMatch(/autofill rule/)
+  expect(await ask('get')).toEqual(owned)
+  await d.open('arc://settings/addresses')
+  const rows = d.page.getByRole('group', { name: 'Sites blocked from address autofill' })
+  await expect(rows).toContainText('https://[*.]forms.example.test:*')
+  await expect(rows.getByRole('img', { name: 'Controlled by Notebook' })).toBeVisible()
+  await expect(rows.getByRole('button', { name: /Remove/ })).toHaveCount(0)
+  await d.snap(info.outputPath('extension-site-fill.png'))
+  expect(await ask('clear')).toBe('ok')
+  await expect(rows).toHaveCount(0)
+  expect(await ask('events')).toEqual([owned, free])
+  await d.open('https://personal.example.test/')
+  await d.ready('Test form')
+  expect(await fieldLabels(d, 'postcode')).toContain('Fill Postal code…')
+  expect(await fieldLabels(d, 'payment')).not.toContain('Fill Card Number…')
+  expect(await ask('get')).toEqual(free)
+  await panel.evaluate(async () => {
+    const api = chrome.privacy.services as typeof chrome.privacy.services & {
+      autofillSettings: chrome.types.ChromeSetting
+    }
+    await api.autofillSettings.set({ value: [{ urlPattern: '*', blockedTypes: ['all'] }] })
+  })
+  expect(await fieldLabels(d, 'postcode')).not.toContain('Fill Postal code…')
+  expect(await fieldLabels(d, 'secret')).toContain('Select password')
+  await d.page.evaluate(
+    ({ profileId, id }) => window.arc.request('extensions', { profileId, id, op: 'revokePrivacy' }),
+    { profileId: id, id: extension },
+  )
+  expect(await fieldLabels(d, 'postcode')).toContain('Fill Postal code…')
+  expect(await fieldLabels(d, 'payment')).not.toContain('Fill Card Number…')
+  expect(await ask('get')).toContain('Allow privacy settings')
 })

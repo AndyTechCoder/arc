@@ -935,13 +935,13 @@ test('Peek controls lift a point on hover, keep their fill and compress only on 
   await expect(p.locator('.page-frame.visible.peek')).toBeVisible()
 })
 
-function holdPeekSpring() {
+function holdPeekSpring(at: number) {
   const animate = Element.prototype.animate
   Element.prototype.animate = function (...args) {
     const run = animate.apply(this, args)
     if (run.id.startsWith('peek-')) {
       run.pause()
-      run.currentTime = 340
+      run.currentTime = at
     }
     return run
   }
@@ -956,7 +956,7 @@ test('a Peek replaces a stalled first frame and releases its still when live upd
   await d.ready('Hotel de Russie')
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'no-preference' })
-  await p.evaluate(holdPeekSpring)
+  await p.evaluate(holdPeekSpring, 340)
   // Hold a single real video frame while changing the document. Nothing
   // ends the live track or reports an error when the compositor stalls.
   await p.evaluate(() => {
@@ -1015,7 +1015,7 @@ test('the native page stays clipped to an unfinished Peek even when the spring i
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   // Near the end of the spring, the transformed viewport is less than
   // a point from its layout size. Its clip and shadow are still moving.
-  await p.evaluate(holdPeekSpring)
+  await p.evaluate(holdPeekSpring, 340)
   await d.guestClick('#link', ['shift'])
   await d.ready('Italian Gardens')
   const shadow = p.locator('.peek-motion-shadow')
@@ -1159,4 +1159,79 @@ test('Add To Split keeps the pin available for another automatic Peek after clos
   await follow()
   await expect(peek).toBeVisible()
   expect((await d.snapshot()).spaces[0].activeId).toBe(pinId)
+})
+
+test('Peek lifts all four painted link edges at 90% page zoom', async ({ desktop: d }, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const scale = await p.evaluate(() => devicePixelRatio)
+  await d.guestKey('-', [primary])
+  await expect.poll(() => d.guest<number>('devicePixelRatio')).toBeCloseTo(scale * 0.9, 3)
+  await d.guest(
+    `document.body.innerHTML='<a id="link" href="/next" style="position:fixed;left:125.94px;top:93.7px;width:128.19px;height:31.5px;margin:0;padding:0;border:0;border-radius:0;background:#ff006c"></a>';true`,
+  )
+  const view = (await p.locator('.page-frame.active webview').boundingBox())!
+  // Measure the actual paint, including any fractional site zoom. The
+  // window compositor can resample one row before the page goes live.
+  await d.snap(info.outputPath('link-at-90.png'))
+  const guestId = await p
+    .locator('.page-frame.active webview')
+    .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  const ink = await d.app.evaluate(async ({ webContents }, id) => {
+    const shot = await webContents.fromId(id)!.capturePage(undefined, { stayHidden: true })
+    const { width, height } = shot.getSize()
+    const bgra = shot.toBitmap()
+    let x = width,
+      y = height,
+      right = 0,
+      bottom = 0
+    for (let i = 0; i < height * width; i++) {
+      if (bgra[4 * i + 2] < 236 || bgra[4 * i + 1] > 28 || bgra[4 * i] > 130 || bgra[4 * i] < 85)
+        continue
+      x = Math.min(x, i % width)
+      y = Math.min(y, Math.floor(i / width))
+      right = Math.max(right, (i % width) + 1)
+      bottom = Math.max(bottom, Math.floor(i / width) + 1)
+    }
+    return { width, x, y, right, bottom }
+  }, guestId)
+  expect(ink.width).toBe(Math.round(view.width * scale))
+  expect(ink.right - ink.x).toBeGreaterThan(100 * scale)
+  await p.evaluate(holdPeekSpring, 0)
+  await d.guestClick('#link', ['shift'])
+  const pic = p.locator('.peek-picture')
+  for (const ms of [0, 260]) {
+    await expect(pic).toBeAttached()
+    const sample = await pic.evaluate(async (image: HTMLImageElement, ms) => {
+      await image.decode()
+      for (const motion of document.getAnimations())
+        if (motion.id.startsWith('peek-')) motion.currentTime = ms
+      const { left, top, right, bottom } = image.getBoundingClientRect()
+      const c = document.createElement('canvas').getContext('2d')!
+      const width = (c.canvas.width = image.naturalWidth)
+      const height = (c.canvas.height = image.naturalHeight)
+      c.drawImage(image, 0, 0)
+      const rgba = c.getImageData(0, 0, width, height).data
+      // Even one column of the surrounding paper would be visible.
+      const paper = rgba.some((v, i) => i % 4 === 1 && v > 28)
+      return { left, top, right, bottom, width, height, paper }
+    }, ms)
+    expect(sample).toMatchObject({ width: ink.right - ink.x, height: ink.bottom - ink.y, paper: false })
+    expect(
+      [sample.left - view.x, sample.top - view.y, sample.right - view.x, sample.bottom - view.y].map(
+        (v) => Math.round(v * scale),
+      ),
+    ).toEqual([ink.x, ink.y, ink.right, ink.bottom])
+    await p.evaluate(() => {
+      for (const motion of document.getAnimations()) if (motion.id.startsWith('peek-')) motion.finish()
+    })
+    await expect(pic).toHaveCount(0)
+    if (!ms) {
+      await d.ready('Italian Gardens')
+      await d.guestKey('Escape')
+    }
+  }
 })

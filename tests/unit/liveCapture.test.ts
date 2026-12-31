@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { captureLayout, fitCapture, liveFrame, validLayout } from '../../src/shared/capture'
+import { captureLayout, fitCapture, liveFrame, pixelCrop, validLayout } from '../../src/shared/capture'
 
 test('capture requests preserve CSS coordinates across zoom, centered image lifts and window sizes', () => {
   const viewport = { width: 800, height: 500 }
@@ -70,4 +70,32 @@ test('a resized Capture fits the frozen page and crop together without changing 
   })
   assert.deepEqual(captureLayout(live, page, crop), saved)
   assert.deepEqual(saved?.rect, { x: 140, y: 280, width: 1280, height: 440 })
+})
+
+test('live cards use both edges of the original selection on every backing surface', () => {
+  const layout = {
+    viewport: { width: 4000, height: 4000 },
+    scroll: { x: 0, y: 0 },
+    rect: { x: 226.7, y: 167.4, width: 230.7, height: 57.35 },
+  }
+  const { width, height, ratio, crop } = liveFrame(layout)
+  assert.equal(ratio, 0.5)
+  assert.deepEqual(crop, { x: 113, y: 84, width: 116, height: 28 })
+  assert.deepEqual(
+    pixelCrop(layout.rect, { width: width * 2, height: height * 2 }, ratio * 2, ratio * 2),
+    { x: 227, y: 167, width: 230, height: 58 },
+  )
+  const page = { width: 1280, height: 960 }
+  assert.deepEqual(pixelCrop({ x: 0.201, y: 0.201, width: 0.301, height: 0.301 }, page), {
+    x: 257,
+    y: 193,
+    width: 386,
+    height: 289,
+  })
+  assert.deepEqual(pixelCrop({ x: 1279.8, y: 959.8, width: 1, height: 1 }, page, 1, 1), {
+    x: 1279,
+    y: 959,
+    width: 1,
+    height: 1,
+  })
 })

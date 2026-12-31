@@ -1,5 +1,13 @@
 import type { Extension, Session } from 'electron'
 import {
+  extensionFillBlocks,
+  siteBlocksFill,
+  type FillBlocks,
+  type FillCategory,
+  type ExtensionFillRule,
+} from '../shared/fillBlocks'
+import {
+  autofillKeys,
   isPrivacyKey,
   isRestriction,
   privacyApproval,
@@ -40,6 +48,7 @@ type Controls = {
   change: (id: string, op: Approval) => void
   rtc: () => ReturnType<typeof rtcState>
   restricted: (key: PrivacyKey) => boolean
+  excludesFill: (url: string, category: FillCategory) => boolean
   restrictedBy: (id: string) => PrivacyKey[]
 }
 const controls = new WeakMap<Session, Controls>()
@@ -81,6 +90,19 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
   const installed = new Map(ses.extensions.getAllExtensions().map((ext) => [ext.id, ext]))
   const find = (ext: Identity) => grants.find((row) => same(row, ext))
   let active: Grant[] = []
+  const siteLimits = new WeakMap<ExtensionFillRule[], FillBlocks>()
+  function excludesFill(url: string, category: FillCategory) {
+    return active.some((row) => {
+      const rules = row.values.autofillSettings
+      if (!row.fillControl || !rules?.length) return false
+      let blocks = siteLimits.get(rules)
+      if (!blocks) {
+        blocks = extensionFillBlocks(rules)
+        siteLimits.set(rules, blocks)
+      }
+      return siteBlocksFill(blocks, url, category)
+    })
+  }
   const before = new Map<PrivacyKey, ReturnType<typeof privacyState>>()
   const restricted = (field: PrivacyKey) =>
     active.some((row) => isRestriction(field, row.values[field]) && !privacyApproval(row, field))
@@ -181,6 +203,7 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
     rtc: () => rtcState(profile() ?? {}, active),
     change,
     restricted,
+    excludesFill,
     // Settings must name the extension that has control, even when
     // several set the same restriction and are listed alphabetically.
     restrictedBy: (id) =>
@@ -205,6 +228,14 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
     if (active.length) refresh(false)
   })
 
+  function commit(ext: Extension, values: PrivacyChoice['values']) {
+    if (declares(ext)) save(grants.map((row) => (same(row, ext) ? { ...row, values } : row)))
+    else {
+      optional!.setPrivacy(ext, values)
+      refresh(false)
+    }
+  }
+
   for (const action of ['get', 'set', 'clear'] as const) {
     addExtensionMethod(ses, 'privacy.' + action, (ext, field, input) => {
       const loaded = ses.extensions.getExtension(ext.id)
@@ -215,17 +246,46 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
         )
       const base = profile()
       if (!base) throw Error('This Profile is no longer available.')
-      if (!isPrivacyKey(field)) throw Error('Unsupported privacy setting.')
+      if (field !== 'autofillSettings' && !isPrivacyKey(field))
+        throw Error('Unsupported privacy setting.')
       const missing = privacyApproval(grant, field)
       if (missing) throw Error('Allow ' + missing + ' in Extensions → Details first.')
       const value = privacyEdit(action, input, field)
+      if (field === 'autofillSettings') {
+        // Each extension can inspect and release only the rules it wrote.
+        // Never send the user's exception list or other extensions' sites.
+        const details = (rules: ExtensionFillRule[] | undefined) => ({
+          value: rules ?? [],
+          levelOfControl: rules ? 'controlled_by_this_extension' : 'controllable_by_this_extension',
+        })
+        const previous = grant.values.autofillSettings
+        if (action === 'get') return details(previous)
+        if (value !== undefined && !Array.isArray(value)) throw Error('Expected autofill rules.')
+        if (JSON.stringify(value) === JSON.stringify(previous)) return
+        const values = { ...grant.values }
+        if (value) values.autofillSettings = value
+        else delete values.autofillSettings
+        commit(loaded, values)
+        try {
+          router!.sendEvent(ext.id, 'privacy.autofillSettings.onChange', details(value))
+        } catch {
+          // A stopped worker can read its rules the next time it runs.
+        }
+        return
+      }
       if (action === 'get') return privacyDetails(privacyState(base, active, field), ext.id)
+      // A set on the legacy API writes all three preferences. Check
+      // the complete change before saving any of it. A clear only
+      // releases the named preference, even after a combined write.
+      const fields = field === 'autofillEnabled' && value !== undefined ? autofillKeys : [field]
       if (value !== undefined) {
         const others = active.filter((row) => row.id !== ext.id)
         if (
           typeof value === 'boolean' &&
-          !isRestriction(field, value) &&
-          isRestriction(field, privacyState(base, others, field).value)
+          fields.some(
+            (key) =>
+              !isRestriction(key, value) && isRestriction(key, privacyState(base, others, key).value),
+          )
         ) {
           if (field === 'doNotTrackEnabled')
             throw Error('An extension cannot turn off Do Not Track for this Profile.')
@@ -237,16 +297,14 @@ export function bindExtensionPrivacy(ses: Session, ctx: WindowContext, profileId
         )
           throw Error('An extension cannot weaken this Profile’s WebRTC routing restriction.')
       }
-      if (grant.values[field] === value) return
+      if (fields.every((key) => grant.values[key] === value)) return
       const values = { ...grant.values }
       if (value === undefined) delete values[field]
       else if (field === 'webRTCIPHandlingPolicy' && typeof value === 'string') values[field] = value
-      else if (field !== 'webRTCIPHandlingPolicy' && typeof value === 'boolean') values[field] = value
-      if (declares(loaded)) save(grants.map((row) => (same(row, ext) ? { ...row, values } : row)))
-      else {
-        optional!.setPrivacy(loaded, values)
-        refresh(false)
+      else if (typeof value === 'boolean') {
+        for (const key of fields) if (key !== 'webRTCIPHandlingPolicy') values[key] = value
       }
+      commit(loaded, values)
       return undefined
     })
   }

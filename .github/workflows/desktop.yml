@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Retina History addresses after switching from Arc
+      - name: Verify Retina History and Peek, nested capture and Profile autofill exclusions
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test barRetina5109.spec.ts commandPaint.spec.ts -g 'measure New Tab selection|Retina New Tab lines|Retina address|Retina Command|New Tab caret|Retina grid' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test barRetina5109.spec.ts commandPaint.spec.ts arcSwitch.spec.ts savedData.spec.ts extensionPrivacy.spec.ts peek.spec.ts pageZoom.spec.ts frameMenu.spec.ts pageMenu.spec.ts liveCapture.spec.ts -g 'measure New Tab selection|Retina New Tab lines|Retina address|Retina Command|New Tab caret|Retina grid|reviewing saved sidebars|Switch preserves address and payment exclusions|Profile filling preference|extension autofill|legacy autofill|extension restriction|earlier privacy approvals keep|extension can exclude one site|a host shares zoom|Peek follows the measured springs|Peek lifts all four|Capture Image keeps all four|a frame menu acts|a Live Capture' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

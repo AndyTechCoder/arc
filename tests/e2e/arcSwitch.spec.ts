@@ -55,6 +55,7 @@ import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { test, expect, mod, primary, type Desktop } from './browser'
 import { withSyntheticLocation } from './locationFixture'
+import { fieldLabels, mockForms } from './formFixture'
 
 export async function folderPicker(d: Desktop, path: string) {
   await d.app.evaluate(({ dialog }, root) => {
@@ -2877,6 +2878,15 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
   const recent = 'StorableSidebar.2026-12-20-10-44-13-013.json'
   const broken = 'StorableSidebar.2026-12-18-11-40-17-221.json'
   const older = 'StorableSidebar.2026-12-02-13-12-42-812.json'
+  // A changed page with today's ID must not take precedence over a
+  // Profile's local favicon for the URL saved in the selected version.
+  const { historyIcon, saved } = addWebsiteIcons(root)
+  const folder = join(root, 'SidebarItemsFaviconCache')
+  await mkdir(folder)
+  const key = createHash('md5').update('favorite').digest('hex')
+  const iconPath = join(folder, key + '.png')
+  const cached = Buffer.from(historyIcon.split(',')[1], 'base64')
+  await writeFile(iconPath, cached)
   const target = original.replace('Fieldwork', 'Winter journal')
   await writeFile(join(root, recent), original)
   await writeFile(join(root, broken), '{')
@@ -2930,6 +2940,12 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
   const data = await d.snapshot()
   const space = data.spaces.find((s) => s.name === 'Winter journal')!
   expect(space.theme.colors).toEqual(['#f7a342', '#69b3de'])
+  const owner = data.profiles.find((profile) => profile.id === space.profileId)!
+  expect(data.items[owner.favorites[0]]).toMatchObject({
+    kind: 'tab',
+    pages: [{ favicon: saved }],
+  })
+  expect(await readFile(iconPath)).toEqual(cached)
   expect(data.spaces.some((s) => s.name === 'Fieldwork')).toBe(false)
   const history = await d.page.evaluate(
     (profileId) => window.arc.request('history', { profileId, query: 'Botanico' }),
@@ -8813,4 +8829,90 @@ test('Switch restores exact Archive website icons across restart only inside the
   await expect(mark).toHaveAttribute('src', historyIcon)
   await expect.poll(() => mark.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(32)
   await d.snap(info.outputPath('switch-archive-site-icon.png'))
+})
+
+test('Switch preserves address and payment exclusions by site and Profile across restart', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const prefs = join(root, 'User Data/Default/Preferences')
+  const original = JSON.stringify({
+    autofill: {
+      types_blocked: [
+        { url_pattern: 'https://[*.]forms.example.test', blocked_types: ['contact_info'] },
+        { url_pattern: 'pay.example.test', blocked_types: ['payments'] },
+        { url_pattern: 'https://both.example.test:443/*', blocked_types: ['all'] },
+      ],
+    },
+  })
+  await writeFile(prefs, original)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const state = await d.snapshot()
+  const home = state.spaces.find((space) => space.name === 'Fieldwork')!.profileId
+  const studio = state.spaces.find((space) => space.name === 'Client work')!.profileId
+  await mockForms(d, home)
+  await mockForms(d, studio)
+  const show = async (space: string) => {
+    const button = d.page.getByRole('button', { name: 'Switch to ' + space, exact: true })
+    if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+  }
+  const check = async (site: string, address: boolean, payment: boolean, profileId = home) => {
+    const url = 'https://' + site + '/checkout'
+    await d.open(url)
+    await d.ready('Test form')
+    // Both Profiles load the same form. In Studio, Chromium and the browser
+    // must agree on the imported 90% scale before targeting the fields.
+    const view = d.page.locator('.page-frame.active webview').first()
+    const scale = profileId === studio ? 0.9 : 1
+    const ratio = await d.page.evaluate(() => devicePixelRatio)
+    await expect.poll(() => d.guest('location.href')).toBe(url)
+    await expect.poll(() => d.guest('devicePixelRatio')).toBeCloseTo(scale * ratio, 3)
+    await expect
+      .poll(() => view.evaluate((v: Electron.WebviewTag) => v.getZoomFactor()))
+      .toBeCloseTo(scale, 3)
+    const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+    expect(
+      await d.app.evaluate(
+        ({ webContents, session }, { id, profileId }) =>
+          webContents.fromId(id)?.session === session.fromPartition('persist:arc-' + profileId),
+        { id, profileId },
+      ),
+    ).toBe(true)
+    const offers = async (field: string, label: string, allowed: boolean) => {
+      const labels = await fieldLabels(d, field)
+      expect(labels).not.toContain('Reload')
+      if (allowed) expect(labels).toContain(label)
+      else expect(labels).not.toContain(label)
+    }
+    await offers('postcode', 'Fill Postal code…', address)
+    await offers('payment', 'Fill Card Number…', payment)
+    await offers('secret', 'Select password', true)
+  }
+  await show('Fieldwork')
+  await check('shop.forms.example.test', false, true)
+  await check('pay.example.test', true, false)
+  await check('both.example.test', false, false)
+  await d.open('arc://settings/addresses')
+  const list = d.page.getByRole('group', { name: 'Sites blocked from address autofill' })
+  await expect(list.getByText('https://[*.]forms.example.test:*', { exact: true })).toBeVisible()
+  await expect(list).not.toContainText('pay.example.test')
+  await d.snap(info.outputPath('switch-autofill-sites.png'))
+  await list.getByRole('button', { name: 'Remove https://both.example.test', exact: true }).click()
+  await expect(list).not.toContainText('both.example.test')
+  await check('both.example.test', true, false)
+  await show('Client work')
+  await check('shop.forms.example.test', true, true, studio)
+  expect(await readFile(prefs, 'utf8')).toBe(original)
 })

@@ -529,6 +529,10 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       break
     case 'zoom':
       g.setZoomFactor(action.value)
+      // A load or title event can already be on its way with the old
+      // factor, overwriting the renderer's optimistic value. Send the
+      // applied zoom after it so future page coordinates agree with Chromium.
+      page.notify('zoom-updated')
       break
     case 'resetPinch':
       // Clamp the visual viewport of this view only. Page zoom and its

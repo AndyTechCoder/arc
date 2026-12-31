@@ -300,3 +300,67 @@ test('Do Not Track requires separate approval and an opt-out wins regardless of 
   assert.throws(() => privacyEdit('set', { value: 1 }, key))
   assert.throws(() => privacyEdit('clear', { scope: 'incognito_persistent' }, key))
 })
+
+test('the legacy autofill preference has independent state and requires the same approval as both categories', () => {
+  const key = 'autofillEnabled'
+  const earlier = { id: 'existing', grantedAt: 1, values: { [key]: false } }
+  assert.equal(isPrivacyKey(key), true)
+  assert.equal(privacyApproval(earlier, key), 'autofill controls')
+  assert.equal(validPrivacyChoice(earlier), false)
+  assert.deepEqual(privacyState({}, [earlier], key), { value: true })
+  const approved = { ...earlier, fillControl: true as const }
+  assert.equal(validPrivacyChoice(approved), true)
+  assert.deepEqual(privacyState({}, [approved], key), { value: false, owner: 'existing' })
+  for (const section of ['autofillCreditCardEnabled', 'autofillAddressEnabled'] as const) {
+    // Separate controls can be released without clearing the combined setting.
+    assert.deepEqual(privacyState({}, [approved], section), { value: true })
+  }
+  assert.deepEqual(privacyState({ disabledFill: ['addresses', 'cards'] }, [], key), { value: true })
+  assert.throws(() => privacyEdit('set', { value: 'false' }, key), /boolean/)
+  assert.throws(() => privacyEdit('get', { incognito: true }, key), /Incognito/)
+})
+
+test('site autofill preferences require the filling approval and reject malformed changes as one list', () => {
+  const key = 'autofillSettings'
+  const first = { urlPattern: 'https://[*.]shop.example', blockedTypes: ['payments', 'contact_info'] }
+  const value = [first, { urlPattern: '*', blockedTypes: ['identity_docs', 'travel'] }]
+  const earlier = { grantedAt: 1, values: { [key]: value } }
+  assert.equal(privacyApproval(earlier, key), 'autofill controls')
+  assert.equal(validPrivacyChoice(earlier), false)
+  const approved = { ...earlier, fillControl: true as const }
+  assert.equal(validPrivacyChoice(approved), true)
+  assert.deepEqual(privacyEdit('set', { value }, key), value)
+  assert.deepEqual(privacyEdit('set', { value: [], scope: 'regular_only' }, key), [])
+  assert.equal(privacyEdit('clear', {}, key), undefined)
+  assert.throws(() => privacyEdit('clear', { scope: 'incognito_session_only' }, key), /regular Profile/)
+  assert.throws(() => privacyEdit('get', { incognito: true }, key), /Incognito/)
+  for (const bad of [
+    false,
+    null,
+    {},
+    'default',
+    Array(1001).fill(first),
+    Array(128).fill({
+      urlPattern: 'https://shop.example',
+      blockedTypes: Array(64).fill('identity_docs'),
+    }),
+    ...[
+      null,
+      undefined,
+      {},
+      { ...first, extra: true },
+      { ...first, urlPattern: 'https://*.example' },
+      { ...first, urlPattern: 'https://name@shop.example' },
+      { ...first, urlPattern: 'https://shop.example/order' },
+      { ...first, blockedTypes: [null] },
+      { ...first, blockedTypes: ['passwords'] },
+      { ...first, blockedTypes: Array(65).fill('all') },
+    ].map((item) => [first, item]),
+  ]) {
+    assert.throws(() => privacyEdit('set', { value: bad }, key), /autofill rule/)
+    assert.equal(
+      validPrivacyChoice({ ...approved, values: JSON.parse(JSON.stringify({ [key]: bad })) }),
+      false,
+    )
+  }
+})

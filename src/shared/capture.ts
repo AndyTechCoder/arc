@@ -49,6 +49,21 @@ export function scaleBox(box: Box, w: number, h: number): Box {
   return { x: box.x * w, y: box.y * h, width: box.width * w, height: box.height * h }
 }
 
+// Round the painted edges independently. A width rounded before adding
+// the origin can lose one column or pull in the page beside the image.
+export function pixelCrop(
+  rect: Box,
+  bitmap: Pick<Box, 'width' | 'height'>,
+  scaleX = bitmap.width,
+  scaleY = bitmap.height,
+): Box {
+  const x = Math.max(0, Math.min(bitmap.width - 1, Math.round(rect.x * scaleX)))
+  const y = Math.max(0, Math.min(bitmap.height - 1, Math.round(rect.y * scaleY)))
+  const right = Math.min(bitmap.width, Math.round((rect.x + rect.width) * scaleX))
+  const bottom = Math.min(bitmap.height, Math.round((rect.y + rect.height) * scaleY))
+  return { x, y, width: Math.max(1, right - x), height: Math.max(1, bottom - y) }
+}
+
 // Prefer a well-defined image or block. Text runs, full-page wrappers and
 // tiny buttons should yield to the nearest useful group on the page.
 export function scoreBox(
@@ -227,11 +242,7 @@ export function liveFrame(layout: CaptureLayout) {
   )
   const width = Math.max(1, Math.round(viewport.width * ratio))
   const height = Math.max(1, Math.round(viewport.height * ratio))
-  const x = Math.min(width - 1, Math.round(rect.x * ratio)),
-    y = Math.min(height - 1, Math.round(rect.y * ratio))
-  const w = Math.max(1, Math.min(width - x, Math.round(rect.width * ratio)))
-  const h = Math.max(1, Math.min(height - y, Math.round(rect.height * ratio)))
-  return { width, height, ratio, crop: { x, y, width: w, height: h } }
+  return { width, height, ratio, crop: pixelCrop(rect, { width, height }, ratio, ratio) }
 }
 
 export type LiveRequest =

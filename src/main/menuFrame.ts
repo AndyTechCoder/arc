@@ -55,14 +55,29 @@ function frameRect(point: Point, view: Box) {
     el = child
   }
   if (!(el instanceof HTMLIFrameElement || el instanceof HTMLFrameElement)) return
+  // clientWidth and offsetWidth round independently. After page zoom a
+  // 4px border can be 3.63636 CSS pixels, and the next frame's innerWidth
+  // may round the content box in the opposite direction. Keep the layout
+  // size alongside the transformed rectangle for the next projection.
   const rect = el.getBoundingClientRect()
-  const dx = rect.width / el.offsetWidth / view.width
-  const dy = rect.height / el.offsetHeight / view.height
+  const style = getComputedStyle(el)
+  const inset = (border: string, padding: string) => parseFloat(border) + parseFloat(padding)
+  const left = inset(style.borderLeftWidth, style.paddingLeft)
+  const top = inset(style.borderTopWidth, style.paddingTop)
+  const edgesX = left + inset(style.borderRightWidth, style.paddingRight)
+  const edgesY = top + inset(style.borderBottomWidth, style.paddingBottom)
+  const borderBox = style.boxSizing === 'border-box'
+  const contentWidth = parseFloat(style.width) - (borderBox ? edgesX : 0)
+  const contentHeight = parseFloat(style.height) - (borderBox ? edgesY : 0)
+  const dx = rect.width / (contentWidth + edgesX) / view.width
+  const dy = rect.height / (contentHeight + edgesY) / view.height
   return {
-    x: (rect.x - view.x) / view.width + el.clientLeft * dx,
-    y: (rect.y - view.y) / view.height + el.clientTop * dy,
-    width: el.clientWidth * dx,
-    height: el.clientHeight * dy,
+    x: (rect.x - view.x) / view.width + left * dx,
+    y: (rect.y - view.y) / view.height + top * dy,
+    width: contentWidth * dx,
+    height: contentHeight * dy,
+    contentWidth,
+    contentHeight,
   }
 }
 
@@ -71,6 +86,7 @@ export async function menuFrame(
   frame: WebFrameMain,
   params: ContextMenuParams,
   bounds: Box,
+  layout: Pick<Box, 'width' | 'height'>,
 ) {
   const top = guest.mainFrame
   const parents: WebFrameMain[] = []
@@ -89,7 +105,7 @@ export async function menuFrame(
     clip = unit
   for (const ancestor of parents) {
     const rect = async (p: Point) => {
-      const code = `(${frameRect.toString()})(${JSON.stringify(p)},(${documentViewport.toString()})())`
+      const code = `(${frameRect.toString()})(${JSON.stringify(p)},(${documentViewport.toString()})(${JSON.stringify(layout)}))`
       return ancestor === top
         ? guest.executeJavaScriptInIsolatedWorld(218, [{ code }])
         : ancestor.executeJavaScript(code)
@@ -100,12 +116,17 @@ export async function menuFrame(
       raw = await rect(point)
     }
     const box = checked(raw, point)
+    const { contentWidth, contentHeight } = raw
+    if (![contentWidth, contentHeight].every((v) => Number.isFinite(v) && v > 0 && v <= 1e7))
+      throw Error('Invalid frame size')
+    layout = { width: contentWidth, height: contentHeight }
     outer = projectBox(outer, box)
     clip = intersection(clip, outer)
     point = { x: (point.x - box.x) / box.width, y: (point.y - box.y) / box.height }
   }
   return {
     point,
+    layout,
     mediaBox(raw: unknown) {
       const media = intersection(clip, projectBox(outer, checked(raw, point)))
       if (media.width <= 0 || media.height <= 0) throw Error('No visible media')

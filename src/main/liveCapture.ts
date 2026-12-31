@@ -1,6 +1,12 @@
 import { BrowserWindow, type NativeImage } from 'electron'
 import type { Requests } from '../shared/bridge'
-import { liveFrame, validLayout, type CapturedViewport, type CaptureLayout } from '../shared/capture'
+import {
+  liveFrame,
+  pixelCrop,
+  validLayout,
+  type CapturedViewport,
+  type CaptureLayout,
+} from '../shared/capture'
 import { documentViewport } from '../shared/pageViewport'
 import { webURL } from '../shared/urls'
 import type { WindowContext } from './windows'
@@ -125,11 +131,16 @@ export function liveCapture(ctx: WindowContext, action: Requests['liveCapture'][
     nextFrame = now + 600
     const size = image.getSize()
     if (!size.width || !size.height) return
-    const x = Math.min(size.width - 1, Math.round((size.width * crop.x) / width))
-    const y = Math.min(size.height - 1, Math.round((size.height * crop.y) / height))
-    const w = Math.min(size.width - x, Math.max(1, Math.round((size.width * crop.width) / width)))
-    const h = Math.min(size.height - y, Math.max(1, Math.round((size.height * crop.height) / height)))
-    const region = image.crop({ x, y, width: w, height: h })
+    // Start from the original CSS edges on each paint. Reusing the
+    // integer hit box here would also magnify its rounding on Retina.
+    const pixels = pixelCrop(
+      layout.rect,
+      size,
+      (ratio * size.width) / width,
+      (ratio * size.height) / height,
+    )
+    const { width: w, height: h } = pixels
+    const region = image.crop(pixels)
     if (region.isEmpty()) return
     const small =
       Math.max(w, h) > 1600 ? region.resize(w > h ? { width: 1600 } : { height: 1600 }) : region
