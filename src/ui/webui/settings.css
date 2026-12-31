@@ -387,10 +387,16 @@
   transform: translate(calc(var(--ws-travel) + var(--ws-center)), -50%);
   background: var(--ws-bg);
 }
+/* The subpage fills the scroll area below the header. Its footer
+   belongs inside the surface, even when only one setting is visible. */
+.ws-column:has(> .ws-subpage) {
+  height: 100%;
+  padding-bottom: 0;
+}
 .ws-subpage {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  padding-bottom: 20px;
+  min-height: 100%;
+  border-radius: 0;
+  padding-bottom: 60px;
 }
 .ws-row.ws-toprow {
   min-height: 56px;
@@ -2501,6 +2507,9 @@
   opacity: 1;
   cursor: default;
 }
+.ws-stored-site .ws-exception-icon {
+  margin-right: 0;
+}
 .ws-stored-site::after {
   content: '';
   flex: 0 0 1px;
@@ -2585,7 +2594,74 @@
   .ws-stored-row[data-nested] {
     margin-left: 12px;
   }
-  .ws-stored-row[data-nested] .ws-default-favicon {
+  .ws-stored-row[data-nested] .ws-exception-icon {
+    display: none;
+  }
+}
+
+/* Short site-settings lists use Chromium's list-frame inset. Place
+   the values and the action in separate columns, including at 2x. */
+.ws-saved-sites {
+  margin: 0 20px 0 60px;
+  min-width: 0;
+  color: var(--ws-site-ink);
+}
+.ws-saved-sites > .ws-row {
+  min-height: 48px;
+  padding: 0;
+  line-height: 20px;
+}
+.ws-saved-sites > .ws-row + .ws-row {
+  border-top: 1px solid var(--ws-line);
+  min-height: 49px;
+}
+.ws-saved-sites .ws-row:has(.ws-detail) {
+  padding-block: 8px;
+}
+.ws-saved-sites .ws-name {
+  min-width: 0;
+}
+.ws-saved-sites .ws-name bdi {
+  display: block;
+}
+.ws-saved-sites .ws-exception-icon {
+  margin-right: 0;
+}
+.web-settings:is([data-route='content/pdfDocuments'], [data-route='handlers'])
+  .ws-subpage[data-permission-page]
+  > .ws-explanation:has(+ .ws-radios),
+.ws-subpage[data-permission-page] > .ws-explanation:has(+ .ws-zoom-levels) {
+  padding-bottom: 0;
+}
+.ws-zoom-value {
+  margin-right: 16px;
+  color: var(--ws-second);
+}
+.ws-zoom-empty {
+  display: block;
+  padding-top: 15px;
+}
+.ws-handler-group {
+  margin-top: 15px;
+}
+.web-settings .ws-subpage[data-permission-page] .ws-handler-group h3 {
+  color: var(--ws-second);
+  font-weight: 400;
+  margin-bottom: 15px;
+}
+@container web-settings (max-width:490px) {
+  .ws-saved-sites {
+    margin-left: 20px;
+  }
+  .ws-zoom-value {
+    margin-right: 0;
+  }
+}
+@container web-settings (max-width:340px) {
+  .ws-saved-sites .ws-row {
+    gap: 8px;
+  }
+  .ws-saved-sites .ws-exception-icon {
     display: none;
   }
 }

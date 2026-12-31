@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { BlockingControl, PictureControl } from './SiteControls'
-import { Download, PanelsTopLeft, X } from 'lucide-react'
+import { ZoomLevels } from './ZoomLevels'
 import { SiteIcon } from './SettingsIcons'
 import { SiteExceptionRow } from './SiteExceptionRow'
 import { SiteExceptionDialog, type ExceptionDraft } from './SiteExceptionDialog'
@@ -8,8 +8,6 @@ import { categories, description, permissionCategory, type Permission } from './
 import { CookieLink } from './ThirdPartyCookies'
 import { ProtocolHandlers } from './ProtocolHandlers'
 import { settingsPages } from '../../shared/browserSettings'
-import { activeBoost } from '../../shared/boost'
-import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
 import {
   changePresentation,
@@ -26,7 +24,6 @@ import {
 } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import { activeSiteBlocks, matchingBlocks } from '../../shared/sitePatterns'
-import { patchWorkspace, useUI } from '../store'
 import { siteBlockDeadline, siteEdit, useSiteRestrictions } from '../settings/Permissions'
 import { editProfile, Row, type SectionProps } from './Rows'
 
@@ -332,33 +329,30 @@ function pdfLabel(download?: boolean) {
 function PDFDocuments({ profile }: SectionProps) {
   return (
     <>
-      <p className="ws-explanation">
-        Sites sometimes publish PDFs, like documents, contracts, and forms
-      </p>
-      <h3>Default behavior</h3>
       <span className="ws-explanation">
-        Sites automatically follow this setting when you visit them.
+        Sites sometimes publish PDFs, like documents, contracts, and forms
       </span>
-      <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
-        {[true, false].map((download) => {
-          const Icon = download ? Download : PanelsTopLeft
-          return (
-            <label className="ws-row" key={String(download)}>
-              <input
-                type="radio"
-                name="pdf-documents"
-                checked={!!profile.downloadPDFs === download}
-                onChange={() =>
-                  editProfile(profile.id, (p) => {
-                    p.downloadPDFs = download
-                  })
-                }
-              />
-              <Icon size={20} aria-hidden />
-              {pdfLabel(download)}
-            </label>
-          )
-        })}
+      <h3>Default behavior</h3>
+      <span className="ws-explanation">Sites automatically follow this setting when you visit them</span>
+      <div className="ws-radios" role="radiogroup" aria-label="Default behavior" data-switch>
+        {[true, false].map((download) => (
+          <label className="ws-row" key={String(download)}>
+            <input
+              type="radio"
+              name="pdf-documents"
+              checked={!!profile.downloadPDFs === download}
+              onChange={() =>
+                editProfile(profile.id, (p) => {
+                  p.downloadPDFs = download
+                })
+              }
+            />
+            <span>
+              <SiteIcon name={download ? 'cr:download' : 'privacy:open-in-browser'} />
+              <span>{pdfLabel(download)}</span>
+            </span>
+          </label>
+        ))}
       </div>
     </>
   )
@@ -380,35 +374,9 @@ export function Permissions(props: SectionProps) {
         <CookieLink {...props} />
       </>
     )
-  const boosts = useUI((s) => (s.data.settings.boosts ? s.data.boosts : undefined))
   if (route === 'handlers') return <ProtocolHandlers {...props} />
   if (route === 'content/pdfDocuments') return <PDFDocuments {...props} />
-  if (route === 'content/zoomLevels') {
-    const sites = zoomExceptions(profile, boosts)
-    if (!sites.length) return <p className="ws-explanation">No sites added</p>
-    return (
-      <>
-        {sites.map(({ host, factor }) => (
-          <Row key={host} label={host}>
-            <span>{zoomLabel(factor)}</span>
-            <button
-              className="ws-round"
-              aria-label={'Remove zoom level for ' + host}
-              title="Remove zoom level"
-              onClick={() =>
-                patchWorkspace((data) => {
-                  const p = data.profiles.find((item) => item.id === profile.id)
-                  if (p) removeZoom(p, host, activeBoost(data, profile.id, 'https://' + host))
-                })
-              }
-            >
-              <X size={18} />
-            </button>
-          </Row>
-        ))}
-      </>
-    )
-  }
+  if (route === 'content/zoomLevels') return <ZoomLevels profile={profile} />
   const item = permissionCategory(route)
   if (item)
     return (

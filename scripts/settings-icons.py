@@ -18,7 +18,10 @@ COMMON = 'ui/webui/resources/cr_elements/icons.html.ts'
 PRIVACY = 'chrome/browser/resources/settings/privacy_icons.html.ts'
 ALL_SITES = 'chrome/browser/resources/settings/site_settings/all_sites_icons.html.ts'
 LINK = 'ui/webui/resources/images/open_in_new.svg'
-REMOVE_SITE = 'ui/webui/resources/images/icon_delete_gray.svg'
+IMAGES = {
+    'delete-gray': 'icon_delete_gray.svg',
+    'clear': 'icon_clear.svg',
+}
 NAMES = {
     '': 'person',
     'autofill': 'password-manager',
@@ -74,10 +77,12 @@ SITE_SYMBOLS = (
     'privacy:mic-off',
     'privacy:notifications',
     'privacy:notifications-off',
+    'privacy:open-in-browser',
     'privacy:open-in-new-off',
     'privacy:piano',
     'privacy:piano-off',
     'privacy:protocol-handler',
+    'privacy:protocol-handler-off',
     'privacy:select-window',
     'privacy:select-window-off',
     'privacy:sensors',
@@ -156,10 +161,11 @@ def extract(root):
     ordered = {key: icons[key] for key in NAMES}
     ordered['external'] = path_data(ElementTree.parse(root / LINK).getroot())
     ordered.update({key: icons[key] for key in SITE_SYMBOLS})
-    remove = ElementTree.parse(root / REMOVE_SITE).getroot()
-    if (remove.get('width'), remove.get('height')) != ('24', '24'):
-        raise ValueError('Review the bounds of the site delete symbol')
-    ordered['images:delete-gray'] = path_data(remove)
+    for name, file in IMAGES.items():
+        image = ElementTree.parse(root / 'ui/webui/resources/images' / file).getroot()
+        if (image.get('width'), image.get('height')) != ('24', '24'):
+            raise ValueError(f'Review the bounds of the {name} symbol')
+        ordered[f'images:{name}'] = path_data(image)
     return ordered
 
 

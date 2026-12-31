@@ -174,6 +174,12 @@ export function BrowserSettings({
   const origin = siteSettingsOrigin(page.url)
   const category = !origin && !!permissionCategory(route)
   const allSites = !origin && route === 'content/all'
+  const sitePage =
+    category ||
+    allSites ||
+    route === 'content/pdfDocuments' ||
+    route === 'content/zoomLevels' ||
+    route === 'handlers'
   const [inventoryReturn, rememberInventory] = useState<
     AllSitesReturn & { profile: string; page: string; route: SettingsRoute; reload: typeof reload }
   >()
@@ -306,28 +312,21 @@ export function BrowserSettings({
               {search ? (
                 <Results query={query} go={go} />
               ) : up !== undefined && !deleting && !resetting && !importing ? (
-                <article
-                  className="ws-card ws-subpage"
-                  data-permission-page={category || allSites || undefined}
-                >
+                <article className="ws-card ws-subpage" data-permission-page={sitePage || undefined}>
                   <div className="ws-row ws-toprow">
                     <button
                       className="ws-round ws-up"
                       aria-label={'Back to ' + settingsPages[up]}
                       onClick={back}
                     >
-                      {origin ||
-                      category ||
-                      allSites ||
-                      route === 'content' ||
-                      route === 'safetyCheck' ? (
+                      {origin || sitePage || route === 'content' || route === 'safetyCheck' ? (
                         <SiteIcon name="cr:arrow-back" />
                       ) : (
                         <ArrowLeft size={20} />
                       )}
                     </button>
                     <h2 title={origin}>{origin ? siteTitle(origin) : settingsPages[route]}</h2>
-                    {!origin && !category && !allSites && (
+                    {!origin && !sitePage && (
                       <button
                         className="ws-round"
                         aria-label="Help"

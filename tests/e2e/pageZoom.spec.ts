@@ -94,7 +94,7 @@ test('a host shares zoom across ports, survives restart and returns to the Profi
     await expect(p.locator('.ws-row').filter({ has: remove })).toContainText('125%')
     await d.snap(info.outputPath('zoom-levels.png'))
     await remove.click()
-    await expect(p.getByText('No sites added', { exact: true })).toBeVisible()
+    await expect(p.getByText('No sites have been zoomed in or out', { exact: true })).toBeVisible()
     await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
     await d.ready('Hotel de Russie')
     await expect.poll(ratio).toBeCloseTo(baseline * 0.9, 3)

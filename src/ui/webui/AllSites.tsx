@@ -20,7 +20,7 @@ import { editProfile, Jump, Row } from './Rows'
 import { SettingsDialog } from './SettingsDialog'
 import { SiteIcon } from './SettingsIcons'
 import { categories } from './SiteCategories'
-import { DefaultSiteIcon } from './SiteSummary'
+import { SiteListIcon } from './SiteListControls'
 
 export type AllSitesReturn = {
   origin: string
@@ -44,6 +44,7 @@ function usage(bytes: number | undefined, cookies: number) {
 }
 
 function SiteRow({
+  profile,
   group,
   entry,
   expanded,
@@ -51,6 +52,7 @@ function SiteRow({
   open,
   remove,
 }: {
+  profile: Profile
   group: SiteGroup
   entry?: SiteEntry
   expanded: boolean
@@ -79,7 +81,10 @@ function SiteRow({
           else if (site.origin) open(site.origin)
         }}
       >
-        <DefaultSiteIcon />
+        <SiteListIcon
+          profileId={profile.id}
+          site={site?.origin && profile.sites[site.origin] ? site.origin : undefined}
+        />
         <span className="ws-stored-text">
           <bdi dir="ltr" className="truncate">
             {label}
@@ -347,6 +352,7 @@ export function AllSites({
       {groups.map((group) => {
         const isOpen = expanded.includes(group.name)
         const props = {
+          profile,
           group,
           expanded: isOpen,
           open,

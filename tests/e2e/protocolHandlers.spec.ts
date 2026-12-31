@@ -1,5 +1,4 @@
 import { test, expect, primary, type Desktop } from './browser'
-import { pick } from './nativeMenu'
 
 const message = 'mailto:hello@example.test?subject=Arc%20on%20Mac&body=One%20%26%20two'
 async function site(d: Desktop, url = d.url) {
@@ -73,11 +72,13 @@ test('web calendar providers require confirmation to replace each other and can 
   await expect(prefs).toHaveAttribute('data-route', 'handlers')
   const provider = (name: string) =>
     d.page.getByRole('button', { name: 'More actions for ' + name, exact: true })
-  await expect(prefs.locator('.ws-row').filter({ has: provider(other.host) })).toContainText('(Default)')
+  await expect(prefs.locator('.ws-row').filter({ has: provider(other.host) })).toContainText('Default')
   await d.snap(info.outputPath('webcal-settings.png'))
-  await pick(d, () => provider(host).click(), ['Set as default'])
-  await expect(prefs.locator('.ws-row').filter({ has: provider(host) })).toContainText('(Default)')
-  await pick(d, () => provider(other.host).click(), ['Remove'])
+  await provider(host).click()
+  await prefs.getByRole('menuitem', { name: 'Set as default' }).click()
+  await expect(prefs.locator('.ws-row').filter({ has: provider(host) })).toContainText('Default')
+  await provider(other.host).click()
+  await prefs.getByRole('menuitem', { name: 'Remove' }).click()
   await expect(provider(other.host)).toHaveCount(0)
   await site(d, other.href)
   const calendar = 'webcal://example.test/rome.ics'
@@ -261,7 +262,8 @@ test('incoming mail asks about the active Profile, serializes requests, and canc
   await expect(more).toBeVisible()
   await fromAnotherApp(d)
   await expect.poll(() => questions(d)).toHaveLength(3)
-  await pick(d, () => more.click(), ['Remove'])
+  await more.click()
+  await d.page.getByRole('menuitem', { name: 'Remove' }).click()
   await expect.poll(async () => (await d.snapshot()).profiles[0].sites[origin]?.handlers).toBeUndefined()
   await answerMail(d, 1)
   await expect(d.page.getByText('Your email settings changed. Open the link again.')).toBeVisible()

@@ -1,23 +1,36 @@
-import type { MouseEvent } from 'react'
-import { EllipsisVertical, Link2, Unlink, X } from 'lucide-react'
-import { registerHandler, registeredHandlers, removeHandler } from '../../shared/protocolHandlers'
-import { request } from '../store'
-import { Favicon } from '../common/Icons'
-import { editProfile, Group, type SectionProps } from './Rows'
+import { useCallback, useRef, useState } from 'react'
+import {
+  protocolLabel,
+  registerHandler,
+  registeredHandlers,
+  removeHandler,
+} from '../../shared/protocolHandlers'
+import { editProfile, type SectionProps } from './Rows'
+import { SiteIcon } from './SettingsIcons'
+import { SiteListIcon, SiteActionsMenu } from './SiteListControls'
 
 export function protocolBehavior(block?: boolean) {
   return block ? "Don't allow sites to handle protocols" : 'Sites can ask to handle protocols'
 }
 
 type Entry = ReturnType<typeof registeredHandlers>[number]
-export function ProtocolHandlers({ profile }: SectionProps) {
-  const handlers = registeredHandlers(profile)
-  const approved = handlers.filter((h) => h.state !== 'blocked')
-  const groups = [...new Set(approved.map((h) => h.scheme))].sort()
-  const blocked = handlers.filter((h) => h.state === 'blocked')
-  function change(item: Entry, action: string) {
+
+function Provider({ profile, item }: { profile: SectionProps['profile']; item: Entry }) {
+  const [open, show] = useState(false)
+  const anchor = useRef<HTMLButtonElement>(null)
+  const dismiss = useCallback(() => show(false), [])
+  const host = new URL(item.origin).host
+  const detail =
+    item.state === 'default'
+      ? 'Default'
+      : item.state === 'blocked'
+        ? protocolLabel(item.scheme)
+        : undefined
+  function change(action: 'remove' | 'default') {
+    dismiss()
+    if (action === 'default') anchor.current?.focus({ preventScroll: true })
     editProfile(profile.id, (p) => {
-      // Native menus can outlive a choice made in another window.
+      // A different window can change the provider while the menu is open.
       const { scheme, origin, state } = item
       const now = p.sites[origin]?.handlers?.find((h) => h.scheme === scheme)
       if (
@@ -27,97 +40,119 @@ export function ProtocolHandlers({ profile }: SectionProps) {
       )
         return
       if (action === 'remove') removeHandler(p, origin, scheme)
-      else if (action === 'default' && state === 'allowed')
+      else if (!p.blockProtocolHandlers && state === 'allowed')
         registerHandler(p, origin, scheme, item.url, true)
     })
   }
-  async function menu(e: MouseEvent<HTMLButtonElement>, item: Entry) {
-    const box = e.currentTarget.getBoundingClientRect()
-    const action = await request('menu', {
-      point: { x: box.left, y: box.bottom + 2 },
-      items: [
-        {
-          id: 'default',
-          label: 'Set as default',
-          disabled: item.state === 'default' || profile.blockProtocolHandlers,
-        },
-        { id: 'remove', label: 'Remove' },
-      ],
-    })
-    if (action) change(item, action)
+  return (
+    <div className="ws-row">
+      <SiteListIcon profileId={profile.id} site={item.origin} />
+      <span className="ws-name">
+        <bdi dir="ltr" className="truncate" title={host}>
+          {host}
+        </bdi>
+        {detail && <span className="ws-detail">{detail}</span>}
+      </span>
+      {item.state === 'blocked' ? (
+        <button
+          className="ws-round"
+          title="Remove"
+          aria-label={'Remove ' + host + ' for ' + item.scheme}
+          onClick={() => change('remove')}
+        >
+          <SiteIcon name="images:clear" />
+        </button>
+      ) : (
+        <button
+          ref={anchor}
+          className="ws-round"
+          title="More actions"
+          aria-label={'More actions for ' + host}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => show(!open)}
+        >
+          <SiteIcon name="cr:more-vert" />
+        </button>
+      )}
+      {open && anchor.current && item.state !== 'blocked' && (
+        <SiteActionsMenu anchor={anchor.current} site={host} dismiss={dismiss}>
+          <button
+            role="menuitem"
+            disabled={item.state === 'default' || profile.blockProtocolHandlers}
+            onClick={() => change('default')}
+          >
+            Set as default
+          </button>
+          <button role="menuitem" onClick={() => change('remove')}>
+            Remove
+          </button>
+        </SiteActionsMenu>
+      )}
+    </div>
+  )
+}
+
+export function ProtocolHandlers({ profile }: SectionProps) {
+  const approved = new Map<string, Entry[]>()
+  const blocked: Entry[] = []
+  for (const item of registeredHandlers(profile)) {
+    if (item.state === 'blocked') blocked.push(item)
+    else {
+      const group = approved.get(item.scheme) ?? []
+      if (item.state === 'default') group.unshift(item)
+      else group.push(item)
+      approved.set(item.scheme, group)
+    }
   }
-  function row(item: Entry) {
-    const host = new URL(item.origin).host
-    const detail =
-      item.state === 'default' ? '(Default)' : item.state === 'blocked' ? item.scheme : undefined
+  function section(title: string, entries: Entry[]) {
     return (
-      <div key={item.origin + ' ' + item.scheme} className="ws-row">
-        <Favicon url={item.origin} />
-        <span className="ws-name">
-          <bdi>{host}</bdi>
-          {detail && <span className="ws-detail">{detail}</span>}
-        </span>
-        {item.state === 'blocked' ? (
-          <button
-            className="ws-round"
-            title="Remove"
-            aria-label={'Remove ' + host + ' for ' + item.scheme}
-            onClick={() => change(item, 'remove')}
-          >
-            <X size={18} />
-          </button>
-        ) : (
-          <button
-            className="ws-round"
-            title="More actions"
-            aria-label={'More actions for ' + host}
-            aria-haspopup="menu"
-            onClick={(e) => void menu(e, item)}
-          >
-            <EllipsisVertical size={18} />
-          </button>
-        )}
-      </div>
+      <section className="ws-handler-group" key={title}>
+        <h3>{title}</h3>
+        <div className="ws-saved-sites">
+          {entries.map((item) => (
+            <Provider
+              key={item.origin + ' ' + item.scheme + (item.state === 'blocked' ? '' : ' ' + item.url)}
+              profile={profile}
+              item={item}
+            />
+          ))}
+        </div>
+      </section>
     )
   }
-
   return (
     <>
-      <p className="ws-explanation">
+      <span className="ws-explanation">
         Sites can handle special tasks when you click on certain types of links, like creating a new
         message in your email client or adding new events to your online calendar
-      </p>
-      <h3>Default behavior</h3>
-      <span className="ws-explanation">
-        Sites automatically follow this setting when you visit them.
       </span>
-      <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
-        {[false, true].map((block) => {
-          const Icon = block ? Unlink : Link2
-          return (
-            <label className="ws-row" key={String(block)}>
-              <input
-                type="radio"
-                name="protocol-handlers"
-                checked={!!profile.blockProtocolHandlers === block}
-                onChange={() =>
-                  editProfile(profile.id, (p) => {
-                    p.blockProtocolHandlers = block
-                  })
-                }
-              />
-              <Icon size={20} aria-hidden />
-              {protocolBehavior(block)}
-            </label>
-          )
-        })}
+      <h3>Default behavior</h3>
+      <span className="ws-explanation">Sites automatically follow this setting when you visit them</span>
+      <div className="ws-radios" role="radiogroup" aria-label="Default behavior" data-switch>
+        {[false, true].map((block) => (
+          <label className="ws-row" key={String(block)}>
+            <input
+              type="radio"
+              name="protocol-handlers"
+              checked={!!profile.blockProtocolHandlers === block}
+              onChange={() =>
+                editProfile(profile.id, (p) => {
+                  p.blockProtocolHandlers = block
+                })
+              }
+            />
+            <span>
+              <SiteIcon name={block ? 'privacy:protocol-handler-off' : 'privacy:protocol-handler'} />
+              <span>{protocolBehavior(block)}</span>
+            </span>
+          </label>
+        ))}
       </div>
-      {groups.map((scheme) => (
-        <Group title={scheme} key={scheme}>
-          {approved.filter((h) => h.scheme === scheme).map(row)}
-        </Group>
-      ))}
-      {blocked.length > 0 && <Group title="Not allowed to handle protocols">{blocked.map(row)}</Group>}
+      {[...approved.keys()]
+        .sort()
+        .map((scheme) => section(protocolLabel(scheme), approved.get(scheme)!))}
+      {blocked.length > 0 && section('Not allowed to handle protocols', blocked)}
     </>
   )
 }

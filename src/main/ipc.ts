@@ -669,7 +669,14 @@ export function serveIPC(
       if (ctx.options.mode !== 'browser') return
       const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
       const site = profile?.sites[origin]
-      if (!site?.permissionChanges && !site?.removedPermissions) return
+      if (
+        !site?.permissionChanges &&
+        !site?.removedPermissions &&
+        !site?.permissions &&
+        !site?.handlers?.length &&
+        site?.zoom === undefined
+      )
+        return
       return ctx.library.originIcon(profileId, origin)
     },
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
