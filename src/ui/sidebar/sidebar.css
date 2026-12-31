@@ -1098,6 +1098,14 @@
 .side-row:not(:hover, :focus-within, :has(.peek-badge, .tab-unread, .row-action.visible)) > .row-title {
   padding-inline-end: clamp(3.5px, 5% - 2.5px, 8.5px);
 }
+/* At 2×, Arc leaves about 10 pt from a resting label to the edge of
+   the row, including its 8 pt inset. Keep the 1× line breaks above. */
+@media (min-resolution: 1.5dppx) {
+  .side-row.tab:not(:hover, :focus-within, :has(.peek-badge, .tab-unread, .row-action.visible))
+    > .row-title {
+    padding-inline-end: 2px;
+  }
+}
 /* Hover replaces the 6 pt mark with Archive. Give both a 24 pt slot
    so neither the title nor the center of the target moves. */
 .tab-unread {
@@ -1140,35 +1148,57 @@
   z-index: 1;
 }
 .side-row.away .row-title {
-  padding-left: 4px;
+  padding-left: 2px;
+  transition: transform 160ms ease-out;
 }
 .pin-slash {
   position: absolute;
   left: 30px;
-  font-size: 12px;
-  opacity: 0.48;
-  font-weight: 530;
-  transform: rotate(5deg);
+  top: 10.5px;
+  color: rgb(var(--rgb) / 0.3);
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
 }
 .pin-subtitle {
   position: absolute;
   left: 36px;
+  right: 10px;
   bottom: 3.5px;
   font-size: 10.5px;
   line-height: 12px;
   font-weight: 480;
   letter-spacing: -0.1px;
   color: var(--ink);
-  opacity: 0.58;
-  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition:
+    opacity 160ms ease-out,
+    visibility 160ms;
 }
-.away:hover .pin-slash {
-  display: none;
+.return-pin[data-preview] + .pin-subtitle {
+  visibility: visible;
+  opacity: 0.58;
 }
-.away:has(.return-pin:hover) .row-title {
-  transform: translateY(-6px);
-  padding-left: 0;
+.return-pin[data-preview] .pin-slash {
+  opacity: 0;
+}
+.away .return-pin[data-preview] ~ .row-title {
+  transform: translate(-2px, -6px);
+}
+/* A Developer Mode tab already has two lines. Replace the hostname
+   without lifting the title or changing the row's height. */
+.away.developer .row-title small {
+  transition:
+    opacity 160ms ease-out,
+    visibility 160ms;
+}
+.away.developer .return-pin[data-preview] ~ .row-title {
+  transform: translateX(-2px);
+}
+.away.developer .return-pin[data-preview] ~ .row-title small {
+  visibility: hidden;
+  opacity: 0;
 }
 .away:not(.current):not(.multi):hover:not(.editing) {
   background: transparent;

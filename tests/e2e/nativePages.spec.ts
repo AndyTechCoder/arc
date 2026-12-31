@@ -507,7 +507,19 @@ test('a transient compositor loss and an empty frame recover before the live Pee
     await expect(still).toHaveCount(0)
     await p.getByLabel('Close Peek').click()
     await d.ready('Hotel de Russie')
-    await expect(owner.locator('img.still,iframe,video')).toHaveCount(0)
+    const report = async (label:string) => console.log('Close trace',label, await owner.evaluate(v=>JSON.stringify([Math.round(performance.now()),v.parentElement?.className,v.dataset.overlayProbe, [...v.children].map(c=>c.tagName+'.'+c.className),document.querySelectorAll('.page-frame.peek').length,document.querySelectorAll('.status-pill').length,document.querySelectorAll('.toast').length])))
+    await report("restored")
+    try{
+      await expect(owner.locator('img.still,iframe,video')).toHaveCount(0)
+    }catch(error){
+      await report("persisted")
+      await d.snap('test-detail/owner-remains.png')
+      await p.mouse.move(110,45)
+      await report("exit")
+      await expect(owner.locator('img.still,iframe,video')).toHaveCount(0).catch(()=>{})
+      await report("after")
+      throw error
+    }
   } finally {
     await attempts.dispose()
   }

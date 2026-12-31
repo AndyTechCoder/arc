@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Cast and Peek recovery and Little Arc download counts on Mac
+      - name: Measure Retina pinned tabs and trace overlay cleanup after reconnecting on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test peek.spec.ts boosts.spec.ts nativePages.spec.ts cast.spec.ts castRequest.spec.ts littleDownloads.spec.ts -g 'real tab casts|consented web presentation|shared Downloads list|stalled first frame|the native page stays clipped|first overlay frame|live Peek|last Zap frame' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test nativePages.spec.ts sidebarDetails.spec.ts closing.spec.ts --repeat-each=3 -g 'a transient compositor loss|a pinned tab marks navigation|pin reset target swaps' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
