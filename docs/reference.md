@@ -4870,3 +4870,7 @@ Delayed video work could leave Cast showing **Connecting** or sending stale pict
 ### 0.107.0 · Join Meeting in Actions
 
 [The recording of Actions](https://github.com/crabrowser/cra/issues/3208) and the [command availability report](https://github.com/crabrowser/cra/issues/3207) show a list that changes with the window. **Join Meeting** now appears only for an accepted, unfinished event with a video link in a live Calendar Favorite. The command can still be used early or with the automatic link set to **Never**. The Command Bar receives a yes or no answer and keeps the query in focus when the meeting ends. The [browser test](../tests/e2e/appPreview.spec.ts) changes the clock with the search open, leaving an in-person event and a tentative video invitation on the calendar.
+
+### 0.107.0 · Closing a group of Little Arc windows
+
+The [Little Arc window observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L822) place **Close Little Arc Windows** in Window. Window and Actions offer it while at least one Little Arc window is available. Typing the same words into ordinary search remains a search. Both use the Dock’s close operation, which checks every document before closing the first window. [The browser test](../tests/e2e/unload.spec.ts) cancels from Window, checks the unsent draft and both panels, then confirms from Actions and checks both Archive entries. The optional switch of Command Bar preferences recognizes the corresponding action counts for this and Join Meeting.

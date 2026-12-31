@@ -148,6 +148,7 @@ import {
 } from './downloads'
 import { installed } from './extensions'
 import { keywordInput } from './extensionOmnibox'
+import { closeAllLittleWindows, hasLittleWindows } from './dockMenu'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { muteTabs, resetPins } from './tabBatch'
 import { promoteLittle, restoreLittle, focusRestoredLittle, transferTabs } from './standalone'
@@ -337,6 +338,7 @@ export function serveIPC(
         downloads: ctx.library.downloads(),
         firstDay: ctx.options.mode === 'settings' ? ctx.library.firstDay : undefined,
         hasCardPrint: ctx.options.mode === 'settings' && ctx.library.hasMemberPrint(),
+        hasLittleWindows: hasLittleWindows(),
         defaultBrowser: app.isDefaultProtocolClient('https'),
       }
     },
@@ -435,6 +437,9 @@ export function serveIPC(
           if (win.isFocused() && !state.managed && state.blocked !== state.active) relaunchBrowser()
           break
         }
+        case 'closeLittle':
+          closeAllLittleWindows()
+          break
         case 'quit':
           app.quit()
           break

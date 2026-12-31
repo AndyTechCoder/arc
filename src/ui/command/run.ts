@@ -183,7 +183,8 @@ export function runResult(
         break
       }
       present()
-      if (result.action.id === 'quit') void request('window', 'quit')
+      if (result.action.id === 'quit' || result.action.id === 'closeLittle')
+        void request('window', result.action.id)
       else execute(actionBinding(result.action.id))
       break
     case 'space':

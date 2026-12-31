@@ -952,6 +952,11 @@ async function start() {
       s.archiveEducation = education
     }),
   )
+  on('littleWindowsChanged', (available) =>
+    update((s) => {
+      s.hasLittleWindows = available
+    }),
+  )
   on('buildNotice', (notice) =>
     update((s) => {
       s.buildNotice = notice

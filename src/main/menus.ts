@@ -8,6 +8,7 @@ import { showSpaceImage, spaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
 import { hostOfGuest, partition } from './windows'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
+import { closeLittleItem } from './dockMenu'
 import { closeFocusedExtensionPopup } from './extensionWindow'
 import { focusedFrameState } from './fullscreen'
 import {
@@ -236,6 +237,7 @@ export function installMenu(
   keys: Record<string, string>,
   showUpdates: () => void,
 ) {
+  const closeLittle = closeLittleItem()
   const invoke = (id: string) => {
     if (id === 'checkUpdates') return showUpdates()
     const win = focusedHost()
@@ -524,6 +526,7 @@ export function installMenu(
         windowItem('minimize', 'Minimize Window'),
         { role: 'zoom' },
         { ...cmd('stayOnTop'), type: 'checkbox' },
+        { ...closeLittle, visible: closeLittle.enabled },
         divider,
         ...actions('library', 'downloads', 'documents', 'media', 'boosts'),
         divider,

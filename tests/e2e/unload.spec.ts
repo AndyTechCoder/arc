@@ -1,5 +1,5 @@
 import { addStudioProfile } from './studio'
-import { dockAction, pick } from './nativeMenu'
+import { applicationAction, dockAction, focusNativeWindow, pick } from './nativeMenu'
 import { test, expect, primary, type Desktop } from './browser'
 
 type Dialogs = typeof globalThis & { asked: Electron.MessageBoxSyncOptions[] }
@@ -594,6 +594,69 @@ test('named Undo waits for the page to agree and Redo returns the tab only after
   expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
   expect(await questions(d)).toHaveLength(2)
 })
+test('Window and Actions close only Little Arc windows, as one cancellable group', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const label = 'Close Little Arc Windows'
+  const offered = () =>
+    d.app.evaluate(({ Menu }) => {
+      const windowMenu = Menu.getApplicationMenu()?.items.find((item) => item.label === 'Window')
+      const row = windowMenu?.submenu?.getMenuItemById('closeLittle')
+      return row?.visible && row.enabled ? row.label : null
+    })
+  const open = async (path: string, title: string) => {
+    const next = d.app.waitForEvent('window')
+    await main.evaluate((url) => window.arc.request('openWindow', { mode: 'little', url }), d.url + path)
+    d.page = await next
+    await d.ready(title)
+    return d.page
+  }
+  expect(await offered()).toBe(null)
+  const first = await open('next', 'Italian Gardens')
+  const second = await open('', 'Hotel de Russie')
+  await expect.poll(offered).toBe(label)
+  await answer(d, [0, 1])
+  await draft(d)
+  await applicationAction(d, 'closeLittle')
+  await verify(d, 1)
+  expect(first.isClosed()).toBe(false)
+  expect(second.isClosed()).toBe(false)
+  expect(await offered()).toBe(label)
+  d.page = main
+  await focusNativeWindow(d, main)
+  await command(d, 'newTab')
+  const field = main.locator('.command input')
+  const row = main
+    .locator('.result:has(.result-command) strong')
+    .filter({ hasText: /^Close Little Arc Windows$/ })
+  await field.fill(label)
+  await expect(main.locator('.result.selected .result-search').first()).toBeVisible()
+  await expect(row).toHaveCount(0)
+  await field.fill('/ ' + label)
+  await expect(row).toHaveCount(1)
+  await expect(main.locator('.result.selected strong').first()).toHaveText(label)
+  const settled = Promise.all([first.waitForEvent('close'), second.waitForEvent('close')])
+  await field.press('Enter')
+  await settled
+  expect(await questions(d)).toHaveLength(2)
+  expect(main.isClosed()).toBe(false)
+  await expect.poll(offered).toBe(null)
+  await expect
+    .poll(async () =>
+      (await d.snapshot()).archive
+        .filter((row) => row.reason === 'little')
+        .map((row) => row.tab.pages[0].url)
+        .sort(),
+    )
+    .toEqual([d.url, d.url + 'next'])
+  await command(d, 'newTab')
+  await field.fill('/ ' + label)
+  await expect(main.locator('.command .scope')).toHaveText('Actions')
+  await expect(row).toHaveCount(0)
+})
+
 test('the macOS Dock restores Little Arc panels and a veto prevents a partial group close', async ({
   desktop: d,
 }) => {
