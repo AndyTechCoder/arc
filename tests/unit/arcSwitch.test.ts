@@ -2552,6 +2552,86 @@ test('website icons prefer the local 32 px bitmap, stay with their Profile, and 
   const visible = start(['icons']).data
   assert.equal(tabById(visible, visible.profiles[0].favorites[0])?.pages[0].favicon, saved)
 })
+test('Switch fills a missing sidebar icon only from a single regular icon on that Profile and origin', (t) => {
+  const { root, read, hash } = fixture(t)
+  const { historyIcon, saved } = addWebsiteIcons(root)
+  const path = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(path, 'utf8'))
+  const items = sidebar.sidebar.containers[1].items
+  const site = 'https://reader.example:8443'
+  const favorite = site + '/unopened#saved'
+  items.favorite.data.tab.savedURL = favorite
+  items.studio.data.tab.savedURL = favorite
+  items.left.data.tab.savedURL = site + '/left'
+  items.right.data.tab.savedURL = 'https://reader.example/right'
+  writeFileSync(path, JSON.stringify(sidebar))
+  const edit = (sql: string) => {
+    const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+    try {
+      db.exec(sql)
+    } finally {
+      db.close()
+    }
+  }
+  edit(`
+    INSERT INTO icon_mapping VALUES('${site}/cached',2);
+    INSERT INTO icon_mapping VALUES('${site}/left',2);
+    INSERT INTO icon_mapping VALUES('http://reader.example:8443/',1);
+    INSERT INTO icon_mapping VALUES('https://cdn.reader.example:8443/',1);
+  `)
+  assert.equal(read().profiles[0].tables.sidebarFallback.size, 0)
+  edit(`
+    ALTER TABLE icon_mapping ADD COLUMN page_url_type INTEGER DEFAULT 0;
+    INSERT INTO icon_mapping VALUES('${site}/redirect',1,1);
+    INSERT INTO icon_mapping VALUES('https://reader.example/redirect',1,1);
+  `)
+  const before = hash()
+  const plan = read()
+  const [first, second] = plan.profiles
+  assert.deepEqual([...first.tables.sidebarFallback], [[favorite, saved]])
+  assert.equal(first.tables.icons.has(favorite), false)
+  assert.equal(first.tables.icons.has(site + '/cached'), false)
+  assert.equal(second.tables.sidebarFallback.size, 0)
+  const start = (categories: SwitchChoice['categories']) => {
+    const bundle = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [first.id, second.id],
+      categories,
+      reopen: false,
+    })
+    return bundle.data.profiles.map((p) => tabById(bundle.data, p.favorites[0])?.pages[0])
+  }
+  const [home, studio] = start(['icons'])
+  assert.equal(home?.favicon, saved)
+  assert.equal(home?.home?.favicon, saved)
+  assert.equal(studio?.favicon, undefined)
+  assert.equal(start([])[0]?.favicon, undefined)
+  assert.deepEqual(hash(), before)
+  edit(`INSERT INTO icon_mapping VALUES('${site}/other',1,0)`)
+  assert.equal(read().profiles[0].tables.sidebarFallback.has(favorite), false)
+  edit(`INSERT INTO icon_mapping VALUES('${favorite}',1,0)`)
+  assert.equal(read().profiles[0].tables.icons.get(favorite), historyIcon)
+})
+
+test('a corrupt 32 px favicon does not hide an intact smaller bitmap or become a site fallback', (t) => {
+  const { root, read } = fixture(t)
+  const { saved } = addWebsiteIcons(root)
+  const bytes = Buffer.from(saved.split(',')[1], 'base64')
+  bytes[bytes.length - 1] ^= 1
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  try {
+    db.prepare('UPDATE favicon_bitmaps SET image_data=? WHERE icon_id=2').run(bytes)
+    db.exec('ALTER TABLE icon_mapping ADD COLUMN page_url_type INTEGER DEFAULT 0')
+  } finally {
+    db.close()
+  }
+  const [first] = read().profiles
+  const best = first.tables.icons.get(url + 'f')!
+  assert.equal(Buffer.from(best.split(',')[1], 'base64').readUInt32BE(16), 16)
+  assert.equal(first.tables.icons.has(url + 'g'), false)
+  assert.equal(first.tables.sidebarFallback.size, 0)
+})
+
 test('an older Space keeps Today tabs from its regular windows without borrowing private or stale tabs', (t) => {
   const { root, hash, read } = fixture(t)
   const file = join(root, 'StorableSidebar.json')

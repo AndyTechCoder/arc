@@ -338,6 +338,63 @@ test('an optional partial switch can be cancelled, retried and added to an exist
   ).toEqual([])
 })
 
+test('Switch restores a sleeping Favorite from a single local site icon without sharing it with another Profile', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const { saved } = addWebsiteIcons(root)
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  try {
+    db.exec(`
+      ALTER TABLE icon_mapping ADD COLUMN page_url_type INTEGER DEFAULT 0;
+      INSERT INTO icon_mapping VALUES('https://study.example/reader',2,0);
+      INSERT INTO icon_mapping VALUES('https://study.example/login',1,1);
+    `)
+  } finally {
+    db.close()
+  }
+  const sidebar = join(root, 'StorableSidebar.json')
+  const source = JSON.parse(await readFile(sidebar, 'utf8'))
+  const items = source.sidebar.containers[1].items
+  const destination = 'https://study.example/not-opened'
+  items.favorite.data.tab.savedURL = destination
+  items.studio.data.tab.savedURL = destination
+  await writeFile(sidebar, JSON.stringify(source))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  const show = async (space: string) => {
+    const button = p.getByRole('button', { name: 'Switch to ' + space, exact: true })
+    if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+  }
+  await show('Fieldwork')
+  const mark = p.locator('.favorite .favorite-icon')
+  await expect(mark.locator('img.favicon')).toHaveAttribute('src', saved)
+  await expect
+    .poll(() => mark.locator('img.favicon').evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBe(32)
+  await d.snap(info.outputPath('switch-favorite-icon.png'))
+  await show('Client work')
+  await expect(mark.locator('.favicon-placeholder')).toHaveCount(1)
+  await expect(mark.locator('img')).toHaveCount(0)
+  const data = await d.snapshot()
+  for (const profile of data.profiles)
+    expect(data.items[profile.favorites[0]]).toMatchObject({
+      kind: 'tab',
+      sleeping: true,
+      pages: [{ url: destination }],
+    })
+})
+
 test('the switch receipt opens only the selected Profile’s protected CSV importer and exposes no entries to the browser', async ({
   desktop: d,
 }, info) => {
