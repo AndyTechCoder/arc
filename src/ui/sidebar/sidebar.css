@@ -130,11 +130,21 @@
   flex: none;
   gap: 8px;
   padding-left: 6px;
-  /* Only the buttons consume clicks. The gaps still belong to the title
-     bar, including when AppKit draws the three controls over this slot. */
 }
 .lights.native {
   pointer-events: none;
+}
+/* On Tahoe, the bottom of a Library button can extend past the native
+   title bar. Give each AppKit button its own non-draggable rectangle.
+   Leave both gaps available for dragging and system double-clicks. */
+.lights.native > span {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  app-region: no-drag;
+}
+.settings-window .lights.native {
+  app-region: no-drag;
 }
 .lights button {
   width: 12px;

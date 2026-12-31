@@ -514,13 +514,6 @@ test('Little Arc keeps the top strip and spaces between its controls in the titl
     [pill.x + 82, 23],
     [open.x + 14, 23],
   ])
-  // Compare just the drag policy before and after the group change.
-  const slot = bar.locator('.lights')
-  await slot.evaluate(el=>el.style.setProperty("app-region","no-drag"))
-  await slot.evaluate(async()=>await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
-  const prior = await hits()
-  console.log("Prior title hits",JSON.stringify(prior))
-  await slot.evaluate(el=>el.style.removeProperty("app-region"))
   await expect
     .poll(hits)
     .toEqual([true, true, true, true, true, true, false, false, false, false, false])

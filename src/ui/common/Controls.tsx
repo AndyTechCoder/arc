@@ -26,6 +26,13 @@ export function Lights({ custom = false }: { custom?: boolean } = {}) {
   const little = useUI((s) => s.options.mode === 'little')
   return (
     <div className={'lights' + (mac || full ? ' native' : '')} aria-hidden={mac || full}>
+      {mac && !full && (
+        <>
+          <span />
+          <span />
+          <span />
+        </>
+      )}
       {!mac && !full && (
         <>
           <button

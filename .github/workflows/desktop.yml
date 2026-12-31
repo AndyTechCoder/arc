@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify title bar gaps and button hit areas in Little Arc, the toolbar and Library
+      - name: Verify Library button edges, title bar gaps and protected field selection
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test little.spec.ts toolbarColor.spec.ts libraryRail.spec.ts windowButtons.spec.ts -g 'Little Arc keeps the top strip|the toolbar delegates|blank Library header|all three quiet buttons|Library window buttons follow|native close still operates|quiet window buttons lose|Little Arc strip|the toolbar centers the hostname' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test little.spec.ts toolbarColor.spec.ts libraryRail.spec.ts windowButtons.spec.ts savedData.spec.ts -g 'Little Arc keeps the top strip|the toolbar delegates|blank Library header|all three quiet buttons|Library window buttons follow|native close still operates|quiet window buttons lose|Little Arc strip|the toolbar centers the hostname|password picker refuses|trusted field selection|a saved password can include' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
