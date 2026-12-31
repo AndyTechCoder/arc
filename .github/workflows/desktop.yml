@@ -44,8 +44,11 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
+      # A hosted Mac stalled on checkout for most of a test window.
+      # Free the runner for another shard and make a retry possible sooner.
       - &checkout
         uses: actions/checkout@v6
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - &setup-node
@@ -246,13 +249,8 @@ jobs:
             launchctl bootstrap "$gui" "$source"
             exit 1
           fi
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - *install-dependencies
       - run: npm run check
         timeout-minutes: 8
@@ -438,13 +436,8 @@ jobs:
     env: *mac-desktop
     steps:
       - *hosted-icons
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - *install-dependencies
       - *install-electron
       - run: npm run build
@@ -595,13 +588,8 @@ jobs:
     env: *mac-desktop
     steps:
       - *hosted-icons
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - *install-dependencies
       - *install-electron
       - *find-language-tests
@@ -660,13 +648,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - *hosted-icons
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - *install-dependencies
       - *install-electron
       - uses: actions/download-artifact@v8.0.2
@@ -708,13 +691,8 @@ jobs:
       contents: read
     steps:
       - *hosted-icons
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
+      - *checkout
+      - *setup-node
       - name: Measure continuous and circular corner masks at three sizes
         run: |
           mkdir -p test-results
