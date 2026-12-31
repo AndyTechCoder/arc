@@ -5280,3 +5280,7 @@ Chromium stores [enable_referrers](https://github.com/chromium/chromium/blob/156
 ### 0.153.0 · Extension referrer controls
 
 Chromium’s [referrersEnabled](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/privacy.json#L157) controls the outgoing `Referer` header. The [extension tests](../tests/e2e/extensionPrivacy.spec.ts) compare a site's requests with the extension's change events. Each event carries a setting and the extension's level of control. An existing grant requires separate approval before reads, writes or events.
+
+### 0.154.0 · Switch to Tab arrows
+
+In 111 frames of the [New Tab recording](https://github.com/crabrowser/cra/issues/3240), each side of the selected result has a 24 pt tile with 4 pt corners. The arrow shaft sits 12.5 pt from the top. The previous system glyph sat a point too high and had a narrower head. The [Retina test](../tests/e2e/commandPaint.spec.ts) checks the corners, center and baseline across four suggestions. The [keyboard checks](../tests/e2e/command.spec.ts) cover changing the selected result.
