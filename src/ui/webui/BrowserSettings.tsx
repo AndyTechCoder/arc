@@ -58,7 +58,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   appearance:
     'page zoom font size keyboard tab links form fields show warning before quitting split view drag and drop',
   'appearance/options':
-    'theme mode device dark light toolbar show full url customize space app icon websites theme data',
+    'side panel position left right reading list extension theme mode device dark light toolbar show full url customize space app icon websites theme data',
   fonts:
     'customize fonts size minimum serif fixed-width monospace sans-serif standard mathematical tiny huge',
   'content/storageAccess': 'sites storage access embedded content third-party cookies',

@@ -66,22 +66,67 @@ test('modern network and apps rules stay independent, while a legacy block cover
     'https://older.example': { permissions: { 'local-network': 'deny', 'loopback-network': 'deny' } },
   })
 })
-test('combined location only imports a full block, preserving a warning for partial choices', () => {
+test('desktop location keeps precise blocks without importing approximate grants', () => {
   const both = { approximate: 2, precise: 2 }
-  const { changes, skippedRestrictions } = read(
+  const { changes, skippedRestrictions, preciseLocationBlocked } = read(
     { geolocation_with_options: both },
     {
       geolocation_with_options: {
         'https://full.example:443,*': { setting: both },
-        'https://partial.example,*': { setting: { approximate: 1, precise: 2 } },
+        'https://partial.example:443,*': { setting: { approximate: 1, precise: 2 } },
+        'https://ask.example,*': { setting: { approximate: 3, precise: 2 } },
+        'https://default.example,*': { setting: { approximate: 1, precise: 3 } },
         'https://allowed.example,*': { setting: { approximate: 1, precise: 1 } },
         'https://empty.example,*': { setting: {} },
       },
     },
   )
   assert.deepEqual(changes.blockedPermissions, ['geolocation'])
-  assert.deepEqual(changes.sites, { 'https://full.example': { permissions: { geolocation: 'deny' } } })
-  assert.equal(skippedRestrictions, 1)
+  assert.deepEqual(changes.sites, {
+    'https://full.example': { permissions: { geolocation: 'deny' } },
+    'https://partial.example': { permissions: { geolocation: 'deny' } },
+  })
+  assert.deepEqual(changes.blockedSitePatterns, { 'https://ask.example:*': ['geolocation'] })
+  assert.equal(skippedRestrictions, 0)
+  assert.equal(preciseLocationBlocked, true)
+})
+
+test('precise location exceptions retain scope and expiry and never become Profile defaults', () => {
+  const now = Date.now()
+  const until = now + 120_000
+  const stamp = (date: number) => String((BigInt(date) + 11_644_473_600_000n) * 1000n)
+  const rule = { setting: { approximate: 1, precise: 2 } }
+  const limited = read(
+    {},
+    {
+      geolocation_with_options: {
+        'https://[*.]trail.example:8443,*': { ...rule, expiration: stamp(until) },
+        'https://city.example:443,*': { ...rule, expiration: stamp(now - 1) },
+      },
+    },
+  )
+  assert.equal(limited.preciseLocationBlocked, true)
+  assert.deepEqual(limited.changes.timedSiteBlocks, {
+    'https://[*.]trail.example:8443': { geolocation: until },
+  })
+  assert.equal(limited.changes.sites, undefined)
+  const invalid = read(
+    { geolocation_with_options: rule.setting },
+    {
+      geolocation_with_options: {
+        'https://[*.]news.example,https://frame.example': rule,
+        'https://closed.example,*': { ...rule, model: 1 },
+        'https://missing.example,*': { setting: { precise: 2 } },
+        'https://wrong.example,*': { setting: { approximate: '1', precise: 2 } },
+        'https://reverse.example,*': { setting: { approximate: 2, precise: 1 } },
+        'https://expired.example,*': { ...rule, expiration: stamp(now - 1) },
+      },
+    },
+  )
+  assert.equal(invalid.preciseLocationBlocked, false)
+  assert.equal(invalid.skippedRestrictions, 6)
+  assert.equal(invalid.changes.sites, undefined)
+  assert.equal(invalid.changes.blockedPermissions, undefined)
 })
 test('a session rule, time limit or scoped exception cannot become a permanent origin block', () => {
   const rows = {

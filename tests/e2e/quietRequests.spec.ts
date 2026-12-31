@@ -1,4 +1,5 @@
 import { test, expect, type Desktop } from './browser'
+import { withSyntheticLocation } from './locationFixture'
 
 async function openChoices(d: Desktop, key: 'location' | 'notifications') {
   await d.open('arc://settings/content/' + key)
@@ -141,22 +142,7 @@ test('a waiting location request leaves ordinary notification prompts live on th
   await web.getByRole('radio', { name: 'Collapse all requests in the address bar' }).check()
   await d.open()
   await d.ready('Hotel de Russie')
-  const id = await d.page
-    .locator('.page-frame.active webview')
-    .first()
-    .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
-  // No location provider is required. The fixture has a synthetic position
-  // and asks only for the denial result.
-  await d.app.evaluate(async ({ webContents }, id) => {
-    const view = webContents.fromId(id)!
-    view.debugger.attach()
-    await view.debugger.sendCommand('Emulation.setGeolocationOverride', {
-      latitude: 0,
-      longitude: 0,
-      accuracy: 10,
-    })
-  }, id)
-  try {
+  await withSyntheticLocation(d, async () => {
     await d.guest(
       "window.geo=null;navigator.geolocation.getCurrentPosition(()=>window.geo='granted',()=>window.geo='denied');void 0",
     )
@@ -174,7 +160,5 @@ test('a waiting location request leaves ordinary notification prompts live on th
     await card.getByText('Not Now').click()
     await expect.poll(() => d.guest('window.geo')).toBe('denied')
     await expect(badge).toHaveCount(0)
-  } finally {
-    await d.app.evaluate(({ webContents }, id) => webContents.fromId(id)?.debugger.detach(), id)
-  }
+  })
 })

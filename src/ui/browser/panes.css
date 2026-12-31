@@ -1272,7 +1272,7 @@ webview[data-native-page] {
     top 190ms var(--ease);
 }
 
-/* The right-hand extension document has a separate Chromium surface.
+/* The extension document has a separate Chromium surface.
    Keep the page's full scroll range and the middle drag gap accessible. */
 .app:has(> .extension-panel) {
   --panel-room: max(1px, calc(100vw - var(--width) - 262px));
@@ -1281,8 +1281,22 @@ webview[data-native-page] {
 .app.sidebar-hidden:has(> .extension-panel) {
   --panel-room: max(1px, calc(100vw - 272px));
 }
-.app:has(> .extension-panel) :is(.panes, .empty-lift) {
+.app:has(> .extension-panel[data-side='right']) :is(.panes, .empty-lift) {
   right: calc(20px + var(--panel-span));
+}
+.app:has(> .extension-panel[data-side='left']) :is(.panes, .empty-lift) {
+  margin-left: calc(10px + var(--panel-span));
+}
+.extension-panel[data-side='left'] {
+  left: var(--width);
+  right: auto;
+}
+.sidebar-hidden .extension-panel[data-side='left'] {
+  left: 10px;
+}
+.extension-panel[data-side='left'] .extension-panel-divider {
+  left: auto;
+  right: -10px;
 }
 .extension-panel {
   position: absolute;

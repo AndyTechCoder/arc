@@ -757,6 +757,7 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     deadlines,
     patternCount,
     skipped: skippedRestrictions,
+    preciseLocationBlocked,
     contentRules,
     tooManyRules,
   } = readRestrictions(profile, site)
@@ -808,6 +809,13 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
   if (web.loads_images_automatically === false) limits.add('images')
   if (typeof web.tabs_to_links === 'boolean') {
     changes.tabsToLinks = web.tabs_to_links
+    count++
+  }
+  // This setting controls regular panels. Chromium's per-service
+  // overrides don't apply to extension documents or Reading List.
+  const panelRight = dict(prefs.side_panel).is_right_aligned
+  if (typeof panelRight === 'boolean') {
+    changes.sidePanelRight = panelRight
     count++
   }
   const splitDrag = dict(prefs.browser).split_view_drag_and_drop_enabled
@@ -878,6 +886,7 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes,
     count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
+    preciseLocationBlocked,
     contentRules,
     tooManyRules,
     cookieReview: reviewCookies(profile),

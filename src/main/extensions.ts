@@ -118,7 +118,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionReadingList(ses, library, profileId)
   bindExtensionLifecycle(ses, ctx, profileId)
   bindExtensionOmnibox(ses, library, profileId)
-  bindExtensionPanels(ses, library, profileId)
+  bindExtensionPanels(ses, library, profileId, ctx.shared)
   for (const type of ['frame', 'service-worker'] as const) {
     ses.registerPreloadScript({
       id: 'arc-extension-tabs-' + type,

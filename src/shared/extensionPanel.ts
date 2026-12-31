@@ -17,13 +17,14 @@ export type PanelHeading = {
   id: string
   name: string
   title: string
+  layered?: boolean
   tabId?: number
 }
 
 export type ExtensionPanelRequest =
   | { op: 'action' | 'open'; profileId: string; id: string; tabId: number }
   | { op: 'hide' | 'close' | 'focus'; key: string }
-  | { op: 'layout'; key: string; width: number; covered: boolean }
+  | { op: 'layout'; key: string; width: number; covered: boolean; left?: number }
 
 export type PanelOptions = { enabled?: boolean; path?: string; tabId?: number }
 

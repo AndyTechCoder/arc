@@ -1,5 +1,6 @@
 import { searchProvider } from '../shared/urls'
 import { dialog } from 'electron'
+import { readReport } from './arcSwitch/receipts'
 import { open } from 'node:fs/promises'
 import type { BookmarkReply, BookmarkSnapshot } from '../shared/bookmarks'
 import type { CommandPages, Requests } from '../shared/bridge'
@@ -26,6 +27,32 @@ function available(ctx: WindowContext, profileId: string) {
 
 function active(ctx: WindowContext, profileId: string) {
   if (!available(ctx, profileId)) throw Error('Return to this Profile to manage its bookmarks.')
+  return observe(ctx, profileId)
+}
+
+// The receipt may be reviewing a different Profile from the current
+// Space. It can only request HTTPS origins for a Profile whose bookmarks
+// it actually copied. It never has access to bookmark editing operations.
+export function switchBookmarkSites(
+  ctx: WindowContext,
+  { ticket, profileId, revision }: Requests['switchBookmarkSites'][0],
+): Requests['switchBookmarkSites'][1] {
+  if (
+    ctx.options.mode !== 'browser' ||
+    ctx.store !== ctx.shared ||
+    ctx.window.isDestroyed() ||
+    !ticket ||
+    typeof ticket !== 'string'
+  )
+    return
+  const report = readReport(ctx.library, ctx.store.data, ticket)
+  if (!report?.profiles.some((p) => p.id === profileId && (p.counts.bookmarks ?? 0) > 0)) return
+  const model = observe(ctx, profileId)
+  if (revision !== undefined) return { revision: model.revision }
+  return { revision: model.revision, sites: model.signInOrigins() }
+}
+
+function observe(ctx: WindowContext, profileId: string) {
   const model = ctx.library.bookmarks.forProfile(profileId)
   if (!watched.has(model)) {
     watched.add(model)

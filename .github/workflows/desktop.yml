@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Profile referrer and translation controls and measure New Tab arrows
+      - name: Verify Finder references and live side panels after switching from Arc
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test barRetina5109.spec.ts commandPaint.spec.ts arcSwitch.spec.ts extensionPrivacy.spec.ts tabTitles.spec.ts pdfDocuments.spec.ts -g 'measure New Tab selection|Retina New Tab lines|Switch restores referrer|earlier privacy approvals|pause translation offers|stop referrers|a second click delivered|saving a large PDF|Switch restores hyperlink|optional privacy control' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test externalDrop.spec.ts location.spec.ts little.spec.ts media.spec.ts extensionPanel.spec.ts readingList.spec.ts arcSwitch.spec.ts quietRequests.spec.ts -g 'Finder file references|Finder documents keep|pressing Location again|Little Arc closes its address|automatic video return on|side panel position follows|Reading List restores|precise location block|waiting location request|bookmark sign-in reviews' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

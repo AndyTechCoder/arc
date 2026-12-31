@@ -73,11 +73,12 @@ async function requestVideo(video: HTMLVideoElement) {
   const name = 'disablepictureinpicture'
   const value = video.getAttribute(name)
   if (value === null) return video.requestPictureInPicture()
-  const restore = () => {
-    video.removeEventListener('leavepictureinpicture', restore)
+  const restore = (event?: Event) => {
+    if (event && !event.isTrusted) return
+    video.removeEventListener('leavepictureinpicture', restore, true)
     if (!video.hasAttribute(name)) video.setAttribute(name, value)
   }
-  video.addEventListener('leavepictureinpicture', restore, { once: true })
+  video.addEventListener('leavepictureinpicture', restore, true)
   video.removeAttribute(name)
   try {
     return await video.requestPictureInPicture()
@@ -357,6 +358,8 @@ async function videoAction(
   if (action === 'eligible') return true
   await request(item)
   if (action === 'leave') {
+    // A site may already have exited during enterpictureinpicture.
+    if (!floating(item)) return false
     const automatic = new WeakRef(item)
     Reflect.set(globalThis, key, automatic)
     // The last episode can leave a stale PiP element without delivering
@@ -370,15 +373,21 @@ async function videoAction(
     }
     item.addEventListener('emptied', discarded)
     item.addEventListener('ended', discarded)
-    item.addEventListener(
-      'leavepictureinpicture',
-      () => {
-        item.removeEventListener('emptied', discarded)
-        item.removeEventListener('ended', discarded)
-        if (Reflect.get(globalThis, key) === automatic) Reflect.deleteProperty(globalThis, key)
-      },
-      { once: true },
-    )
+    // Douyin closes the entire viewer when the video element reports
+    // an exit. Only intercept the exit of our own automatic session,
+    // after the player and its attributes are restored.
+    const keepViewer =
+      item.ownerDocument === document &&
+      (location.origin === 'https://www.douyin.com' || location.origin === 'https://douyin.com')
+    const exited = (event: Event) => {
+      if (!event.isTrusted || event.target !== item) return
+      item.removeEventListener('leavepictureinpicture', exited, true)
+      item.removeEventListener('emptied', discarded)
+      item.removeEventListener('ended', discarded)
+      if (Reflect.get(globalThis, key) === automatic) Reflect.deleteProperty(globalThis, key)
+      if (keepViewer) event.stopImmediatePropagation()
+    }
+    item.addEventListener('leavepictureinpicture', exited, true)
   }
   return true
 }

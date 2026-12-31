@@ -372,6 +372,7 @@ export function ReadingPanel({ profileId, dark }: PanelProps) {
   }
   return (
     <SidePanel
+      profileId={profileId}
       name="Reading List"
       icon={<BookMarked size={16} />}
       close={close}

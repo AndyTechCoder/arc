@@ -3,7 +3,8 @@ import { virtualDisplay } from './windowCapture'
 import { virtualPointer } from './virtualPointer'
 import { test, expect, mod, type Desktop } from './browser'
 import { DatabaseSync } from 'node:sqlite'
-import { writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { writeFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tabById, createWorkspace, newProfile } from '../../src/shared/workspace'
 
@@ -425,4 +426,76 @@ test('links dropped on a site target, inside an editor or by a synthetic event d
   }`)
   await expect(peek).toHaveCount(0)
   await d.ready('Hotel de Russie')
+})
+
+test('Finder file references follow a rename before a drop, keep grants atomic and resolve Open With shortcuts', async ({
+  desktop: d,
+}) => {
+  test.skip(process.platform !== 'darwin', 'Finder file references require macOS')
+  test.slow()
+  await d.skip()
+  const ref = join(d.profile, 'file-reference')
+  execFileSync('xcrun', [
+    'clang',
+    '-fobjc-arc',
+    '-framework',
+    'Foundation',
+    'tests/mac/fileReference.m',
+    '-o',
+    ref,
+  ])
+  const folder = join(d.profile, 'Downloads')
+  const document = join(folder, 'Morning.txt')
+  const renamed = join(folder, 'Morning #2.html')
+  const link = join(folder, 'Map.webloc')
+  const missing = join(folder, 'Removed.txt')
+  await writeFile(document, '<!doctype html><title>Rome postcard</title><p>Only here</p>')
+  await writeFile(link, '<plist><dict><key>URL</key><string>' + d.url + 'next</string></dict></plist>')
+  await writeFile(missing, 'Unavailable')
+  const [fileRef, linkRef, removedRef] = execFileSync(ref, [document, link, missing], {
+    encoding: 'utf8',
+  })
+    .trim()
+    .split('\n')
+  for (const reference of [fileRef, linkRef, removedRef])
+    expect(reference).toMatch(/^file:\/\/(?:localhost)?\/\.file\/id=\d+\.\d+$/)
+  await rename(document, renamed)
+  await unlink(missing)
+  const target = d.page.locator('.side-row.new-tab')
+  const drag = async (...refs: string[]) =>
+    (await incoming(d, target, { files: refs.map((r) => new URL(r).pathname), items: [] }))()
+  await drag(fileRef, removedRef)
+  await expect(d.page.getByText('No files added. One or more files could not be opened.')).toBeVisible()
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  try {
+    expect(db.prepare('SELECT count(*) AS n FROM documents').get()?.n).toBe(0)
+    await drag(fileRef, linkRef)
+    const rows = d.page.locator('.today .side-row.tab')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText('Morning #2.html')
+    await rows.first().click()
+    await expect
+      .poll(() => d.guest('document.body.innerText').catch(() => undefined))
+      .toContain('Only here')
+    expect(db.prepare('SELECT count(*) AS n FROM documents').get()?.n).toBe(1)
+    const snapshot = JSON.stringify(await d.snapshot())
+    expect(snapshot).not.toContain('/.file/')
+    expect(snapshot).not.toContain(d.profile)
+    await rows.last().click()
+    await d.ready('Italian Gardens')
+    await writeFile(
+      link,
+      '<plist><dict><key>URL</key><string>' + d.url + 'next?item=one</string></dict></plist>',
+    )
+    const opened = d.app.waitForEvent('window')
+    await d.app.evaluate(
+      ({ app }, reference) => app.emit('open-file', { preventDefault() {} }, reference),
+      linkRef,
+    )
+    d.page = await opened
+    await expect(d.page.locator('.little-toolbar')).toBeVisible()
+    await d.ready('A postcard from Rome')
+  } finally {
+    db.close()
+  }
 })
