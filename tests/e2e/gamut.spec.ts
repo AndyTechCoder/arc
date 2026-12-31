@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { createWorkspace } from '../../src/shared/workspace'
 import { threeColorGradient } from '../../src/shared/themeGradient'
 import { readArcTheme } from '../../src/shared/arcFormat'
-import { test, expect, mod } from './browser'
+import { test, expect, mod, primary } from './browser'
 import { pick } from './nativeMenu'
 
 test('an olive Space paints the extended folder tones in Display P3 before and after restart', async ({
@@ -250,4 +250,72 @@ test('three-dot gradients keep colors outside sRGB on a Display P3 canvas', asyn
     expect(fromImage[0] - clipped[0], detail).toBeGreaterThan(10)
     for (let i = 0; i < 3; i++) expect(Math.abs(fromImage[i] - reference[i]), detail).toBeLessThan(3)
   }
+})
+
+test('a gold Space generates the measured Command Bar and Developer toolbar colors without a saved palette', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'light'
+  data.settings.animations = false
+  data.spaces[0].theme = readArcTheme({
+    blendedSingleColor: {
+      color: {
+        red: 0.97253412,
+        green: 0.834938824,
+        blue: 0.345750153,
+        alpha: 1,
+        colorSpace: 'extendedSRGB',
+      },
+      translucencyStyle: 'light',
+    },
+  })!
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const compare = (pixels: number[], expected: number[]) => {
+    expect(pixels).toHaveLength(expected.length)
+    pixels.forEach((v, i) =>
+      expect(Math.abs(v - expected[i]), pixels + ' vs ' + expected).toBeLessThanOrEqual(1),
+    )
+  }
+  async function sample() {
+    await d.guestKey('T', [primary])
+    const field = p.locator('.command-input input')
+    await field.pressSequentially('twit')
+    await expect(field).toHaveValue('twitch.tv')
+    await expect(p.locator('.result.selected')).toBeVisible()
+    return p.evaluate(() => {
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      function color(selector: string, pseudo?: string) {
+        const node = document.querySelector(selector)!
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = getComputedStyle(node, pseudo).backgroundColor
+        ctx.fillRect(0, 0, 1, 1)
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data)
+      }
+      return {
+        selection: color('.command-input input', '::selection'),
+        focus: color('.result.selected'),
+        developer: color('.dev-toolbar'),
+      }
+    })
+  }
+  const light = await sample()
+  compare(light.selection, [198, 187, 145, 255])
+  compare(light.focus, [183, 170, 117, 255])
+  compare(light.developer, [113, 96, 27, 255])
+  await d.snap(info.outputPath('gold-field-light.png'))
+  await p.keyboard.press('Escape')
+  await p.evaluate(() => window.arc.request('command', { id: 'dark' }))
+  await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
+  const dark = await sample()
+  compare(dark.selection, [126, 119, 94, 255])
+  compare(dark.focus, [139, 119, 33, 206])
+  expect(dark.developer).toEqual(light.developer)
+  await d.snap(info.outputPath('gold-field-dark.png'))
 })

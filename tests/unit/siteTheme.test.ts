@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pageTheme, siteThemeCSS } from '../../src/shared/siteTheme'
+import type { Theme } from '../../src/shared/types'
 import { emptyTheme } from '../../src/shared/themes'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 
@@ -56,4 +57,54 @@ test('a Favorite follows Spaces, a Today tab and its parked Peek stay put, and a
   assert.equal(forPage('peek', work.profileId, today.id), personal.theme)
   assert.equal(forPage(today.activePage, 'other'), undefined)
   assert.equal(forPage('little'), work.theme)
+})
+
+test('gold and blue tint the field, commands and recent tabs from the original extended channels', () => {
+  const tones: NonNullable<Theme['palette']> = {
+    shadedDark: '#6f5600',
+    shaded: '#e9b300',
+    midTone: '#e9b300',
+    tintedLight: '#fcedbc',
+    extended: {
+      shadedDark: [0.436925769, 0.336244047, -0.08024805],
+      tintedLight: [0.98897487, 0.930583596, 0.737779677],
+    },
+  }
+  const gold = { ...emptyTheme, colors: ['#f8d558'], palette: tones }
+  const colors = (theme: Theme, dark: boolean) =>
+    Object.fromEntries(
+      Array.from(
+        siteThemeCSS(theme, 'auto', dark).matchAll(/--arc-palette-(\w+): (#[A-F\d]{8});/g),
+        (m) => [m[1], m[2]],
+      ),
+    )
+  const light = colors(gold, false)
+  assert.equal(light.subtitle, '#C6BB91FF')
+  assert.equal(light.focus, '#B7AA75FF')
+  assert.equal(light.hover, '#E2DDC8FF')
+  assert.equal(light.background, '#F1EEE3FF')
+  const dark = colors(gold, true)
+  assert.equal(dark.focus, '#8B7721CE')
+  assert.equal(dark.hover, '#9684367A')
+  assert.equal(dark.title, '#E9E6D6FF')
+  assert.equal(dark.subtitle, '#7E775EFF')
+  const blue: Theme = {
+    ...gold,
+    palette: {
+      ...tones,
+      shadedDark: '#1f2aff',
+      extended: { shadedDark: [0.1224, 0.1661, 1.0259] },
+    },
+  }
+  assert.equal(colors(blue, false).subtitle, '#A5AAFFFF')
+  assert.equal(colors(blue, false).focus, '#8F95FFFF')
+  assert.equal(colors(blue, true).focus, '#4B54FFCE')
+  assert.equal(colors(blue, true).hover, '#5C64FF7A')
+  // Only an explicitly saved semantic entry overrides a calculated one.
+  const explicit: Theme = {
+    ...blue,
+    semantic: { dark: { hover: [0.5, 0.25, 1.08, 0.4] } },
+  }
+  assert.equal(colors(explicit, true).hover, '#8040FF66')
+  assert.equal(colors(explicit, true).focus, '#4B54FFCE')
 })

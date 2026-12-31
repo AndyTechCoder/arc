@@ -920,7 +920,7 @@
 :is(.plus-menu, .navigation-menu, .sidebar-options) {
   --fill: var(--menu-paper, color-mix(in srgb, var(--tone-deep) 1%, white));
   --menu-hover: var(--menu-highlight, color-mix(in srgb, var(--tone-deep) 20%, white));
-  --shortcuts: var(--menu-secondary, color-mix(in srgb, var(--tone-deep) 42%, white));
+  --shortcuts: var(--menu-secondary, color-mix(in srgb, var(--tone-deep) 40%, white));
   --disabled: #ababab;
   --menu-curve: cubic-bezier(0.215, 0.61, 0.355, 1);
   position: absolute;
@@ -945,7 +945,7 @@
 }
 :is(.plus-menu, .navigation-menu, .sidebar-options).menu-dark {
   --fill: var(--menu-paper, color-mix(in srgb, var(--tone-deep) 15%, black));
-  --hover-ink: color-mix(in srgb, var(--tone-light) 29.6%, var(--tone-deep));
+  --hover-ink: color-mix(in srgb, var(--tone-deep) calc(35% / 0.48), white);
   --menu-hover: var(--menu-highlight, color-mix(in srgb, var(--hover-ink) 48%, transparent));
   --shortcuts: var(--menu-secondary, color-mix(in srgb, var(--tone-light) 50%, black));
   --disabled: #797881;

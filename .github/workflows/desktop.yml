@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure action shortcuts and verify P3 swatches through theme edits and restart
+      - name: Verify highlight colors, selection, menu artwork and shortcut placement on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts themeTexture.spec.ts theme.spec.ts gamut.spec.ts -g 'Actions shows the pinned tab|a mint swatch|a dark swatch uses|a saved Space with a missing|a light Arc gradient|palette paging slides|theme pad uses|an olive Space|original|the pad centers|Space uses separate|extended colors' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test gamut.spec.ts commandPaint.spec.ts siteTheme.spec.ts switcher.spec.ts commandActions.spec.ts sidebarMenu.spec.ts easel.spec.ts -g 'Actions shows the pinned tab|a gold Space generates|selection|Space.*ink|Space.*palette|Recent Tabs use|site data|new page and Little|Space color|a palette|sidebar menu|toolbar|Easel type controls|hover hugs' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -413,11 +413,13 @@
     -webkit-text-stroke-width: 0.2px;
   }
   .mac .centered .command:has(.scope[data-actions]) .result kbd {
-    padding: 0 4px 0 7px;
     margin-right: -4px;
     letter-spacing: 2.03px;
     font-weight: 670;
     -webkit-text-stroke-width: 0.17px;
+  }
+  .mac .centered .command:has(.scope[data-actions]) .result kbd[data-chord] {
+    letter-spacing: 2.4px;
   }
 }
 .scoped-site .result.selected {

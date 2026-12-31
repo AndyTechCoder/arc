@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
-import { virtualDisplay } from './windowCapture'
+import { virtualDisplay, windowPixel } from './windowCapture'
 import { searchAction } from './searchActions'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
@@ -305,6 +305,19 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
   )
   if (process.platform === 'darwin') {
     await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
+    await expect(keycap('Next Tab')).toHaveText('⌥⌘↓')
+    if (await p.evaluate(() => devicePixelRatio === 1)) {
+      // Measure the snapped edges. The right edge stays fixed as a
+      // second modifier adds room to the left of the shortcut.
+      const bounds = await Promise.all(
+        ['Close Tab', 'Next Tab'].map(async (name) => {
+          const { x, width } = (await keycap(name).boundingBox())!
+          return [Math.round(x + width), Math.round(x + width) - Math.round(x)]
+        }),
+      )
+      expect(bounds[1][0]).toBe(bounds[0][0])
+      expect(bounds.map(([, width]) => width)).toEqual([38, 51])
+    }
     await expect(keycap('New Folder…')).toHaveCount(0)
     await expect(keycap('Reveal Current Tab')).toHaveText('⌃␣')
     await expect(keycap('Reveal Current Tab')).toHaveAttribute('aria-label', '⌃Space')
@@ -384,33 +397,20 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
       'Toggle Developer Mode': 'commandHammer',
     })
   }
+  // On macOS, WindowServer can still be displaying the unscoped New
+  // Tab frame here. Wait for the brown Actions pill to reach the screen.
+  const pill = (await p.locator('.scope[data-actions]').boundingBox())!
+  await expect
+    .poll(async () => {
+      const [red, , blue] = await windowPixel(
+        d,
+        Math.round(pill.x + 5),
+        Math.round(pill.y + pill.height / 2),
+      )
+      return red - blue
+    })
+    .toBeGreaterThan(12)
   await d.snap(info.outputPath('actions-pinned.png'))
-  if (process.platform === 'darwin') {
-    const rule = await p.addStyleTag({ content: '/* key cap samples */' })
-    const variants = [
-      ['control',7,4,2.03,7,4,2.03,0.2],
-      ['stroke1',6,5,2.03,6,5,2.03,0.19],
-      ['stroke2',6,5,2.03,5,6,2.03,0.18],
-      ['weight1',6,5,2.03,6,5,2.4,0.17],
-      ['weight2',6,5,2.03,5,6,2.4,0.16],
-      ['weight3',6,5,2.03,6,5,2.6,0.15],
-      ['mix',6,5,2.03,6,6,2.15,0.14],
-    ] as const
-    await p.locator('.result kbd').evaluateAll(nodes=>{for(const n of nodes)if([...n.textContent??''].length>2) n.setAttribute('data-extra','true')})
-    for(const vals of variants){
-      await rule.evaluate((el,[,l,r,t,dl,dr,dt,rest])=>{
-        const prefix='.mac .centered .command:has(.scope[data-actions]) '
-        el.textContent = [
-          '.result:not(.selected) .result-main strong{-webkit-text-stroke-width:'+rest+'px;}',
-          '.result kbd{letter-spacing:'+t+'px;padding-left:'+l+'px;padding-right:'+r+'px;}',
-          '.result kbd[data-extra]{letter-spacing:'+dt+'px;padding-left:'+dl+'px;padding-right:'+dr+'px;}',
-        ].map((rule)=>prefix+rule).join('\n')
-      },vals)
-      await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))))
-      await d.snap(info.outputPath('variants-'+vals[0]+'.png'))
-    }
-    await rule.evaluate(el=>el.remove())
-  }
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
   await expect(rows.nth(5)).toBeInViewport({ ratio: 1 })
   await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(50)

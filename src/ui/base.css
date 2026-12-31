@@ -918,6 +918,9 @@ body.grabbing * {
     padding-right: 15.5px;
   }
   .dark .switcher:has(> :nth-child(2):last-child)::before {
+    /* Start at a whole 396pt on both native and emulated 2× displays.
+       Otherwise a native surface is rounded down by the scale a second time. */
+    right: -0.5px;
     transform-origin: left center;
     scale: calc(791 / 792) 1;
   }

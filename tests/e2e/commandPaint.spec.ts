@@ -143,7 +143,9 @@ test('a selected autocomplete suffix and manual selection use the same visible f
   await expect.poll(selected).toEqual([4, 9])
   const fill = () => field.evaluate((el) => getComputedStyle(el, '::selection').backgroundColor)
   const initial = await fill()
-  expect(initial).toBe('rgb(117, 119, 128)')
+  // The stepped Lilac palette's light tone at half intensity gives
+  // (117.514, 119.766, 127.584), rounded once after blending.
+  expect(initial).toBe('rgb(118, 120, 128)')
   await d.snap(info.outputPath('completion-dark.png'))
   await field.press(mod + '+a')
   await expect.poll(selected).toEqual([0, 9])
