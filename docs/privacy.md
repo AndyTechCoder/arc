@@ -790,7 +790,11 @@ A Manifest V3 extension with the `sidePanel` permission can display one of its p
 
 The `privacy` permission lets an extension see whether hyperlink auditing, page preloading and online search suggestions are on in a regular Profile. It can stop any of these features. It cannot turn on traffic you or another extension blocked. Private windows keep their own settings.
 
-Search suggestions are off by default. If you enable them and an extension stops them, the browser cancels pending requests, removes online results from the Command Bar and keeps your text. Cancellation cannot recall text that has already reached the search engine. The permission only shares the setting with the extension. If you approved access before version 0.131.0, that approval stays limited to auditing and preloading until you choose **Allow search suggestion controls** in Details.
+With access to [WebRTC IP handling](#webrtc-ip-handling), an extension can read the routing setting in its Profile and limit network routes for new calls. This permission does not share call contents or participants. The strictest active restriction wins. An extension cannot relax a limit you set or one imposed by another extension. Removing its restriction reveals the next applicable setting. Extension limits apply while the extension is loaded. For a permanent restriction, keep a Profile setting.
+
+Approvals from before 0.136.0 do not include WebRTC. To give an existing extension access, select **Manage Extensions → Details → Allow WebRTC controls**. This choice is independent of permission to control search suggestions.
+
+Search suggestions are off by default. If you enable them and an extension stops them, the browser cancels pending requests, removes online results from the Command Bar and keeps your text. Cancellation cannot recall text that has already reached the search engine. The permission only shares the setting with the extension. If you approved access before version 0.131.0, choose **Allow search suggestion controls** in Details to include that setting.
 
 Review **Manage Extensions → Details → Allow privacy settings** for an extension that requires access. If an extension asks while you use it, choose **Allow** or **Cancel**. In **Site requests**, **Performance**, **Search engine** or **Google services**, hover over the puzzle icon or focus it with Tab to see which extension stopped a feature. Turning off access removes the extension’s choices. If you had selected Extended preloading, for example, that choice returns when the last restriction is gone.
 

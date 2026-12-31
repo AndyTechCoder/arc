@@ -237,8 +237,9 @@ export function refreshSiteRequests(ctx: WindowContext, index: number) {
   if (!profile) return
   const ses = session.fromPartition(partition(profile.id, ctx.options.mode === 'incognito'))
   if (initialized.has(ses)) {
-    siteRequests(ses, profile, extensionPrivacy(ses)?.blocked('hyperlinkAuditingEnabled'))
-    setRtcPolicy(ses, profile.rtcPolicy)
+    const privacy = extensionPrivacy(ses)
+    siteRequests(ses, profile, privacy?.blocked('hyperlinkAuditingEnabled'))
+    setRtcPolicy(ses, privacy?.rtc().value ?? profile.rtcPolicy)
   }
 }
 
@@ -347,11 +348,11 @@ export async function extensions(
     controls.change(id, op === 'grantNotifications')
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
-  if (op === 'grantPrivacy' || op === 'revokePrivacy') {
+  if (op === 'grantPrivacy' || op === 'revokePrivacy' || op === 'grantRtcPrivacy') {
     const privacy = extensionPrivacy(ses)
     if (!id || !privacy) throw Error('Extension privacy settings are unavailable.')
     if (op === 'revokePrivacy') optionalPermissions(ses)?.revoke(id, 'privacy')
-    privacy.change(id, op === 'grantPrivacy')
+    privacy.change(id, op)
   }
   if (op === 'grantFontSettings' || op === 'revokeFontSettings') {
     const fonts = extensionFonts(ses)
@@ -548,7 +549,7 @@ export async function extensions(
       if (wasInstalled) managementChange(ses, 'onUninstalled', id)
       contentControls.get(ses)?.change(id, false)
       extensionFonts(ses)?.change(id, false)
-      extensionPrivacy(ses)?.change(id, false)
+      extensionPrivacy(ses)?.change(id, 'revokePrivacy')
       forgetExtensionMenus(ses, id)
       forgetRequestRules(ses, id)
       extensionPageRules(ses)?.forget(id)
@@ -586,6 +587,7 @@ export async function extensions(
     else if (ext) await extensionWindow(ctx, ses, ext, args)
   }
   const optional = optionalPermissions(ses)
+  const rtcOwner = args.manager ? extensionPrivacy(ses)?.rtc().owner : undefined
   if (args.manager)
     return [
       ...all,
@@ -640,6 +642,8 @@ export async function extensions(
           privacyAccess: declaredPrivacy || privacySettings ? privacySettings !== undefined : undefined,
           privacySettings,
           privacyReview: privacy && !privacy.searchControl ? true : undefined,
+          rtcReview: privacy && !privacy.rtcControl ? true : undefined,
+          rtcController: rtcOwner === ext.id ? true : undefined,
           fontSettingsAccess:
             declaredFonts || optionalFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,

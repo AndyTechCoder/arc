@@ -11,6 +11,7 @@ import { SecureDNS } from './SecureDNS'
 import { SafetyCheck } from './SafetyCheck'
 import { Permissions } from './Permissions'
 import { SettingsDialog } from './SettingsDialog'
+import { ExtensionIndicator } from './ExtensionIndicator'
 
 function Protection({ name, label, detail }: { name: BlockingSwitch; label: string; detail: string }) {
   const value = useUI((s) => s.data.settings[name])
@@ -29,6 +30,8 @@ function SiteRequests({ profile }: SectionProps) {
   const controller = items.find(
     (item) => !item.disabled && item.privacySettings?.hyperlinkAuditingEnabled === false,
   )
+  const routing = items.find((item) => !item.disabled && item.rtcController)
+  const rtc = routing?.privacySettings?.webRTCIPHandlingPolicy ?? profile.rtcPolicy
   const [confirming, confirm] = useState(false)
   const set = (enabled: boolean) => {
     confirm(false)
@@ -72,15 +75,17 @@ function SiteRequests({ profile }: SectionProps) {
           }
         />
       )}
-      {isRtcPolicy(profile.rtcPolicy) && (
+      {isRtcPolicy(rtc) && (
         <Row
           label="WebRTC IP handling"
           icon="cr:security"
           detail="Limit which network routes new voice and video calls can use. Restricting routes can affect call quality."
         >
+          {routing && <ExtensionIndicator label="WebRTC IP handling" name={routing.name} />}
           <select
             aria-label="WebRTC IP handling"
-            value={profile.rtcPolicy}
+            disabled={!!routing}
+            value={rtc}
             onChange={(e) => {
               const policy = e.target.value
               if (isRtcPolicy(policy))

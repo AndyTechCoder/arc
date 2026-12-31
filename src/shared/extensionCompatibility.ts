@@ -72,7 +72,7 @@ export function permissionLabel(permission: string, optional = false) {
   if (optional && permission === 'contentSettings')
     return 'contentSettings · See site settings and block features like JavaScript, sound and notifications in this Profile. Only you can grant site access.'
   if (optional && permission === 'privacy')
-    return 'privacy · See and restrict link auditing, page preloading and online search suggestions in this Profile. Only you can turn them on.'
+    return 'privacy · See and restrict link auditing, page preloading and online search suggestions in this Profile. Only you can turn them on. See and restrict WebRTC network routes for calls.'
   if (optional && permission === 'fontSettings')
     return 'fontSettings · List installed fonts and change the default fonts and sizes for new tabs in this Profile'
   if (optional && permission === 'history')

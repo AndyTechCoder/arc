@@ -5177,8 +5177,16 @@ On the Apple Silicon runner, the same test gave 1.02 in that 40 × 40 crop. The 
 
 Against the same two 2× captures, the 16 pt lightning bolt covers about 69 square points. The unmodified [Ionicons mask](../src/ui/common/SymbolMark.tsx) covered 64 on the Mac. A 0.25 pt round stroke and a 1/16 pt upward correction bring the Linux render to 68.95. The test measures integrated coverage inside the full 16 pt square so changes in shape weight are visible even when the bounds stay the same. This adjustment is specific to the measured symbol size.
 
+The follow-up Apple Silicon check measured 69.38 square points for the 16 pt bolt. At 2×, in a 36 × 36 pixel crop, its mean absolute green-channel error against the black reference fell from 3.88 to 1.77 on a scale of 0–255.
+
 ### 0.135.0 · WebRTC routing on Switch
 
 Chromium [stores](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h) `webrtc.ip_handling_policy` and [applies](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/renderer_preferences_util.cc) a Profile default separately from per-URL exceptions. The planner retains [three recognized restrictions](https://github.com/chromium/chromium/blob/156.0.8078.159/third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h) and warns if the source has URL rules. Electron exposes [a single preference](https://github.com/electron/electron/blob/v45.8.3/shell/browser/api/electron_api_web_contents.cc) for a page. A session-scoped [listener](../src/main/rtcPolicy.ts) applies it at creation and updates open pages on edits. The choice in [Settings](../src/ui/webui/Privacy.tsx) appears only in affected Profiles. Its wording and placement are specific to this build.
 
 The [desktop test](../tests/e2e/siteRequests.spec.ts) checks Chromium's preference at navigation, during live edits, on a new tab, in another Profile and in a new private window. The [setup test](../tests/e2e/arcSwitch.spec.ts) covers review and import. These checks use synthetic data without starting peer connections. They do not measure transport behavior over a physical network.
+
+### 0.136.0 · Extension routing controls
+
+The [Chromium API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/privacy.json) exposes `chrome.privacy.network.webRTCIPHandlingPolicy`. The bridge implements its four enum values, get, set, clear and change events in extension pages and workers. [Priority and grant checks](../src/shared/extensionPrivacy.ts) keep the most restrictive route in force. Timestamp order breaks ties between extensions. Rejecting weaker settings, requiring separate consent for older approvals and excluding Incognito are safeguards in this browser.
+
+The [tests](../tests/e2e/extensionPrivacy.spec.ts) cover required and optional permissions, two extensions in the same Profile, independent approvals, event visibility, clearing a limit, restart, revocation and Chromium’s effective setting. The tests inspect browser preferences locally without making calls.

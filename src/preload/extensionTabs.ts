@@ -452,6 +452,7 @@ function install(api: {
     const privacy = api.privacy
     for (const [section, name] of [
       ['network', 'networkPredictionEnabled'],
+      ['network', 'webRTCIPHandlingPolicy'],
       ['services', 'searchSuggestEnabled'],
       ['websites', 'hyperlinkAuditingEnabled'],
     ] as const) {
@@ -1440,6 +1441,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       changes: {
         hyperlinkAuditingEnabled: signal('privacy.hyperlinkAuditingEnabled.onChange'),
         networkPredictionEnabled: signal('privacy.networkPredictionEnabled.onChange'),
+        webRTCIPHandlingPolicy: signal('privacy.webRTCIPHandlingPolicy.onChange'),
         searchSuggestEnabled: signal('privacy.searchSuggestEnabled.onChange'),
       },
     },
