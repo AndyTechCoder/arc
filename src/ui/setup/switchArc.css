@@ -68,11 +68,97 @@
    The first line and the title retain the same spacing at rest. */
 .arc-switch > .switch-heading {
   flex: none;
-  padding: 26px 26px 4px;
+  padding: 26px 60px 4px 26px;
   margin: 0;
   animation: switch-page 0.22s ease-out;
 }
-.switch-heading + .switch-body {
+.arc-switch .switch-lookup,
+.switch-search button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: rgb(var(--rgb) / 0.62);
+  border-radius: var(--curve-9);
+  flex: none;
+}
+.arc-switch .switch-lookup {
+  position: absolute;
+  right: 21px;
+  top: 23px;
+}
+.arc-switch .switch-lookup:hover,
+.switch-search button:enabled:hover {
+  background: rgb(var(--rgb) / 0.07);
+  color: inherit;
+}
+.arc-switch .switch-lookup:active,
+.switch-search button:enabled:active {
+  background: rgb(var(--rgb) / 0.13);
+}
+.switch-search {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 21px 9px 26px;
+  flex: none;
+}
+.switch-search .switch-query {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  height: 32px;
+  padding: 0 10px;
+  margin-right: 4px;
+  border-radius: var(--curve-9);
+  color: rgb(var(--rgb) / 0.6);
+  background: rgb(var(--rgb) / 0.06);
+}
+.switch-query:focus-within {
+  box-shadow: 0 0 0 2px var(--blue);
+}
+.switch-query > :is(svg, span) {
+  flex: none;
+}
+.switch-query input {
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: transparent;
+  font-size: 13px;
+  outline: none;
+  color: rgb(var(--rgb));
+  border: 0;
+  padding: 0;
+}
+.switch-query span {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.switch-done .switch-search {
+  padding-top: 20px;
+}
+.switch-done .switch-search + .switch-body {
+  padding-top: 0;
+}
+.switch-body ::highlight(switch-results) {
+  color: #221b0b;
+  background-color: #ffeaa1;
+}
+.switch-body ::highlight(switch-current) {
+  color: #251700;
+  background-color: #ffb74f;
+}
+@media (forced-colors: active) {
+  .switch-body ::highlight(switch-current) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
+.switch-heading ~ .switch-body {
   padding-top: 3px;
   scroll-padding-block: 10px;
   mask-image: linear-gradient(transparent, black 6px, black calc(100% - 7px), transparent);

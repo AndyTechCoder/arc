@@ -1,3 +1,5 @@
+import { ReviewFind } from './ReviewFind'
+import { switchFind } from './switchFind'
 import { pageFormatTitle } from '../../shared/pageFormats'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -1874,6 +1876,13 @@ export function SwitchArc() {
           {heading}
         </h2>
       )}
+      {(heading || step === 'done') && (
+        <ReviewFind
+          key={'find-' + (step === 'done' ? report?.id : step)}
+          body={body}
+          heading={heading}
+        />
+      )}
       <div
         className="switch-body"
         ref={body}
@@ -2365,9 +2374,14 @@ export function SwitchArc() {
             </button>
           </>
         ) : step === 'done' ? (
-          <button className="primary" onClick={close}>
-            Done
-          </button>
+          <>
+            <button className="switch-link" aria-label="Find in switch" onClick={() => switchFind()}>
+              Find in receipt
+            </button>
+            <button className="primary" onClick={close}>
+              Done
+            </button>
+          </>
         ) : (
           <>
             <button
