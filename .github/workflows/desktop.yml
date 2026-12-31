@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Retina suggestion button shape and fine-tune Switch to Tab labels
+      - name: Verify extension file actions, one-time reviews and Finder availability changes
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test labelFine5323.spec.ts commandPaint.spec.ts command.spec.ts commandActions.spec.ts -g 'refine Switch to Tab labels|Retina New Tab lines|shadow falls further|dark Command Bar|softens a striped page|black, graphite and gold|compact search and the suggestions|Retina address|Retina Command|New Tab caret|Retina grid' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionDownloads.spec.ts downloads.spec.ts -g 'downloads.removeFile|a download manager can pause|a download needs a fresh action|downloads.open is independent|download managers reveal|optional downloads start|a hidden download indicator|download UI control is shared|the legacy download shelf|Trash|Library recognizes|replaced file' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
