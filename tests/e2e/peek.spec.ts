@@ -935,7 +935,7 @@ test('Peek controls lift a point on hover, keep their fill and compress only on 
   await expect(p.locator('.page-frame.visible.peek')).toBeVisible()
 })
 
-function holdPeekSpring(at = 340) {
+function holdPeekSpring(at: number) {
   const animate = Element.prototype.animate
   Element.prototype.animate = function (...args) {
     const run = animate.apply(this, args)
@@ -956,7 +956,7 @@ test('a Peek replaces a stalled first frame and releases its still when live upd
   await d.ready('Hotel de Russie')
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'no-preference' })
-  await p.evaluate(holdPeekSpring)
+  await p.evaluate(holdPeekSpring, 340)
   // Hold a single real video frame while changing the document. Nothing
   // ends the live track or reports an error when the compositor stalls.
   await p.evaluate(() => {
@@ -1015,7 +1015,7 @@ test('the native page stays clipped to an unfinished Peek even when the spring i
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   // Near the end of the spring, the transformed viewport is less than
   // a point from its layout size. Its clip and shadow are still moving.
-  await p.evaluate(holdPeekSpring)
+  await p.evaluate(holdPeekSpring, 340)
   await d.guestClick('#link', ['shift'])
   await d.ready('Italian Gardens')
   const shadow = p.locator('.peek-motion-shadow')

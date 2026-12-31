@@ -31,7 +31,7 @@ export function peekLink(
   const y = Math.max(0, edge(link.y))
   const width = Math.min(viewport.width, edge(link.x + link.width)) - x
   const height = Math.min(viewport.height, edge(link.y + link.height)) - y
-  if (width > 1 && height > 1) return { x, y, width, height }
+  return width > 1 && height > 1 ? { x, y, width, height } : undefined
 }
 
 // The card's center, uniform zoom and clip bounds move on the same spring.
