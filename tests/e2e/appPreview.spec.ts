@@ -295,6 +295,18 @@ test('Live Calendar anchors to the hour, refreshes on request and respects per-F
   const p = d.page
   const time = tile.locator('.calendar-countdown')
   await expect(time).toHaveText('Now')
+  const tileBox = (await tile.boundingBox())!
+  const tray = tile.locator('[data-tray-icon="calendar"]')
+  const icon = (await tray.boundingBox())!
+  const subtitle = (await time.boundingBox())!
+  expect(tileBox.height).toBe(47)
+  expect(icon).toMatchObject({ width: 14, height: 14 })
+  expect(icon.y + icon.height / 2 - tileBox.y).toBe(
+    (await p.evaluate(() => devicePixelRatio)) >= 1.5 ? 16.5 : 16,
+  )
+  expect(subtitle.y - tileBox.y).toBe(26.5)
+  expect(Math.abs(icon.x + icon.width / 2 - subtitle.x - subtitle.width / 2)).toBeLessThanOrEqual(0.5)
+  expect(subtitle.y - icon.y - icon.height).toBeGreaterThanOrEqual(3)
   const join = p.getByRole('button', { name: 'Join Meeting', exact: true })
   await expect(join).toBeVisible()
   await tile.hover()
@@ -326,6 +338,8 @@ test('Live Calendar anchors to the hour, refreshes on request and respects per-F
   await expect(card).toHaveCount(0)
   await pick(d, tile, ['Live Calendar', 'Show Time to Next Meeting'])
   await expect(time).toHaveCount(0)
+  expect((await tray.boundingBox())!.y - icon.y).toBe(7)
+  expect(await tile.boundingBox()).toEqual(tileBox)
   await pick(d, tile, ['Live Calendar', 'Show Next Meeting Link', 'Never'])
   await expect(join).toHaveCount(0)
   await pick(d, tile, ['Live Calendar', 'Show Next Meeting Link', 'On Start'])
@@ -918,5 +932,54 @@ test('a three-column Calendar Favorite lines up with its preview on the 349-poin
     await d.snap(frame)
     expect(positions.slice(0, 3).map((row) => row[0])).toEqual([8, 121.5, 235.5])
     expect(card.x).toBeCloseTo(positions[1][0] + positions[1][2] - 3)
+  }
+})
+
+test('Live Calendar aligns a half-hour clock change with the hour labels and now marker', async ({
+  desktop: d,
+}, info) => {
+  // Lord Howe advances from 2 AM to 2:30 AM on this date.
+  const now = Date.parse('2026-10-04T14:15:00+11:00')
+  const start = Date.parse('2026-10-04T15:00:00+11:00')
+  await fixture(
+    d,
+    `<div data-calendar-view><div data-title="Island time" data-eventid="island" data-start="${start}" data-end="${start + 30 * 60_000}"></div></div>`,
+  )
+  const p = d.page
+  const cdp = await p.context().newCDPSession(p)
+  await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Australia/Lord_Howe' })
+  await p.clock.setFixedTime(now)
+  const restore = await d.app.evaluateHandle((_, time) => {
+    const original = Date.now
+    Date.now = () => time
+    return () => {
+      Date.now = original
+    }
+  }, now)
+  try {
+    await enable(d, 'Google Calendar')
+    const tile = await pin(d, calendarHome)
+    await expect(tile.locator('.calendar-countdown')).toHaveText('45m')
+    await tile.hover()
+    const card = p.getByRole('dialog', { name: 'Google Calendar Preview' })
+    const event = card.locator('.calendar-block').filter({ hasText: 'Island time' })
+    await expect(event).toBeVisible()
+    const line = card
+      .locator('.calendar-hour')
+      .filter({ hasText: /^3 PM$/ })
+      .first()
+    await expect(line.locator('time')).toHaveAttribute('datetime', new Date(start).toISOString())
+    const y = async (selector: string) =>
+      card.locator(selector).evaluate((node) => node.getBoundingClientRect().top)
+    await expect.poll(async () => (await card.boundingBox())?.height).toBe(255)
+    const top = (await card.boundingBox())!.y
+    expect((await line.boundingBox())!.y - top).toBe(54)
+    expect((await y('.calendar-block')) - top).toBe(54)
+    expect((await y('.calendar-now')) - top).toBe(22.5)
+    await d.snap(info.outputPath('calendar-clock.png'))
+  } finally {
+    await restore.evaluate((fn) => fn())
+    await restore.dispose()
+    await cdp.detach()
   }
 })

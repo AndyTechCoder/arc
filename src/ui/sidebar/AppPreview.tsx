@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -11,6 +12,7 @@ import { Video } from 'lucide-react'
 import {
   eventLanes,
   hourLabel,
+  calendarHours,
   meetingTime,
   nextMeeting,
   type CalendarEvent,
@@ -313,18 +315,20 @@ function Timeline({
   const first = new Date(now).setHours(0, 0, 0, 0)
   const last = new Date(now).setHours(24, 0, 0, 0)
   const range = (last - first) / hour + 6
+  const ticks = useMemo(() => calendarHours(first, last + 6 * hour), [first, last])
   useLayoutEffect(() => {
     const el = scroll.current
-    if (el) el.scrollTop = Math.floor((Date.now() - first) / hour) * 42
-  }, [first])
+    const now = Date.now()
+    const anchor = ticks.findLast((time) => time.getTime() <= now)?.getTime() ?? first
+    if (el) el.scrollTop = ((anchor - first) / hour) * 42
+  }, [first, ticks])
   const offset = (stamp: number) => gridInset + (42 * (stamp - first)) / hour
   return (
     <div className="calendar-scroll" ref={scroll}>
       <div className="calendar-timeline" style={{ height: range * 42 + gridInset }}>
-        {Array.from({ length: range }, (_, i) => {
-          const time = new Date(first + i * hour)
+        {ticks.map((time) => {
           return (
-            <div className="calendar-hour" key={i} style={{ top: gridInset + 42 * i }}>
+            <div className="calendar-hour" key={time.getTime()} style={{ top: offset(time.getTime()) }}>
               <time dateTime={time.toISOString()}>{hourLabel(time)}</time>
             </div>
           )

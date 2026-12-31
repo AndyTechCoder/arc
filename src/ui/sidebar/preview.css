@@ -660,11 +660,18 @@
 [data-appearance='light'] .app-preview .mail-empty {
   color: rgb(0 0 0 / 65%);
 }
-.favorite:has(.calendar-countdown) {
-  flex-direction: column;
-  gap: 1.5px;
+/* The tray mark is positioned independently from the flex content.
+   Leave its pixel-aligned x coordinate intact when adding a subtitle. */
+.favorite:has(.calendar-countdown) .favorite-icon {
+  top: -7px;
+}
+.favorite:has(.inactive-site-icon) .calendar-countdown {
+  /* An inactive Favorite has a 24pt ring around its icon. */
+  translate: 0 13px;
 }
 .calendar-countdown {
+  translate: 0 9px;
+  pointer-events: none;
   font-size: 10px;
   font-weight: 600;
   line-height: 12px;
