@@ -6,6 +6,8 @@ import { maxFeatures } from '../../shared/max'
 import { appIconFile } from '../../shared/appIcons'
 import { CircleUserRound, Ellipsis, ExternalLink, FolderOpen } from 'lucide-react'
 import { defaultZoom, setDefaultZoom, zoomLabel, zoomSteps } from '../../shared/pageZoom'
+import { sleepDelay } from '../../shared/memorySaver'
+import { MemorySaverOptions } from './MemorySaverOptions'
 import { savingPower } from '../../shared/battery'
 import { TranslationOptions } from './TranslationRules'
 import type { Appearance } from '../../shared/types'
@@ -448,27 +450,7 @@ export function Other(props: SectionProps) {
       return (
         <>
           <Group title="Memory">
-            <Switch
-              label="Memory Saver"
-              detail="Pause background tabs with sustained high CPU use and put inactive tabs to sleep to free up memory. Calls, playback, edited forms and some work and messaging apps stay active."
-              value={!!prefs.sleepMinutes}
-              change={(v) => preference('sleepMinutes', v ? 30 : 0)}
-            />
-            {!!prefs.sleepMinutes && (
-              <Row label="Put inactive tabs to sleep after">
-                <select
-                  aria-label="Put inactive tabs to sleep after"
-                  value={prefs.sleepMinutes}
-                  onChange={(e) => preference('sleepMinutes', Number(e.target.value))}
-                >
-                  {[5, 15, 30, 60, 120, 240].map((n) => (
-                    <option key={n} value={n}>
-                      {n < 60 ? n + ' minutes' : n === 60 ? '1 hour' : n / 60 + ' hours'}
-                    </option>
-                  ))}
-                </select>
-              </Row>
-            )}
+            <MemorySaverOptions />
             <ActiveSites profile={p} />
             <Jump label="Task manager" action={() => execute('taskManager')} />
           </Group>
@@ -479,7 +461,7 @@ export function Other(props: SectionProps) {
               detail={
                 (saving ? 'Battery Saver Mode is active. ' : '') +
                 'Reduce background activity and some visual effects to extend battery life.' +
-                (prefs.sleepMinutes > 5
+                (sleepDelay(prefs) > 5
                   ? ' With Memory Saver on, eligible tabs sleep after 5 minutes.'
                   : '')
               }

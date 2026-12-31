@@ -3,7 +3,7 @@ import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-test('measure the small Favorite drawings and the search lens', async ({ desktop:d },info)=>{
+test('measure the small envelope and the search lens', async ({ desktop:d },info)=>{
   const data = createWorkspace()
   data.onboarded=true
   const space=data.spaces[0]
@@ -17,7 +17,7 @@ test('measure the small Favorite drawings and the search lens', async ({ desktop
   const p=d.page
   const marks = p.locator('[data-tray-icon="youtube"],[data-tray-icon="gmail"],.address button.address-body > svg')
   await expect(marks).toHaveCount(3)
-  for(const name of ['youtube','gmail','lens']) {
+  for(const name of ['lens','gmail']) {
     await p.evaluate((name)=>{
       const base=document.querySelector<SVGSVGElement>(name==='lens'?'.address button.address-body > svg':'[data-tray-icon="'+name+'"]')!
       const frame = document.getElementById('sample') ?? document.body.appendChild(document.createElement('div'))
@@ -58,6 +58,8 @@ test('measure the small Favorite drawings and the search lens', async ({ desktop
         frame.appendChild(cell)
       }
     },name)
-    await d.snap(info.outputPath('small-'+name+'.png'))
+    await p.locator('#sample > div').first().waitFor({state:'visible'})
+    await p.evaluate(async () => {for(let n=0;n<4;n++)await new Promise(r=>requestAnimationFrame(r))})
+    await p.screenshot({path: info.outputPath('small-'+name+'.png'),animations:'disabled'})
   }
 })

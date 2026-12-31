@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac cached Favorite artwork, cross-origin icons and small icon samples
+      - name: Verify Memory Saver levels and revisits on Mac and measure the light Favorite tile
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts appPreview.spec.ts favicon.spec.ts favoriteTint.spec.ts addressSample.spec.ts -g 'Switch restores a sleeping Favorite|names and icons of switched|Switch restores bookmark icons|three-column Calendar|an SVG favicon|same-host link|broken and oversized|selected Favorites borrow|measure the small Favorite drawings' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test addressSample.spec.ts appPreview.spec.ts activeSites.spec.ts idlePages.spec.ts battery.spec.ts favoriteTint.spec.ts -g 'measure the small envelope|three-column Calendar|Moderate keeps|Memory Saver|Battery Saver|selected Favorites borrow' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

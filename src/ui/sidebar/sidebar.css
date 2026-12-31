@@ -683,6 +683,19 @@
   translate: calc(var(--center-x) - 20px) calc(round(down, 50cqh, var(--pixel)) - 20px);
   pointer-events: none;
 }
+.favorite-icon svg[data-tray-icon='youtube'] path {
+  transform-origin: center;
+  scale: 0.96;
+}
+@media (resolution < 1.5dppx) {
+  /* Arc downsamples the play tile onto a 20 × 14 px canvas. */
+  .favorite-icon svg[data-tray-icon='youtube'] {
+    filter: blur(0.48px);
+  }
+  .favorite-icon svg[data-tray-icon='youtube'] path {
+    scale: 0.98;
+  }
+}
 .favorite-icon svg[data-tray-icon='gmail'] path {
   transform-origin: center;
   transform: translateX(-0.6px);

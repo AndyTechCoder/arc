@@ -2331,6 +2331,53 @@ test('Switch reads Chromium Appearance choices within the source Profile and hon
   assert.ok(again.preview.settings.includes('Warn before quitting · Off'))
 })
 
+test('Switch reads all three Memory Saver levels, including Off, independently of the older timer', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'User Data/Local State')
+  const state = JSON.parse(readFileSync(path, 'utf8'))
+  function change(values: Record<string, unknown>) {
+    state.performance_tuning = { high_efficiency_mode: values }
+    writeFileSync(path, JSON.stringify(state))
+    const before = hash()
+    const plan = read()
+    assert.deepEqual(hash(), before)
+    const apply = (preferences: boolean) => {
+      const current = createWorkspace()
+      current.settings.memorySaver = { level: 2, enabled: false }
+      return combine(
+        current,
+        prepareSwitch(plan, {
+          ticket: plan.preview.ticket,
+          profiles: [plan.profiles[0].id],
+          categories: preferences ? ['preferences'] : [],
+          reopen: false,
+        }),
+      ).settings
+    }
+    return { apply, labels: plan.preview.settings.filter((s) => s.startsWith('Memory Saver')) }
+  }
+  for (const [level, title] of ['Moderate', 'Balanced', 'Maximum'].entries()) {
+    const on = change({ state: 2, aggressiveness: level, time_before_discard_in_minutes: 15 })
+    assert.deepEqual(on.labels, ['Memory Saver · ' + title])
+    assert.deepEqual(on.apply(true).memorySaver, { level, enabled: true })
+    assert.deepEqual(on.apply(false).memorySaver, { level: 2, enabled: false })
+    const off = change({ state: 0, aggressiveness: level })
+    assert.deepEqual(off.labels, ['Memory Saver · Off (' + title + ')'])
+    assert.deepEqual(off.apply(true).memorySaver, { level, enabled: false })
+  }
+  const timed = change({ enabled: true, time_before_discard_in_minutes: 15 }).apply(true)
+  assert.equal(timed.memorySaver, undefined)
+  assert.equal(timed.sleepMinutes, 15)
+  assert.deepEqual(change({ state: 2 }).apply(true).memorySaver, { level: 1, enabled: true })
+  assert.deepEqual(change({ state: 1, aggressiveness: 0 }).apply(true).memorySaver, {
+    level: 0,
+    enabled: true,
+  })
+  assert.deepEqual(change({ state: 42, aggressiveness: 1 }).labels, [])
+  assert.deepEqual(change({ state: '2', enabled: true }).labels, [])
+  assert.deepEqual(change({ aggressiveness: 2 }).apply(true).memorySaver, { level: 2, enabled: false })
+})
+
 test('native appearance, performance, search triggers and separately reviewed app previews keep preferences scoped', (t) => {
   const f = fixture(t)
   const write = (path: string, edit: (v: Record<string, unknown>) => void) => {

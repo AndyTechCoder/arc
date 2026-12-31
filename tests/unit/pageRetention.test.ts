@@ -175,3 +175,34 @@ test('editing history keeps guests through same-Profile moves and asks about eve
   next.spaces[1].today = []
   assert.deepEqual(departingPages(data, next, previews), { pages: all, tabs: [tab.id] })
 })
+test('Memory Saver levels have separate inactivity and revisit thresholds and respect Energy Saver', () => {
+  const data = createWorkspace()
+  const tab = openTab(data, 'https://study.example/page', { spaceId: data.lastSpaceId, zone: 'today' })
+  const start = Date.now()
+  tab.lastActive = start
+  const page = tab.pages[0].id
+  const live = { profileId: data.profiles[0].id, lastUsed: start, revisits: 0 }
+  const at = (age: number, power = false) =>
+    pagesToSleep(data, { [page]: live }, new Set(), start + age, power)
+  for (const [level, hours, returns] of [
+    [0, 6, 5],
+    [1, 4, 15],
+    [2, 2, 15],
+  ] as const) {
+    data.settings.memorySaver = { level, enabled: true }
+    live.revisits = returns
+    assert.deepEqual(at(hours * HOUR - 1), [])
+    assert.deepEqual(at(hours * HOUR), [page])
+    assert.deepEqual(at(5 * 60000, true), [page])
+    live.revisits++
+    assert.deepEqual(at(7 * HOUR), [])
+    assert.deepEqual(at(7 * HOUR, true), [])
+    live.revisits = 0
+    data.settings.memorySaver.enabled = false
+    assert.deepEqual(at(7 * HOUR), [])
+    assert.deepEqual(at(7 * HOUR, true), [])
+  }
+  data.settings.memorySaver = { level: 'timer', enabled: true }
+  live.revisits = 16
+  assert.deepEqual(at(30 * 60000), [page])
+})

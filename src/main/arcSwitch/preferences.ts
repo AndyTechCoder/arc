@@ -1,4 +1,5 @@
 import { providerID, type DNSReview } from '../../shared/dns'
+import { memoryLevel } from '../../shared/memorySaver'
 import { calendarChoices } from './calendars'
 import { localDay } from '../../shared/membership'
 import { appIconIndex, appIcons } from '../../shared/appIcons'
@@ -198,6 +199,10 @@ export function launchPreference(files: SourceFolder): SwitchPreferences {
 export function preferenceLabels(settings: SwitchPreferences) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
+    if (k === 'memorySaver' && settings.memorySaver) {
+      const title = memoryLevel(settings)?.title ?? 'Custom timer'
+      return 'Memory Saver · ' + (settings.memorySaver.enabled ? title : 'Off (' + title + ')')
+    }
     if (k === 'launchShimmer')
       return value ? 'Launch animation · Every launch' : 'Launch animation · After updates only'
     if (k === 'sidebarHintSeen') return 'Sidebar shortcut hint · Already shown'
@@ -306,15 +311,29 @@ export function localPreferences(localState: Dict) {
     prefs.energySaver = power !== 0
     if (power !== 0) prefs.saveWhenUnplugged = power === 2
   }
-  if (memory.state === 0 || (memory.state === undefined && memory.enabled === false))
-    prefs.sleepMinutes = 0
+  // Current Arc writes a level. The old timer can still be present,
+  // even after the level was changed. State 1 was migrated to On.
+  const level = memory.aggressiveness
   const minutes = memory.time_before_discard_in_minutes
+  const enabled =
+    memory.state === 0
+      ? false
+      : memory.state === 1 || memory.state === 2
+        ? true
+        : memory.state === undefined && typeof memory.enabled === 'boolean'
+          ? memory.enabled
+          : undefined
   if (
-    (memory.state === 2 || (memory.state === undefined && memory.enabled === true)) &&
-    typeof minutes === 'number' &&
-    [5, 15, 30, 60, 120, 240].includes(minutes)
-  )
-    prefs.sleepMinutes = minutes
+    (level === 0 || level === 1 || level === 2) &&
+    (enabled !== undefined || memory.state === undefined)
+  ) {
+    prefs.memorySaver = { level, enabled: enabled ?? false }
+  } else if (enabled === false) prefs.sleepMinutes = 0
+  else if (enabled) {
+    if (typeof minutes === 'number' && [5, 15, 30, 60, 120, 240, 360].includes(minutes))
+      prefs.sleepMinutes = minutes
+    else prefs.memorySaver = { level: 1, enabled: true }
+  }
   return prefs
 }
 // A set contains only the Profiles that closed the Favorites invitation.
