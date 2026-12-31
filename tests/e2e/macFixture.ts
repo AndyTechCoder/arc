@@ -61,3 +61,17 @@ export async function editorArrows(d: Desktop, position: { x: number; y: number 
     if (!sent) throw new Error('The fixture has no active native window')
   }
 }
+
+// A nil hit in Chromium's content view hands a double-click or drag to
+// AppKit. Keep this probe inside the fixture, independent of the user's
+// preference for Zoom, Fill, Minimize or no action.
+export function titleBarHits(d: Desktop, points: number[][], path = buildFixture(d)) {
+  return () =>
+    d.app.evaluate(
+      (_electron, { path, points }) => {
+        const req = process.getBuiltinModule('node:module')!.createRequire(path)
+        return points.map(([x, y]) => req(path).titleHit(x, y) as boolean)
+      },
+      { path, points },
+    )
+}

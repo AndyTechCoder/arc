@@ -130,7 +130,8 @@
   flex: none;
   gap: 8px;
   padding-left: 6px;
-  app-region: no-drag;
+  /* Only the buttons consume clicks. The gaps still belong to the title
+     bar, including when AppKit draws the three controls over this slot. */
 }
 .lights.native {
   pointer-events: none;

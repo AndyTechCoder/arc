@@ -1,4 +1,5 @@
 import { test, expect, primary, type Desktop } from './browser'
+import { titleBarHits } from './macFixture'
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { applicationAction, pick } from './nativeMenu'
@@ -393,4 +394,39 @@ test('a dark toolbar follows the canvas before sampling, including on a replacem
     await expect(bar).toHaveCSS('background-color', 'rgb(24, 24, 24)')
     expect(await ink()).toBe('255 255 255')
   })
+})
+
+test('the toolbar delegates its blank strip to the system and keeps Reload and the address interactive', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await showBar(d)
+  const bar = p.locator('.page-frame.active .normal-toolbar')
+  const header = p.locator('.window-header')
+  await expect(bar).toHaveCSS('app-region', 'drag')
+  await expect(header).toHaveCSS('app-region', 'drag')
+  await expect(header.locator('.lights')).not.toHaveCSS('app-region', 'no-drag')
+  const reload = bar.locator('.toolbar-left .refresh-button')
+  const address = bar.locator('.toolbar-url')
+  await expect(reload).toHaveCSS('app-region', 'no-drag')
+  await expect(address).toHaveCSS('app-region', 'no-drag')
+  const right = (await bar.locator('.toolbar-address').boundingBox())!
+  const host = (await address.boundingBox())!
+  const button = (await reload.boundingBox())!
+  const gap = (button.x + button.width + right.x) / 2
+  expect(gap).toBeGreaterThan(button.x + button.width + 3)
+  if (process.platform !== 'darwin') return
+  const y = host.y + host.height / 2
+  const hits = titleBarHits(d, [
+    [31, 24],
+    [54, 24],
+    [gap, 5],
+    [gap, y],
+    [button.x + button.width / 2, y],
+    [host.x + host.width / 2, y],
+  ])
+  await expect.poll(hits).toEqual([true, true, true, true, false, false])
 })

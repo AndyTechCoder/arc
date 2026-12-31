@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify live Peek frames and new windows across three Mac launches
+      - name: Verify title bar gaps and button hit areas in Little Arc, the toolbar and Library
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test peek.spec.ts nativePages.spec.ts pageMenu.spec.ts --repeat-each=3 -g 'unfinished Peek|late final frame|scaled page behind Peek|Little Arc sends|real guest link menus|Little Arc can send a new' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test little.spec.ts toolbarColor.spec.ts libraryRail.spec.ts windowButtons.spec.ts -g 'Little Arc keeps the top strip|the toolbar delegates|blank Library header|all three quiet buttons|Library window buttons follow|native close still operates|quiet window buttons lose|Little Arc strip|the toolbar centers the hostname' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
