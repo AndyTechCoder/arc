@@ -935,6 +935,75 @@ test('Peek controls lift a point on hover, keep their fill and compress only on 
   await expect(p.locator('.page-frame.visible.peek')).toBeVisible()
 })
 
+function holdPeekSpring() {
+  const animate = Element.prototype.animate
+  Element.prototype.animate = function (...args) {
+    const run = animate.apply(this, args)
+    if (run.id.startsWith('peek-')) {
+      run.pause()
+      run.currentTime = 340
+    }
+    return run
+  }
+}
+
+test('a Peek replaces a stalled first frame and releases its still when live updates resume', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Native view composition')
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(holdPeekSpring)
+  // Hold a single real video frame while changing the document. Nothing
+  // ends the live track or reports an error when the compositor stalls.
+  await p.evaluate(() => {
+    const proto = HTMLVideoElement.prototype
+    const request = proto.requestVideoFrameCallback
+    proto.requestVideoFrameCallback = function (callback) {
+      if (!this.matches('.page-frame.peek video.page-layer')) return request.call(this, callback)
+      proto.requestVideoFrameCallback = request
+      return request.call(this, (time, metadata) => {
+        this.pause()
+        this.dataset.stalled = 'true'
+        this.addEventListener('deliver-first-frame', () => callback(time, metadata), { once: true })
+      })
+    }
+  })
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const card = p.locator('.page-frame.visible.peek')
+  const video = card.locator('video[data-stalled]')
+  await expect(video).toBeAttached()
+  await d.guest("document.body.style.background='#2381af';true")
+  await video.dispatchEvent('deliver-first-frame')
+  await expect(video).toHaveClass(/painted/)
+  // The original still is removed by the first presentation. A new
+  // still must come from this tab and contain its changed background.
+  const backup = card.locator('img.page-layer.still')
+  await expect(backup).toHaveCount(1)
+  const [red, green, blue, alpha] = await backup.evaluate((el: HTMLImageElement) => {
+    const canvas = document.createElement('canvas')
+    const paint = canvas.getContext('2d')!
+    paint.drawImage(el, 0, 0, 100, 100)
+    return Array.from(paint.getImageData(92, 48, 1, 1).data)
+  })
+  // Native stills are encoded at JPEG quality 94.
+  expect(alpha).toBe(255)
+  expect(Math.max(Math.abs(red - 35), Math.abs(green - 129), Math.abs(blue - 175))).toBeLessThanOrEqual(
+    3,
+  )
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await d.guest("document.body.style.background='#408a46';true")
+  await expect(backup).toHaveCount(0)
+  await p.evaluate(() => {
+    for (const run of document.getAnimations()) if (run.id.startsWith('peek-')) run.finish()
+  })
+  await expect(card.locator('.page-layer')).toHaveCount(0)
+})
+
 test('the native page stays clipped to an unfinished Peek even when the spring is near its resting size', async ({
   desktop: d,
 }, info) => {
@@ -946,17 +1015,7 @@ test('the native page stays clipped to an unfinished Peek even when the spring i
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   // Near the end of the spring, the transformed viewport is less than
   // a point from its layout size. Its clip and shadow are still moving.
-  await p.evaluate(() => {
-    const animate = Element.prototype.animate
-    Element.prototype.animate = function (...args) {
-      const run = animate.apply(this, args)
-      if (run.id.startsWith('peek-')) {
-        run.pause()
-        run.currentTime = 340
-      }
-      return run
-    }
-  })
+  await p.evaluate(holdPeekSpring)
   await d.guestClick('#link', ['shift'])
   await d.ready('Italian Gardens')
   const shadow = p.locator('.peek-motion-shadow')

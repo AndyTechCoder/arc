@@ -1,7 +1,8 @@
 // Compile a disposable main process with loopback discovery and a single
 // disposable test authority. There are no test credentials, trusted hosts,
 // IPC overrides or flags for this path in the actual browser.
-import { build } from 'esbuild'
+import { build, type BuildOptions } from 'esbuild'
+import electronTarget from '../../scripts/electron-target.json' with { type: 'json' }
 import { cp, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createDecipheriv } from 'node:crypto'
@@ -97,14 +98,12 @@ export async function room(clockSkew = 0, audioPause = 0, pictureDelay = 0) {
     await writeFile(preload, observe + (await readFile(preload, 'utf8')))
     await build({
       entryPoints: ['src/main/index.ts'],
-      platform: 'node',
-      target: 'node22',
-      format: 'cjs',
+      // Bundle the real main process, including the same embedded assets.
+      ...(electronTarget as BuildOptions),
       bundle: true,
       outfile: entry,
       logLevel: 'error',
       define: { ARC_BUILD: JSON.stringify({ commit: '', number: 0 }) },
-      external: ['electron', 'electron-chrome-extensions', 'electron-chrome-web-store'],
       plugins: [
         {
           name: 'local-cast',

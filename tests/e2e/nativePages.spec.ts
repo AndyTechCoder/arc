@@ -485,14 +485,24 @@ test('a transient compositor loss and an empty frame recover before the live Pee
     const still = owner.locator('img.still')
     await expect(still).toBeVisible()
     expect(await attempts.evaluate((v) => v.count)).toBe(3)
-    const diff = await still.evaluate((img: HTMLImageElement) => {
-      const ctx = document.createElement('canvas').getContext('2d')!
-      ctx.drawImage(img, 0, 0)
-      const [, g, b] = ctx.getImageData(0, 0, 1, 1).data
-      return g - b
-    })
-    expect(diff).toBeGreaterThan(70)
-    await owner.locator('video[data-held]').dispatchEvent('resume-layer')
+    const diff = () =>
+      still.evaluate((img: HTMLImageElement) => {
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.drawImage(img, 0, 0)
+        const [, g, b] = ctx.getImageData(0, 0, 1, 1).data
+        return g - b
+      })
+    expect(await diff()).toBeGreaterThan(70)
+    // The stream ends without painting a single frame. A reconnect
+    // should refresh the background even while its own video is held.
+    await owner.evaluate((v: Electron.WebviewTag) =>
+      v.executeJavaScript('document.body.style.background="#3155ff"'),
+    )
+    const held = owner.locator('video[data-held]')
+    await held.dispatchEvent('error')
+    await expect.poll(diff).toBeLessThan(-110)
+    await expect(still).toHaveCount(1)
+    await held.dispatchEvent('resume-layer')
     await expect(owner.locator('video.page-layer.painted')).toBeVisible()
     await expect(still).toHaveCount(0)
     await p.getByLabel('Close Peek').click()

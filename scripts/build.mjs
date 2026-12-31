@@ -7,6 +7,7 @@ import { easelAssets } from './easel-assets.mjs'
 import { spaceTextures } from './space-textures.mjs'
 import { buildIcons } from './icons.mjs'
 import { build } from 'esbuild'
+import electronTarget from './electron-target.json' with { type: 'json' }
 import { writeNotices } from './notices.mjs'
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises'
 
@@ -118,12 +119,8 @@ const [, , main, ui] = await Promise.all([
       'extension-namespaces': 'src/preload/extensionNamespaces.ts',
       'extension-tabs': 'src/preload/extensionTabs.ts',
     },
-    platform: 'node',
-    loader: { '.css': 'text', '.png': 'base64' },
-    target: 'node22',
-    format: 'cjs',
+    ...electronTarget,
     outExtension: { '.js': '.cjs' },
-    external: ['electron', 'electron-chrome-extensions', 'electron-chrome-web-store'],
   }),
   build({
     ...common,

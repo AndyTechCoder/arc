@@ -77,8 +77,12 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
   // busy compositor. Share the capture for this cover only. A different
   // document or an aborted overlay must start with a fresh surface.
   let pending: { signal: AbortSignal; image: ReturnType<typeof frame> } | undefined
-  async function fallback(signal: AbortSignal, optional = false) {
-    if (signal.aborted || painted || (optional && requested)) return
+  const liveVideo = () => view.querySelector<HTMLVideoElement>('video.page-layer.painted')
+  async function fallback(signal: AbortSignal, reason: 'motion' | 'timeout' | 'retry') {
+    // Reconnecting can take several seconds. Keep the last good still
+    // visible until a fresh one arrives, never cover a recovered stream.
+    const obsolete = () => signal.aborted || (reason === 'retry' ? !!liveVideo() : painted)
+    if (obsolete() || (reason === 'motion' && requested)) return
     requested = true
     if (pending?.signal !== signal) {
       pending = { signal, image: primed ?? frame() }
@@ -87,10 +91,12 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     const task = pending
     const image = await task.image
     if (pending === task) pending = undefined
-    if (signal.aborted || painted) return
+    if (obsolete()) return
     if (image) {
-      view.prepend(image)
-    } else if (optional) return
+      const previous = view.querySelector('.page-layer.still')
+      if (previous) previous.replaceWith(image)
+      else view.prepend(image)
+    } else if (reason === 'motion') return
     present(signal)
   }
   async function stream(signal: AbortSignal, ready: () => void, lost: () => void) {
@@ -154,6 +160,10 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       if (granted === 'software') softwarePage(video, signal, () => region)
       view.querySelector('.page-layer.still')?.remove()
       present(signal)
+      // A freshly navigated Peek can deliver one frame from before the
+      // page finished painting, then stay live without producing another.
+      // A normal second frame cancels this one-shot check.
+      if (view.closest('.page-frame.peek[data-peek-motion]')) watchFrame(signal, 'peek')
     })
     await video.play()
   }
@@ -164,26 +174,17 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     if (signal.aborted) return
     const controller = new AbortController()
     const active = AbortSignal.any([signal, controller.signal])
-    let started = false
     const timeout = setTimeout(recover, 1800)
     active.addEventListener('abort', () => clearTimeout(timeout), { once: true })
     function recover() {
       if (active.aborted) return
       controller.abort()
-      if (started) painted = false
-      void fallback(signal)
+      void fallback(signal, 'retry')
       if (attempt >= 2) return
       const retry = setTimeout(() => connect(signal, attempt + 1), attempt ? 360 : 80)
       signal.addEventListener('abort', () => clearTimeout(retry), { once: true })
     }
-    void stream(
-      active,
-      () => {
-        started = true
-        clearTimeout(timeout)
-      },
-      recover,
-    ).catch(recover)
+    void stream(active, () => clearTimeout(timeout), recover).catch(recover)
   }
   // A tab may stop delivering frames without ending its video track.
   // Zap's selected boxes can otherwise move while the page underneath
@@ -194,16 +195,22 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     if (event.channel !== 'zap-result' || !current || !get().editingZap) return
     const type = event.args[0]?.type
     if (type !== 'layout' && type !== 'scroll') return
+    watchFrame(current.signal, 'zap')
+  }
+  function watchFrame(signal: AbortSignal, reason: 'peek' | 'zap') {
     cancelRefresh?.()
-    const liveVideo = () => view.querySelector<HTMLVideoElement>('video.page-layer.painted')
     const video = liveVideo()
-    const timer = window.setTimeout(async () => {
-      if (!painted || liveVideo() !== video) return
-      const next = await frame()
-      if (!next || cancelRefresh !== cancel || liveVideo() !== video) return
-      view.querySelector('.page-layer.still')?.remove()
-      view.append(next)
-    }, 180)
+    const timer = window.setTimeout(
+      async () => {
+        if (!painted || liveVideo() !== video || cancelRefresh !== cancel) return
+        if (reason === 'peek' && !view.closest('.page-frame.peek[data-peek-motion]')) return cancel()
+        const next = await frame()
+        if (!next || cancelRefresh !== cancel || liveVideo() !== video) return
+        view.querySelector('.page-layer.still')?.remove()
+        view.append(next)
+      },
+      reason === 'peek' ? 260 : 180,
+    )
     // A queued frame can reach the shell after its page has already
     // moved. Only retire the backup for a frame captured after layout.
     // Where Chromium reports only presentation time, allow one capture
@@ -223,8 +230,10 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     function cancel() {
       clearTimeout(timer)
       if (handle !== undefined) video?.cancelVideoFrameCallback(handle)
+      signal.removeEventListener('abort', cancel)
       cancelRefresh = undefined
     }
+    signal.addEventListener('abort', cancel, { once: true })
     cancelRefresh = cancel
   }
   view.addEventListener('ipc-message', layout)
@@ -233,7 +242,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     region = bounds
     const value = !!bounds?.covered
     if (value === !!current) {
-      if (motion && current) void fallback(current.signal, true)
+      if (motion && current) void fallback(current.signal, 'motion')
       return
     }
     requested = false
@@ -246,10 +255,10 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     if (!value) return
     current = new AbortController()
     const { signal } = current
-    const timer = setTimeout(() => void fallback(signal), 260)
+    const timer = setTimeout(() => void fallback(signal, 'timeout'), 260)
     signal.addEventListener('abort', () => clearTimeout(timer))
     connect(signal)
-    if (motion) void fallback(signal, true)
+    if (motion) void fallback(signal, 'motion')
   }
   function release() {
     cover()
