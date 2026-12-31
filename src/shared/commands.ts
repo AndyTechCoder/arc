@@ -199,8 +199,35 @@ const providers: Record<keyof typeof documentURLs, string> = {
   'Notion Page': 'new notion document',
 }
 const hideOthers = action('hideOthers', 'Hide Other Windows', 'Mod+Alt+H')
+const pasteMatch = action('pasteMatch', 'Paste and Match Style', 'Mod+Shift+V')
+export type DocumentEdit = 'copySelection' | 'selectAll' | 'pasteMatch'
+export function isDocumentEdit(id: string): id is DocumentEdit {
+  return id === 'copySelection' || id === 'selectAll' || id === 'pasteMatch'
+}
+
+const minimize = action('minimize', 'Minimize Window', 'Mod+M')
+const hideArc = action('hideArc', 'Hide Arc', 'Mod+H')
+// Only surface system and duplicate menu commands after the user
+// explicitly enters Actions. An ordinary query must never quit the app.
+const actionScope = [
+  pasteMatch,
+  action('copySelection', 'Copy', 'Mod+C'),
+  action('selectAll', 'Select All', 'Mod+A'),
+  minimize,
+  hideArc,
+  action('quit', 'Quit Arc', 'Mod+Q', 'quit arc rebuilt'),
+  action('toggleSidebar', 'Toggle Sidebar'),
+  action('revealCurrentTab', 'Reveal Current Tab'),
+]
+export const scopeOnlyCommands = new Set(actionScope.map((item) => item.id))
+export function actionBinding(id: string) {
+  if (id === 'toggleSidebar') return 'sidebar'
+  if (id === 'revealCurrentTab') return 'reveal'
+  return id
+}
 export const commandBarActions = [
   ...COMMANDS,
+  ...actionScope,
   action('readingList', 'Reading List', undefined, 'show open reading list saved pages read later'),
   action('saveReading', 'Add to Reading List', undefined, 'save current tab for later'),
   hideOthers,
@@ -231,8 +258,8 @@ export const commandBarActions = [
   ),
   action('settings:Icon', 'App Icon Preferences', undefined, 'change app icon dock icon'),
   action('settings:Advanced', 'Advanced Preferences', undefined, 'advanced settings'),
-  action('undo', 'Undo'),
-  action('redo', 'Redo'),
+  action('undo', 'Undo', 'Mod+Z'),
+  action('redo', 'Redo', 'Mod+Shift+Z'),
   action('manageSearch', 'Manage Search Settings', undefined, 'manage search engines site search'),
   action('managePasswords', 'Manage Passwords', undefined, 'password manager'),
 ]
@@ -268,10 +295,10 @@ export const shortcutActions = [
   alternate('devtools', 'Mod+F12'),
   alternate('location'),
   action('escape', 'Exit', 'Mod+Escape'),
-  action('minimize', 'Minimize Window', 'Mod+M'),
-  action('hideArc', 'Hide Arc', 'Mod+H'),
+  minimize,
+  hideArc,
   hideOthers,
-  action('pasteMatch', 'Paste and Match Style', 'Mod+Shift+V'),
+  pasteMatch,
   action('findReplace', 'Find and Replace', 'Mod+Alt+F'),
   ...numbered('index', 'Go to Sidebar Item', 'Mod'),
   ...numbered('space', 'Go to Space', 'Ctrl'),

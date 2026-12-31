@@ -152,7 +152,7 @@ export type GuestOp =
   | 'restore'
   | 'fullCapture'
   | 'captureVisible'
-  | 'selectAll'
+  | import('./commands').DocumentEdit
 export type DownloadOp =
   'open' | 'toggleOpen' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag' | 'review'
 export type WindowOp =
@@ -489,7 +489,7 @@ export interface Requests {
   buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]
   windowState: [WindowState, void]
-  shieldPages: [boolean | 'zap' | { commandBar: number }, void]
+  shieldPages: [boolean | 'zap' | { commandBar: number; editGuest?: number }, void]
   protectedTabs: [undefined | 'otherWindows', ID[]]
   archivedAutomatically: [ID, void]
   rememberLibrary: [import('./libraryPages').LibraryPage, void]

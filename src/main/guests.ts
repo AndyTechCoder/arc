@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import { popupFrame } from '../shared/popupFrame'
 import { createdNavigationTarget } from './extensionNavigation'
 import { menuHistoryLimit } from '../shared/backForward'
+import { editFromBar } from './commandEditing'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { littleTabTarget, openSourceTab, watchChildLinks } from './childLinks'
@@ -1090,8 +1091,11 @@ export async function operateGuest(
       ])
       return typeof result === 'string' ? result : ''
     }
+    case 'copySelection':
+    case 'pasteMatch':
     case 'selectAll':
-      guest.selectAll()
+      if (!(await editFromBar(ctx, guest, op, expectedURL)))
+        send(ctx, 'toast', 'Reopen Actions on the page you want to edit.')
       break
     case 'loadSource': {
       const launch = launches.get(guest)

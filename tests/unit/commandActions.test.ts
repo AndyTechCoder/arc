@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { commandBarActions, creationURL, documentURLs, shortcutIndex } from '../../src/shared/commands'
-import { matches, resultKey, actionQuery } from '../../src/shared/ranking'
+import { matches, resultKey, resultPreview, actionQuery } from '../../src/shared/ranking'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { resultTravel } from '../../src/ui/command/useResultScroll'
 
@@ -208,4 +208,139 @@ test('Reading List actions belong to regular and blank windows and saving needs 
     assert.ok(
       !entries(windowMode, true).some((k) => ['action:readingList', 'action:saveReading'].includes(k)),
     )
+})
+
+test('Actions uses the Command Bar titles while the old menu and editor terms stay searchable', () => {
+  const { data, space, run } = actions()
+  openTab(data, 'https://example.test/', { spaceId: space.id, zone: 'pinned' })
+  openTab(data, 'https://actions.example/', { spaceId: space.id, zone: 'today' })
+  const titles = new Map(run('').map((row) => [resultKey(row), row.title]))
+  for (const [id, title, alias] of [
+    ['settings:General', 'Open General Preferences', 'General Preferences'],
+    ['settings:Profiles', 'Open Profile Preferences', 'Profile Preferences'],
+    ['settings:Icon', 'Open App Icon', 'App Icon Preferences'],
+    ['settings:Advanced', 'Open Advanced Preferences', 'Advanced Preferences'],
+    ['create:Figma File', 'New Figma Document', 'New Figma File'],
+    ['save', 'Save Page As', 'Save Page As…'],
+    ['console', 'JavaScript Console', 'Toggle Console'],
+    ['network', 'Network Inspector', 'Toggle Network Panel'],
+    ['downloads', 'View Downloads…', 'View Downloads'],
+    ['clearToday', 'Clear Today', 'Clear Unpinned Tabs'],
+    ['collapsePins', 'Collapse Pinned Tabs', 'Collapse Pinned Section'],
+    ['shareArc', 'Share Arc', 'Gift Arc to a Friend'],
+    ['share', 'Share URL', 'Share…'],
+  ]) {
+    const key = 'action:' + id
+    assert.equal(titles.get(key), title, id)
+    assert.equal(resultKey(run(title)[0]), key, title)
+    assert.ok(
+      run(alias).some((row) => resultKey(row) === key),
+      alias,
+    )
+  }
+  assert.equal(shortcutIndex.get('clearToday')?.title, 'Clear Unpinned Tabs')
+  assert.equal(shortcutIndex.get('console')?.title, 'Toggle Console')
+})
+
+test('Actions includes the window controls without changing ordinary search or custom keyboard bindings', () => {
+  const { data, space, run } = actions()
+  space.activeId = null
+  const mac = () => run('', true, true).map(resultKey)
+  assert.ok(mac().includes('action:hideArc'))
+  assert.ok(!run('').map(resultKey).includes('action:hideArc'))
+  assert.ok(mac().includes('action:minimize'))
+  assert.ok(mac().includes('action:quit'))
+  assert.ok(!mac().includes('action:revealCurrentTab'))
+  openTab(data, 'https://actions.example/', { spaceId: space.id, zone: 'today' })
+  assert.ok(mac().includes('action:revealCurrentTab'))
+  assert.ok(mac().includes('action:toggleSidebar'))
+  for (const [q, id] of [
+    ['Quit Arc', 'quit'],
+    ['Hide Arc', 'hideArc'],
+    ['Minimize Window', 'minimize'],
+    ['Toggle Sidebar', 'toggleSidebar'],
+    ['Reveal Current Tab', 'revealCurrentTab'],
+  ]) {
+    assert.equal(resultKey(run(q, true, true)[0]), 'action:' + id, q)
+    assert.ok(
+      !run(q, false, true)
+        .map(resultKey)
+        .includes('action:' + id),
+      q,
+    )
+  }
+  assert.equal(shortcutIndex.get('minimize')?.key, 'Mod+M')
+  assert.equal(shortcutIndex.get('hideArc')?.key, 'Mod+H')
+  for (const id of ['quit', 'toggleSidebar', 'revealCurrentTab'])
+    assert.equal(shortcutIndex.has(id), false)
+})
+
+test('Copy, Select All and Paste and Match Style are scoped to web pages in Actions', () => {
+  const { data, space, run } = actions()
+  const labels = [
+    ['Copy', 'copySelection'],
+    ['Select All', 'selectAll'],
+    ['Paste and Match Style', 'pasteMatch'],
+  ]
+  const keys = () => run('').map(resultKey)
+  for (const [, id] of labels) assert.ok(!keys().includes('action:' + id), id)
+  openTab(data, 'https://edit.example/', { spaceId: space.id, zone: 'pinned' })
+  for (const [q, id] of labels) {
+    const key = 'action:' + id
+    assert.ok(keys().includes(key), id)
+    assert.equal(resultKey(run(q)[0]), key, q)
+    assert.ok(!run(q, false).map(resultKey).includes(key), q)
+  }
+  assert.equal(resultKey(run('Copy URL')[0]), 'action:copy')
+  assert.equal(shortcutIndex.get('pasteMatch')?.key, 'Mod+Shift+V')
+  for (const id of ['copySelection', 'selectAll']) assert.equal(shortcutIndex.has(id), false)
+})
+
+test('Actions shows other Spaces, pin targets and the current unpin shortcut without expanding every folder', () => {
+  const { data, space, run } = actions()
+  const work = data.spaces[1]
+  space.activeId = null
+  const targets = (q: string, scoped = true) =>
+    run(q, scoped).filter((row) => row.kind === 'space' || row.kind === 'move')
+  const rows = (q: string, scoped = true) => targets(q, scoped).map(resultPreview)
+  assert.deepEqual(rows(''), ['Focus on Work'])
+  openTab(data, 'https://actions.example/', { spaceId: space.id, zone: 'pinned' })
+  assert.deepEqual(rows('').sort(), ['Focus on Work', 'Move to Today in Personal', 'Pin to Work'])
+  assert.deepEqual(rows('', false), [])
+  assert.equal(
+    run('').some((row) => row.kind === 'folder'),
+    false,
+  )
+  assert.deepEqual(rows('pin to'), [])
+  assert.deepEqual(rows('pin to wo'), ['Pin to Work'])
+  assert.deepEqual(rows('pin to work', false), ['Pin to Work'])
+  assert.equal(resultPreview(run('pin to work')[0]), 'Pin to Work')
+  assert.equal(resultPreview(run('move to today in personal')[0]), 'Move to Today in Personal')
+  assert.equal(resultPreview(run('move to pinned in work')[0]), 'Move to Pinned in Work')
+  const key = (query: string) => resultKey(run(query)[0])
+  assert.equal(key('Focus on Work'), 'space:' + work.id)
+  assert.equal(key('Move to Pinned in Work'), 'move:' + work.id)
+  assert.notEqual(key('Pin to Work'), key('Move to Pinned in Work'))
+  openTab(data, 'https://actions.example/new', { spaceId: space.id, zone: 'today' })
+  assert.deepEqual(rows('').sort(), ['Focus on Work', 'Pin to Personal', 'Pin to Work'])
+  assert.equal(resultPreview(run('Move to Today in Work')[0]), 'Move to Today in Work')
+  for (const windowMode of ['incognito', 'little', 'blank'] as const) {
+    const matchesInWindow = matches({
+      data,
+      space,
+      windowMode,
+      currentId: space.activeId!,
+      input: '',
+      mode: 'actions',
+      actionsOnly: true,
+      history: [],
+      recent: [],
+      suggestions: [],
+    })
+    assert.equal(
+      matchesInWindow.some((row) => row.kind === 'space' || row.kind === 'move'),
+      false,
+      windowMode,
+    )
+  }
 })

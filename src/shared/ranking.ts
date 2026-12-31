@@ -18,7 +18,14 @@ import { phraseScore } from './commandPhrases'
 import { historyPriorities } from './historyPriority'
 import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { localSites } from './topDomains'
-import { commandsById, commandBarActions, type Command } from './commands'
+import {
+  actionBinding,
+  isDocumentEdit,
+  commandsById,
+  commandBarActions,
+  scopeOnlyCommands,
+  type Command,
+} from './commands'
 import { calculate } from './calculator'
 import { chatSite, completeAddress, fixedShortcut, matchProfileSite } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
@@ -57,7 +64,8 @@ export type Result = Base &
     | ({ kind: 'bookmark' } & CommandBookmark)
     | { kind: 'command'; action: Command; pasteChange?: number }
     | { kind: 'protocol'; target: string }
-    | { kind: 'space' | 'move'; id: ID; icon: string }
+    | { kind: 'space'; id: ID; icon: string }
+    | { kind: 'move'; id: ID; icon: string; zone?: 'today' | 'pinned' }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
     | {
         kind: 'history' | 'address' | 'search'
@@ -280,6 +288,7 @@ export function resultKey(result: Result) {
       return 'action:' + result.action.id
     case 'space':
     case 'move':
+      if (result.kind === 'move' && result.zone) return result.zone + ':' + result.id
       return result.kind + ':' + result.id
     case 'folder':
       return (result.pin ? 'pin:' : 'open:') + result.id
@@ -390,8 +399,32 @@ const splitRequired = new Set([
 ])
 const startingActions = ['close', 'closeWindow', 'sidebar', 'nextTab', 'reopen']
 const splitActions = ['split', 'splitTop', 'splitLeft', 'splitRight', 'splitBottom']
+// The same operation can have different names in the Command Bar,
+// app menu and shortcut editor. Keep the underlying action ID stable for
+// saved picks and custom bindings. Both spellings should find the row.
+const barTitles: Readonly<Record<string, string>> = {
+  'settings:Icon': 'Open App Icon',
+  'settings:General': 'Open General Preferences',
+  'settings:Advanced': 'Open Advanced Preferences',
+  'settings:Profiles': 'Open Profile Preferences',
+  'create:Figma File': 'New Figma Document',
+  console: 'JavaScript Console',
+  network: 'Network Inspector',
+  defaultBrowser: 'Set as Default Browser',
+  downloads: 'View Downloads…',
+  archive: 'View Archive…',
+  media: 'View Media…',
+  boosts: 'View Boosts…',
+  clearToday: 'Clear Today',
+  collapsePins: 'Collapse Pinned Tabs',
+  expandPins: 'Expand Pinned Tabs',
+  save: 'Save Page As',
+  routes: 'Air Traffic Control',
+  shareArc: 'Share Arc',
+  share: 'Share URL',
+}
 function actionTitle(args: Query, action: Command) {
-  const { id } = action
+  const id = actionBinding(action.id)
   const tab = tabById(args.data, args.currentId)
   if (id === 'undo' || id === 'redo') {
     const label = args.edits?.[id]
@@ -420,7 +453,8 @@ function actionTitle(args: Query, action: Command) {
   const little = mode === 'little'
   const peek = !!args.menu?.peek
   if ((id === 'readingList' || id === 'saveReading') && mode !== 'browser' && mode !== 'blank') return
-  if (id === 'saveReading' && (peek || !tab || !webURL(activePage(tab).url))) return
+  if ((id === 'saveReading' || isDocumentEdit(id)) && (peek || !tab || !webURL(activePage(tab).url)))
+    return
   if (mode !== 'browser' && regularOnly.has(id)) return
   if (mode === 'incognito' && incognitoDisabled.has(id)) return
   if (mode === 'blank' && id === 'moveTo') return
@@ -453,7 +487,7 @@ function actionTitle(args: Query, action: Command) {
   if (id === 'moveTo' && args.data.spaces.length === 1 && !args.space.pinned.length) return
   if (id === 'boost' && (!args.data.settings.boosts || (args.menu && !args.menu.web))) return
   if (id === 'captureVisible' && args.menu && !(args.menu.web || args.menu.file)) return
-  if (id === 'hideOthers' && !args.mac) return
+  if ((id === 'hideOthers' || id === 'hideArc') && !args.mac) return
   if (id === 'settings') return 'Settings'
   if (id === 'close' && tab && activePage(tab).home) return 'Close Tab'
   if (id === 'resetSpace') return 'Reset all tabs in this Space'
@@ -474,6 +508,7 @@ function actionTitle(args: Query, action: Command) {
     const collapsed = args.layout?.collapsed?.[args.space.id] ?? args.space.collapsed
     if (!args.space.pinned.length || (id === 'expandPins') !== collapsed) return
   }
+  if (action.id === 'toggleSidebar') return action.title
   if (id === 'sidebar') return sidebarCommand(!!args.layout?.sidebarHidden, args.menu?.mediaSidebar)
   if (id === 'toolbar') {
     if ((tab && tab.pages.length > 1) || (args.fullscreen && args.layout?.sidebarHidden)) return
@@ -492,7 +527,7 @@ function actionTitle(args: Query, action: Command) {
   }
   if (id === 'reset' && tab && !activePage(tab).home) return
   if (id === 'mute' && tab) return activePage(tab).muted ? 'Unmute Tab' : 'Mute Tab'
-  return action.title
+  return barTitles[id] ?? action.title
 }
 
 // An open tab can lead for a single word anywhere in its title, including
@@ -936,7 +971,9 @@ export function matches(args: Query): Result[] {
   const active = tabById(data, currentId)
   const pinned = active && activePage(active).home
   const destination = folderSearch(q, moving)
-  if (!site && !split && (q || moving) && args.windowMode !== 'blank') {
+  const browser = (args.windowMode ?? 'browser') === 'browser'
+  const allSpaces = actionsOnly && browser && !q && !moving
+  if (!site && !split && (q || moving || allSpaces) && args.windowMode !== 'blank') {
     for (const target of data.spaces) {
       if (moving) {
         add(matchScore(q, target.name), {
@@ -951,7 +988,7 @@ export function matches(args: Query): Result[] {
         const byName = matchScore(q, target.name)
         const byAction = /^focus\b/i.test(q) ? matchScore(q, focusTitle + target.name) : 0
         const focusScore = Math.max(byName, byAction)
-        add(!actionsOnly && q.length < 2 ? Math.min(58, focusScore) : focusScore, {
+        add(allSpaces ? 0.5 : !actionsOnly && q.length < 2 ? Math.min(58, focusScore) : focusScore, {
           kind: 'space',
           id: target.id,
           icon: target.icon,
@@ -974,7 +1011,24 @@ export function matches(args: Query): Result[] {
             })
         }
       }
-      if (args.windowMode === 'little') continue
+      // In Actions a named pin target and a generic Move are separate
+      // choices. A plain Move follows the current tab's pinned state.
+      if (browser && active && !moving && !args.menu?.peek && !args.menu?.selection) {
+        const unpin = target.id === space.id && pinned
+        const title = unpin ? 'Move to Today in ' : 'Pin to '
+        const requested = unpin ? /^move(?:\s|$)/i.test(q) : destination.pin && !destination.empty
+        const score = allSpaces ? 0.5 : requested ? matchScore(q, title + target.name) : 0
+        if (allSpaces || score >= 40)
+          add(score, {
+            kind: 'move',
+            zone: unpin ? 'today' : 'pinned',
+            id: target.id,
+            icon: target.icon,
+            title,
+            trailing: target.name,
+          })
+      }
+      if (allSpaces || args.windowMode === 'little') continue
       if (destination.pin && !active) continue
       for (const folder of tabIndex(data, target).folders) {
         const score = destination.score(folder) || (moving ? matchScore(q, folder.name) : 0)
@@ -998,12 +1052,14 @@ export function matches(args: Query): Result[] {
     }
   }
   if (moving) return ranked()
-  if (destination.pin && options.some(({ item }) => item.kind === 'folder' && item.pin)) {
+  const pinTarget = (item: Result) =>
+    (item.kind === 'folder' && item.pin) || (item.kind === 'move' && item.zone === 'pinned')
+  if (destination.pin && options.some(({ item }) => pinTarget(item))) {
     // The full folder list is scrollable. Keep a plain search available,
     // with an unfiltered “Pin to” always starting on that search.
     const url = !actionsOnly && navigateTo(q, profile)
     if (url) add(84, { kind: 'search', url, title: q, trailing: searchProvider(profile)?.name })
-    const targets = ranked().filter((row) => row.kind === 'folder' || row.kind === 'search')
+    const targets = ranked().filter((row) => pinTarget(row) || row.kind === 'search')
     if (destination.empty && url) {
       const index = targets.findIndex((row) => row.kind === 'search')
       if (index > 0) targets.unshift(...targets.splice(index, 1))
@@ -1040,6 +1096,7 @@ export function matches(args: Query): Result[] {
     }
     const phrase = q.toLowerCase()
     for (const action of commandBarActions) {
+      if (!actionsOnly && scopeOnlyCommands.has(action.id)) continue
       const title = actionTitle(args, action)
       if (!title) continue
       if (
@@ -1065,6 +1122,7 @@ export function matches(args: Query): Result[] {
       let score = q
         ? Math.max(
             matchScore(q, title),
+            barTitles[action.id] ? matchScore(q, action.title) : 0,
             matchScore(q, aliases) * 0.9,
             phraseScore(action.id, phrase, actionsOnly),
           )

@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
+import { virtualDisplay } from './windowCapture'
 import { searchAction } from './searchActions'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
@@ -119,7 +120,7 @@ test('Profile Preferences selects the active Profile in a new and an existing Se
 }) => {
   await studio(d)
   const opened = d.app.waitForEvent('window')
-  await choose(d, 'Profile Preferences')
+  await choose(d, 'Open Profile Preferences')
   const settings = await opened
   const selected = settings.locator('.profile-list [aria-pressed=true]')
   await expect(selected).toHaveAttribute('aria-label', /^Studio /)
@@ -132,7 +133,7 @@ test('Profile Preferences selects the active Profile in a new and an existing Se
   })
   await main.dispose()
   await d.waitForWindowFocus(d.page)
-  await choose(d, 'Profile Preferences')
+  await choose(d, 'Open Profile Preferences')
   await expect(selected).toHaveAttribute('aria-label', /^Studio /)
 })
 
@@ -188,7 +189,7 @@ test('the Actions scope puts a more recent command first after reopening the bro
       }),
     profileId,
   )
-  await choose(d, 'View Downloads')
+  await choose(d, 'View Downloads…')
   await expect
     .poll(() =>
       d.page.evaluate(async (profileId) => {
@@ -201,7 +202,7 @@ test('the Actions scope puts a more recent command first after reopening the bro
   await d.page.keyboard.press(mod + '+t')
   await d.page.locator('.command input').press('Tab')
   await expect(d.page.locator('.command .scope')).toHaveText('Actions')
-  await expect(d.page.locator('.result.selected strong').first()).toHaveText('View Downloads')
+  await expect(d.page.locator('.result.selected strong').first()).toHaveText('View Downloads…')
   await expect(d.page.locator('.result-main strong').nth(1)).toHaveText('View History')
 })
 
@@ -228,7 +229,7 @@ test('Actions scrolls to the end of the command list and alternate menu names ru
   expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(1000)
   await field.fill('CLEAR TABS')
   const first = list.locator('.result.selected strong').first()
-  await expect(first).toHaveText('Clear Unpinned Tabs')
+  await expect(first).toHaveText('Clear Today')
   await expect(first).toBeInViewport()
   await field.fill('mini window')
   await expect(first).toHaveText('New Little Arc Window')
@@ -292,6 +293,13 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
     .poll(async () => (await box.locator('.result-main strong').allTextContents()).slice(0, 5))
     .toEqual(labels)
   await expect(p.locator('.command-leading')).toBeVisible()
+  const keycap = (name: string) =>
+    rows.filter({ has: p.getByText(name, { exact: true }) }).locator('kbd')
+  await expect(keycap('Settings')).toHaveCount(0)
+  await expect(keycap('Open General Preferences')).toHaveText(
+    process.platform === 'darwin' ? '⌘,' : 'Ctrl+,',
+  )
+  if (process.platform === 'darwin') await expect(keycap('Set as Default Browser')).toHaveText('⌘♡')
   await expect(box).toHaveCSS('height', '264px')
   await expect(rows.nth(4)).toBeInViewport({ ratio: 1 })
   await expect(rows.nth(5)).not.toBeInViewport({ ratio: 0.2 })
@@ -319,6 +327,32 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
       await expect(rows.nth(index).locator('[data-system-symbol="' + name + '"]')).toBeVisible()
     }
     await expect(box.getByText('Hide Other Windows', { exact: true })).toHaveCount(1)
+    // The long tail of Actions uses the same native tile treatment
+    // as the five results visible before scrolling. Include commands
+    // from every part of the list, including direct creation actions.
+    const drawings = await rows.evaluateAll((items) =>
+      Object.fromEntries(
+        items.map((item) => [
+          item.querySelector('.result-main strong')?.textContent,
+          item.querySelector('.result-icon [data-system-symbol]')?.getAttribute('data-system-symbol'),
+        ]),
+      ),
+    )
+    expect(drawings).toMatchObject({
+      'New Folder…': 'commandPlus',
+      'Add Right Split': 'commandSplit',
+      'Add Bottom Split': 'commandVertical',
+      'Close Window': 'commandClose',
+      'Manage Extensions…': 'commandExtensions',
+      'New Incognito Window': 'commandWindows',
+      'Rename Current Tab…': 'commandRename',
+      'New Google Meet': 'commandVideo',
+      'New Google Doc': 'commandFile',
+      'Edit Keyboard Shortcuts': 'commandGear',
+      'New Space…': 'commandNewSpace',
+      'Copy URL': 'commandCopy',
+      'Manage Passwords': 'commandKey',
+    })
   }
   await d.snap(info.outputPath('actions-pinned.png'))
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
@@ -331,4 +365,153 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
   const settings = d.app.waitForEvent('window')
   await field.press('Enter')
   await expect((await settings).locator('.settings-window')).toBeVisible()
+})
+
+test('window actions keep shortcut hints on the right rows and Quit goes through the browser warning', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.warnBeforeQuit = true
+  data.settings.devLocalhost = false
+  data.settings.shortcuts = { ...data.settings.shortcuts, sidebar: 'Mod+Alt+S', reveal: 'Mod+Alt+K' }
+  const space = data.spaces[0]
+  openTab(data, d.url, { spaceId: space.id, zone: 'today' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  try {
+    const side = p.locator('.sidebar')
+    await d.guestKey('T', [primary])
+    const field = p.locator('.command input')
+    await field.press('Tab')
+    await expect(p.locator('.command .scope')).toHaveText('Actions')
+    const row = (title: string) =>
+      p.getByRole('option').filter({ has: p.getByText(title, { exact: true }) })
+    const mac = process.platform === 'darwin'
+    await expect(row('Minimize Window').locator('kbd')).toHaveText(mac ? '⌘M' : 'Ctrl+M')
+    await expect(row('Hide Arc')).toHaveCount(mac ? 1 : 0)
+    await expect(row('Toggle Sidebar').locator('kbd')).toHaveText(mac ? '⌥⌘S' : 'Ctrl+Alt+S')
+    await expect(row('Reveal Current Tab').locator('kbd')).toHaveText(mac ? '⌥⌘K' : 'Ctrl+Alt+K')
+    await expect(row('Reveal Tab in Sidebar').locator('kbd')).toHaveCount(0)
+    await expect(row('Hide Sidebar').locator('kbd')).toHaveText(mac ? '⌥⌘S' : 'Ctrl+Alt+S')
+    await field.fill('Toggle Sidebar')
+    await field.press('Enter')
+    await expect(field).toBeHidden()
+    await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+    await choose(d, 'Toggle Sidebar')
+    await expect(p.locator('.app')).not.toHaveClass(/sidebar-hidden/)
+    await expect(side.first()).toBeVisible()
+    await d.guestKey('T', [primary])
+    await field.fill('/ Quit Arc')
+    await expect(p.locator('.result.selected strong').first()).toHaveText('Quit Arc')
+    if (mac) await expect(row('Quit Arc').locator('kbd')).toHaveText('⌘Q')
+    await d.snap(info.outputPath('actions-quit.png'))
+    await field.press('Enter')
+    const card = p.getByRole('dialog', { name: 'Quit Arc?' })
+    await expect(card).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+    await d.ready('Hotel de Russie')
+    await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(true)
+  } finally {
+    // The test harness also shuts down via the normal Quit path.
+    if (d.running) {
+      await p.keyboard.press('Escape').catch(() => {})
+      await p.evaluate(async () => {
+        const { revision } = await window.arc.request('bootstrap', undefined)
+        window.arc.commit(revision, [
+          { op: 'replace', path: ['settings', 'warnBeforeQuit'], value: false },
+        ])
+      })
+      await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(false)
+    }
+  }
+})
+
+test('Actions edits the original document and rejects paste after navigation or a frame change', async ({
+  desktop: d,
+}) => {
+  test.skip(
+    !virtualDisplay &&
+      !(
+        process.platform === 'darwin' &&
+        process.env.GITHUB_ACTIONS === 'true' &&
+        process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+      ),
+    'Requires an isolated clipboard',
+  )
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const field = p.locator('.command input')
+  const selected = () =>
+    d.guest(
+      '(() => {const a = document.querySelector("input");return a.value.slice(a.selectionStart,a.selectionEnd)})()',
+    )
+  await d.guest(
+    '(() => {const a = document.querySelector("input");a.value="Trastevere";a.focus();a.setSelectionRange(3,3)})()',
+  )
+  await choose(d, 'Select All', true)
+  await expect(field).toBeHidden()
+  await expect.poll(selected).toBe('Trastevere')
+  await d.app.evaluate(({ clipboard }) => clipboard.clear())
+  await choose(d, 'Copy', true)
+  await expect(field).toBeHidden()
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Trastevere')
+  await d.app.evaluate(({ clipboard, ClipboardItem }) =>
+    clipboard.write([
+      new ClipboardItem({
+        'text/html': new Blob(['<i>Formatted</i>'], { type: 'text/html' }),
+        'text/plain': new Blob(['Piazza Navona'], { type: 'text/plain' }),
+      }),
+    ]),
+  )
+  await d.guest(
+    '(() => { const el = document.createElement("div");el.id="note";el.contentEditable="true";document.body.prepend(el);el.focus() })()',
+  )
+  await choose(d, 'Paste and Match Style', true)
+  await expect(field).toBeHidden()
+  await expect.poll(() => d.guest('document.getElementById("note").innerHTML')).toBe('Piazza Navona')
+  const begin = async () => {
+    await d.guest('document.getElementById("note").focus()')
+    await d.guestKey('T', [primary])
+    await field.fill('/ Paste and Match Style')
+    const row = p.locator('.command .result.selected').first()
+    await expect(row.locator('strong')).toHaveText('Paste and Match Style')
+    await expect(row.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⇧⌘V' : 'Ctrl+Shift+V')
+  }
+  const rejection = p.getByText('Reopen Actions on the page you want to edit.')
+  const rejected = async () => {
+    await expect(rejection).toBeHidden()
+    await field.press('Enter')
+    await expect(field).toBeHidden()
+    await expect(rejection).toBeVisible()
+    await expect.poll(() => d.guest('document.getElementById("note").innerHTML')).toBe('Piazza Navona')
+  }
+  await begin()
+  // Back at the original address, checking only getURL would be insufficient.
+  await d.guest(
+    '(() => { const url=location.href; history.pushState(null,"","?changed");history.replaceState(null,"",url) })()',
+  )
+  await rejected()
+  await expect(rejection).toBeHidden()
+  await begin()
+  await d.guest('document.querySelector("input").focus()')
+  await rejected()
+  expect(await d.guest('document.querySelector("input").value')).toBe('Trastevere')
+  await expect(rejection).toBeHidden()
+  await d.guest(
+    '(() => {const f=document.createElement("iframe");document.body.prepend(f);f.contentDocument.body.innerHTML="<textarea></textarea>"})()',
+  )
+  await begin()
+  await d.guest('document.querySelector("iframe").contentDocument.querySelector("textarea").focus()')
+  expect(await d.guest('document.activeElement === document.querySelector("iframe")')).toBe(true)
+  await rejected()
+  expect(
+    await d.guest('document.querySelector("iframe").contentDocument.querySelector("textarea").value'),
+  ).toBe('')
 })

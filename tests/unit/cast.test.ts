@@ -244,7 +244,10 @@ test(
         ready: () => {
           // A separate renderer clock must still preserve the age of an
           // encoded sample and reject deltas until a fresh keyframe arrives.
+          // The first IPC may sit in a busy browser queue. It predates
+          // this burst by 450ms and cannot set the offset forever.
           accepted.push(
+            session.frame({ ...frame, key: false, time: 11550 }, 11550),
             session.frame({ ...frame, time: 11000 }, 12000),
             session.frame({ ...frame, time: 13000 }, 12000),
             session.frame({ ...frame, key: false }, 12000),
@@ -269,7 +272,7 @@ test(
     session.stop()
     tv.server.close()
     await stopped
-    assert.deepEqual(accepted, [false, false, false, true, false])
+    assert.deepEqual(accepted, [false, false, false, false, true, false])
     assert.equal(session.frame(frame, 12000), false)
     assert.equal(failure, undefined)
     assert.deepEqual(tv.traces, [

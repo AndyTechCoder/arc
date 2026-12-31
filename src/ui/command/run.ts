@@ -1,3 +1,4 @@
+import { actionBinding, isDocumentEdit } from '../../shared/commands'
 import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { pasteAndGo } from '../browser/pasteURL'
@@ -6,10 +7,11 @@ import { asAddress, isShareURL, linkDestination, navigateTo, searchURL } from '.
 import { currentSite } from '../../shared/search'
 import { typedLink } from '../../shared/typedLink'
 import type { SiteSearch } from '../../shared/types'
-import { current, get, notifyError, present, request, toast, update } from '../store'
+import { current, get, liveViews, notifyError, present, request, toast, update } from '../store'
 import { copyText, execute, openDesktopLink } from '../browser/actions'
 import {
   focusSpace,
+  guestAction,
   focusTab,
   joinTabs,
   moveTo,
@@ -166,8 +168,23 @@ export function runResult(
       runExtension(profile.id, result.item)
       break
     case 'command':
+      if (isDocumentEdit(result.action.id)) {
+        // Dispatch before dismissing. The guest can only consume the
+        // editing target while this particular bar is still open.
+        if (actions && page && !state.peek && state.focused) {
+          // A webview shares its owner's native focus controller. Return
+          // DOM focus to its element before asking Chromium to edit.
+          const view = liveViews.get(page.id)
+          if (view?.dataset.nativePage === undefined) view?.focus()
+          void guestAction(result.action.id, page, undefined, page.url).finally(() => {
+            if (get().panel === state.panel) present()
+          })
+        } else present()
+        break
+      }
       present()
-      execute(result.action.id)
+      if (result.action.id === 'quit') void request('window', 'quit')
+      else execute(actionBinding(result.action.id))
       break
     case 'space':
       focusSpace(result.id)
@@ -195,7 +212,7 @@ export function runResult(
           [tab.id],
           {
             spaceId,
-            zone: result.kind === 'move' && !page?.home ? 'today' : 'pinned',
+            zone: result.kind === 'move' ? (result.zone ?? (page?.home ? 'pinned' : 'today')) : 'pinned',
             folderId: result.kind === 'folder' ? result.id : undefined,
           },
           true,
