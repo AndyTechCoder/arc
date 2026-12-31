@@ -166,7 +166,7 @@ function ActionKeys({ id }: { id: string }) {
   if (id === 'defaultBrowser' && isMac() && !Object.hasOwn(keys, id))
     return <kbd aria-hidden="true">⌘♡</kbd>
   const stroke =
-    id === 'copySelection' || id === 'selectAll'
+    id === 'copySelection' || id === 'selectAll' || id === 'undo' || id === 'redo'
       ? (commandsById.get(id)?.key ?? '')
       : keyFor(binding, keys, isMac())
   const text = shortcutText(stroke, isMac())
