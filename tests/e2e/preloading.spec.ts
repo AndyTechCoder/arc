@@ -33,7 +33,7 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
           visits.push(req.url)
           return new Response(
             `<!doctype html><title>Hover fixture</title><style>
-          body {margin:0} a{display:block;width:380px;height:60px}</style>
+          body{margin:0;display:grid;grid-template-columns:repeat(3,160px);grid-auto-rows:140px}</style>
           <a href="https://off.example.org/path">Off</a>
           <a href="https://away.example.com/elsewhere">External</a>
           <a href="https://brief.example.org/brief">Brief</a>
@@ -64,9 +64,12 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
     )
     const trace = () => fixture.evaluate((read) => read())
     const source = 'https://news.example.org/'
-    const hover = async (row: number) => {
+    // The Mac compositor can re-hit-test a stationary pointer at 80%
+    // of a synthetic move's coordinates. Keep both points on the same
+    // link. The last grid cell is intentionally empty.
+    const hover = async (cell: number) => {
       const box = (await p.locator('.page-frame.active webview').boundingBox())!
-      await p.mouse.move(box.x + 70, box.y + 30 + 60 * row)
+      await p.mouse.move(box.x + 90 + 160 * (cell % 3), box.y + (cell < 3 ? 70 : 210))
     }
     await d.open(source)
     await d.ready('Hover fixture')
@@ -107,13 +110,15 @@ test('preloading warms a reusable connection after a deliberate hover in one Pro
       .evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
     await d.app.evaluate(({ webContents }, id) => {
       const page = webContents.fromId(id)!
-      for (const y of [150, 330]) page.sendInputEvent({ type: 'mouseMove', x: 70, y })
+      for (const y of [70, 210]) page.sendInputEvent({ type: 'mouseMove', x: 410, y })
     }, guest)
     await p.waitForTimeout(320)
     expect((await trace()).lookups).toEqual([])
     await hover(4)
+    await expect(p.locator('.status-pill')).toContainText('local.example.org')
     await expect.poll(async () => (await trace()).lookups).toEqual(['local.example.org'])
     await hover(3)
+    await expect(p.locator('.status-pill')).toContainText('docs.example.org')
     await expect.poll(() => sockets.length).toBe(1)
     await hover(5)
     await hover(3)
