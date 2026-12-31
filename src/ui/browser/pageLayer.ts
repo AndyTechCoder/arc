@@ -124,15 +124,44 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     const end = () => media.getTracks().forEach((track) => track.stop())
     if (signal.aborted) return end()
     const track = media.getVideoTracks()[0]
+    // Keep the cap in physical pixels when a split, sidebar or display
+    // changes. The video format uses pairs of pixels. Preserve the same
+    // track across resizes and battery changes, including while typing.
     const tune = () => {
+      if (signal.aborted || !region) return
+      const pixels = (v: number) => 2 * Math.ceil((v * devicePixelRatio) / 2)
+      const width = pixels(region.width)
+      const height = pixels(region.height)
+      const constraints = track.getConstraints()
       const next = savingPower(get())
-      if (saver === next || signal.aborted) return
+      if (
+        saver === next &&
+        (constraints.width as ConstrainULongRange)?.max === width &&
+        (constraints.height as ConstrainULongRange)?.max === height
+      )
+        return
       saver = next
-      void track.applyConstraints({ frameRate: { max: saver ? 15 : 30 } }).catch(() => {})
+      void track
+        .applyConstraints({
+          width: { max: width },
+          height: { max: height },
+          frameRate: { max: saver ? 15 : 30 },
+        })
+        .catch(() => {})
     }
     // Only this video-only overlay surface is ours. Never constrain
     // camera, Cast or presentation streams owned by a website.
-    const unwatch = subscribe(tune)
+    const unwatch = subscribe(() => {
+      if (savingPower(get()) !== saver) tune()
+    })
+    let timer: number | undefined
+    const resize = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(tune, 80)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(view)
+    window.addEventListener('resize', resize, { signal })
     tune()
     const video = document.createElement('video')
     video.muted = true
@@ -145,6 +174,8 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     signal.removeEventListener('abort', discard)
     signal.addEventListener('abort', () => {
       unwatch()
+      observer.disconnect()
+      clearTimeout(timer)
       end()
       video.srcObject = null
       video.remove()
