@@ -446,3 +446,50 @@ test('Cut and Paste apply only to the active editor in Actions', () => {
   assert.ok(!run('Paste', 'selection', false).includes(paste))
   for (const id of ['cutSelection', 'pasteSelection']) assert.equal(shortcutIndex.has(id), false)
 })
+
+test('exact menu phrases and title coverage keep close action names distinct without changing a previous pick', () => {
+  const { data, space, run } = actions()
+  const tab = openTab(data, 'https://actions.test/', { zone: 'today', spaceId: space.id })
+  for (const [text, id] of [
+    ['note', 'newNote'],
+    ['notes', 'documents'],
+    ['new note', 'newNote'],
+    ['note split', 'noteSplit'],
+    ['split view', 'split'],
+    ['keyboard', 'shortcuts'],
+    ['edit keyboard shortcuts', 'settings:Shortcuts'],
+    ['export', 'export'],
+    ['export data', 'export'],
+    ['export notes', 'exportNotes'],
+    ['download', 'checkUpdates'],
+    ['show tab in sidebar', 'reveal'],
+    ['current tab', 'revealCurrentTab'],
+    ['reveal arc data', 'revealData'],
+    ['copy arc info', 'copyInfo'],
+    ['share arc', 'shareArc'],
+    ['share', 'share'],
+  ])
+    assert.equal(resultKey(run(text, true, true)[0]), 'action:' + id, text)
+  for (const [q, id] of [
+    ['copy', 'copy'],
+    ['reveal', 'reveal'],
+    ['export', 'export'],
+    ['share', 'share'],
+  ])
+    assert.equal(resultKey(run(q, false, true)[0]), 'action:' + id, q)
+  assert.equal(run('download', false, true)[0].kind, 'search')
+  const prior = matches({
+    data,
+    space,
+    currentId: tab.id,
+    mode: 'new',
+    input: 'note',
+    actionsOnly: true,
+    mac: true,
+    history: [],
+    recent: [],
+    suggestions: [],
+    memory: { choice: 'action:noteSplit', usage: {} },
+  })
+  assert.equal(resultKey(prior[0]), 'action:noteSplit')
+})
