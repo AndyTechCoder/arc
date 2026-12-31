@@ -19,13 +19,15 @@ function read(path) {
 
 // Export the alpha coverage of our plain white CALayers. The sidebar
 // stretches only the flat center when the destination size changes.
-function exportMask(read, { name, left, top, width, scale }) {
+function exportMask(read, { name, left, top, width, scale, invert = false }) {
   const size = width * scale
   const image = new PNG({ width: size, height: size })
   image.data.fill(255)
   for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++)
-      image.data[4 * (y * size + x) + 3] = Math.round(read(left + x, top + y))
+    for (let x = 0; x < size; x++) {
+      const alpha = Math.round(read(left + x, top + y))
+      image.data[4 * (y * size + x) + 3] = invert ? 255 - alpha : alpha
+    }
   const path = new URL(`../src/ui/sidebar/${name}-mask-${scale}x.png`, import.meta.url)
   writeFileSync(path, PNG.sync.write(image))
 }
@@ -65,6 +67,13 @@ for (const s of [1, 2, 3]) {
         for (let x = left; x < left + w * s; x++) difference += Math.abs(a(x, y) - b(x, y))
       scores.push(difference / (255 * 4 * r * s * s))
       left += (w + 4) * s
+    }
+    if (kind === 'continuous' && s <= 2 && option === '--export-masks') {
+      // The outside of this rim gets its shape from the tile underneath.
+      const middle = left + 23 * s
+      assert.equal(b(middle, top + 2 * s - 1), 0, 'Expected a clear 2 pt inset')
+      assert.equal(b(middle, top + 2 * s), 255, 'Missing the inner Favorite sample')
+      masks.push({ name: 'favorite-rim', left, top, width: 47, scale: s, invert: true })
     }
     console.log(s + '×', kind, scores.map((v) => v.toFixed(4)).join(' '))
     measures.push(...scores)

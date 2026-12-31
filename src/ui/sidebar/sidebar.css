@@ -2035,17 +2035,13 @@
 }
 .favorite-selection::after {
   content: '';
-  /* The surface already clips the outside of the rim. Keep only the
-     inner edge of this cutout inside it to avoid a second soft edge. */
-  inset: -2px;
-  border: 2px solid transparent;
-  border-radius: calc(var(--curve-12) + 2px);
-  corner-shape: var(--continuous);
-  padding: 2px;
-  mask:
-    linear-gradient(black, black) content-box,
-    linear-gradient(black, black);
-  mask-composite: exclude;
+  /* Cut the 10 pt inside curve out of a 2 pt stroke. The shared
+     surface supplies the outer edge, including its antialiasing. */
+  -webkit-mask-box-image: image-set(
+      url('./favorite-rim-mask-1x.png') 1x,
+      url('./favorite-rim-mask-2x.png') 2x
+    )
+    18 fill / 18px stretch;
   background: var(--favorite-light-rim, #0000002b);
 }
 .favorite[data-sharing] .favorite-selection::after {
