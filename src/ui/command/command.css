@@ -757,6 +757,15 @@
     letter-spacing: 0.003em;
     -webkit-font-smoothing: auto;
   }
+  /* At 2× the address and its dash follow the title's text baseline.
+     A full point of extra margin moves the first ink one pixel right. */
+  .mac .centered[data-new-tab] .result:not(.selected) .result-history + .result-main .result-detail {
+    font-weight: 478;
+    letter-spacing: 0.004em;
+    -webkit-font-smoothing: auto;
+    margin-left: 0.5px;
+    opacity: 0.39;
+  }
   .mac .centered[data-new-tab] .result.selected :is(.result-tab, .result-history) + .result-main strong {
     font-weight: 600;
     letter-spacing: -0.01em;

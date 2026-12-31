@@ -595,6 +595,16 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
   await d.launch()
   await d.ready('Hotel de Russie')
   const p = d.page
+  await p.evaluate(
+    (profileId) =>
+      window.arc.request('visit', {
+        profileId,
+        page: { url: 'https://youtube.com/c/thebrowsercompany', title: 'The Browser Company' },
+        count: true,
+        transition: 'typed',
+      }),
+    space.profileId,
+  )
   await p.emulateMedia({ reducedMotion: 'reduce' })
   const session = await p.context().newCDPSession(p)
   try {
@@ -610,6 +620,10 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
     await expect(headings).toHaveText(titles)
     const field = bar.locator('input')
     await expect(field).toBeFocused()
+    const history = bar
+      .locator('.result-history + .result-main')
+      .filter({ hasText: 'The Browser Company' })
+    await expect(history).toHaveText('The Browser Company — youtube.com/c/thebrowsercompany')
     const glass = bar.locator('.command-leading')
     const card = (await bar.boundingBox())!
     const symbols = bar.locator('.result-arrow')
@@ -629,7 +643,15 @@ test('Retina New Tab lines up long and short tab titles without moving the switc
       expect([row.x - card.x, row.y - card.y, row.width, row.height]).toEqual([719, 81 + 50 * i, 24, 24])
       expect((await headings.nth(i).boundingBox())!.x - card.x).toBe(52)
     }
+    const detail = history.locator('.result-detail')
+    expect((await history.locator('strong').boundingBox())!.x - card.x).toBe(52)
     if (process.platform === 'darwin') {
+      // Measure the address independently of its brighter title. The 2×
+      // recording's first and last ink lie at x = 392 and x = 866.
+      await expect(detail).toHaveCSS('margin-left', '0.5px')
+      await expect(detail).toHaveCSS('opacity', '0.39')
+      const address = (await detail.boundingBox())!
+      expect(Math.abs(address.x + address.width - card.x - 433.5)).toBeLessThan(2)
       const icon = glass.locator('[data-system-symbol="commandGlass"]')
       const box = (await icon.boundingBox())!
       expect([box.x - card.x, box.y - card.y, box.width, box.height]).toEqual([26, 25.5, 12, 12])
