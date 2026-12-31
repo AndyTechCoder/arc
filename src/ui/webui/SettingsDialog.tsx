@@ -16,8 +16,25 @@ import { pulseDialog } from './dialogPulse'
 // controls and every other pane in a split.
 export const SettingsSurface = createContext<RefObject<HTMLDivElement | null> | null>(null)
 function buttons(panel: HTMLElement) {
-  return [...panel.querySelectorAll<HTMLElement>('button, input, select, [tabindex]')].filter(
+  const visible = [...panel.querySelectorAll<HTMLElement>('button, input, select, [tabindex]')].filter(
     (node) => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length > 0,
+  )
+  // A named radio group contributes one tab stop. In particular, Shift+Tab
+  // from a checked radio cannot escape through a preceding unchecked row.
+  const groups = new Map<string, HTMLInputElement>()
+  for (const node of visible) {
+    if (
+      node instanceof HTMLInputElement &&
+      node.type === 'radio' &&
+      node.name &&
+      (node.checked || !groups.has(node.name))
+    )
+      groups.set(node.name, node)
+  }
+  return visible.filter(
+    (node) =>
+      !(node instanceof HTMLInputElement && node.type === 'radio' && node.name) ||
+      groups.get(node.name) === node,
   )
 }
 type Props = {
@@ -118,7 +135,12 @@ export function SettingsDialog({ title, className, children, close, anchor }: Pr
           const items = buttons(e.currentTarget)
           const first = items.at(0)
           const last = items.at(-1)
-          if (e.target === e.currentTarget || e.target === (e.shiftKey ? first : last)) {
+          if (
+            e.target === e.currentTarget ||
+            (e.target instanceof HTMLElement &&
+              e.target.matches('[data-initial-focus][tabindex="-1"]')) ||
+            e.target === (e.shiftKey ? first : last)
+          ) {
             e.preventDefault()
             ;(e.shiftKey ? last : first)?.focus()
           }

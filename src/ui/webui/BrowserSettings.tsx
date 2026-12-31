@@ -51,7 +51,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   'content/all': 'cookies stored data delete reset permissions view sites',
   clearBrowserData:
     'clear cache history download history cookies site settings permissions delete browsing data',
-  search: 'include search suggestions default google bing duckduckgo ecosia kagi perplexity brave',
+  search: 'include search suggestions default google bing duckduckgo ecosia kagi perplexity brave yahoo',
   searchEngines: 'site search shortcut keyword edit add',
   ai: 'arc max tidy tabs download titles chatgpt instant links preview intelligence',
   appearance:
