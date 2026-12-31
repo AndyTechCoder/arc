@@ -13,6 +13,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
   const [include, setInclude] = useState(false)
   const [picked, setPicked] = useState<AddressInput[]>([])
   const turn = useRef(0)
+  const passphrase = useRef<HTMLInputElement>(null)
   const api = window.savedData
   const open = view.status === 'unlocked'
   const empty = view.status === 'empty'
@@ -24,6 +25,9 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
     }
     window.addEventListener('keydown', close)
     const off = api.onLock(() => {
+      // The form stays mounted if the chooser locks before the first
+      // submission. Clear its uncontrolled field on every lock event.
+      if (passphrase.current) passphrase.current.value = ''
       turn.current++
       update(empty ? initial : { items: [], status: 'locked' })
       wait(false)
@@ -146,6 +150,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
             Passphrase for this Profile
             <input
               autoFocus
+              ref={passphrase}
               name="phrase"
               type="password"
               autoComplete="new-password"

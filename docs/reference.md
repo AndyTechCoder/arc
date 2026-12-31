@@ -5210,3 +5210,7 @@ The [hover report](https://github.com/crabrowser/cra/issues/189) estimates 160 m
 Chromium’s [privacy.services](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/privacy.json) separates `autofillAddressEnabled` and `autofillCreditCardEnabled`. The [privacy bridge](../src/main/extensionPrivacy.ts) applies these settings to the two manual fill offers. A restriction leaves the underlying Profile preference intact. A choice from an older version does not grant these controls. Read, set, clear and change notifications all use the same permission check.
 
 The [form tests](../tests/e2e/savedData.spec.ts) change the effective setting while a synthetic form and an address chooser are open. They check that the corresponding menu command disappears, password filling stays separate and a late restriction prevents delivery to the page. The [extension tests](../tests/e2e/extensionPrivacy.spec.ts) cover old managed and optional grants, worker events, the consent text and restart.
+
+### 0.140.0 · Locking during field review
+
+An unfinished passphrase in the [field chooser](../src/ui/saved/Fill.tsx) stayed in the input if the window locked before the first submission. The form was already in its locked state and remained mounted. The lock handler now clears the field even in this case. A [desktop test](../tests/e2e/savedData.spec.ts) sends the screen-lock event during typing, verifies the box is empty, unlocks again and checks that suspend removes the list of matching entries.

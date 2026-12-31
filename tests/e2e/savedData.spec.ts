@@ -752,3 +752,31 @@ test('an extension restriction received during address review stops the pending 
   await focusNativeWindow(d, d.page)
   expect(await fieldLabels(d, 'postcode')).not.toContain('Fill Postal code…')
 })
+
+test('locking a fill chooser clears an unfinished passphrase before the Profile is unlocked', async ({
+  desktop: d,
+}) => {
+  await addressForm(d)
+  const wait = d.app.waitForEvent('window')
+  await pick(d, () => d.guestClick('#postcode', [], undefined, 'right'), ['Fill Postal code…'])
+  const chooser = await wait
+  const input = chooser.getByLabel('Passphrase for this Profile')
+  await expect(input).toBeVisible()
+  await d.waitForWindowFocus(chooser)
+  const empty = () => input.evaluate((field: HTMLInputElement) => !field.value)
+  await input.fill('unfinished sample')
+  expect(await empty()).toBe(false)
+  await d.app.evaluate(({ powerMonitor }) => powerMonitor.emit('lock-screen'))
+  await expect.poll(empty).toBe(true)
+  await expect(chooser.locator('.matches')).toHaveCount(0)
+  expect(await d.guest('document.getElementById("postcode").value')).toBe('')
+
+  // The dialog can still be used with a fresh entry after returning.
+  await d.waitForWindowFocus(chooser)
+  await input.fill(phrase)
+  await chooser.getByRole('button', { name: 'Unlock', exact: true }).click()
+  await expect(chooser.locator('.matches')).toContainText('Sample Person')
+  await d.app.evaluate(({ powerMonitor }) => powerMonitor.emit('suspend'))
+  await expect(chooser.locator('.matches')).toHaveCount(0)
+  await expect.poll(empty).toBe(true)
+})
