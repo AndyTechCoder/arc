@@ -19,7 +19,8 @@ export function optionalRights(manifest: Manifest) {
   const required = strings(manifest.permissions)
   return strings(manifest.optional_permissions).filter(
     (item) =>
-      ((item !== 'tts' && item !== 'sidePanel') || manifest.manifest_version === 3) &&
+      ((item !== 'tts' && item !== 'sidePanel' && item !== 'favicon') ||
+        manifest.manifest_version === 3) &&
       [
         'tabs',
         'tabGroups',
@@ -35,6 +36,7 @@ export function optionalRights(manifest: Manifest) {
         'downloads.open',
         'browsingData',
         'pageCapture',
+        'favicon',
         'fontSettings',
         'contentSettings',
         'contextMenus',

@@ -119,7 +119,7 @@ const [, , main, ui] = await Promise.all([
       'extension-tabs': 'src/preload/extensionTabs.ts',
     },
     platform: 'node',
-    loader: { '.css': 'text' },
+    loader: { '.css': 'text', '.png': 'base64' },
     target: 'node22',
     format: 'cjs',
     outExtension: { '.js': '.cjs' },

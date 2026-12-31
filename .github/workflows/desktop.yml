@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac duplicate Space selection and compare browser and page pointer coordinates
+      - name: Verify Mac extension site icons, Favorites and stationary link gestures
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts preloading.spec.ts guestHover.spec.ts extensionManager.spec.ts -g 'Switch distinguishes same-name Spaces|preloading warms|direct events warm|an extension action menu dispatches' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionFavicon.spec.ts preloading.spec.ts favorites.spec.ts -g 'extension favicon URL reads only|optional favicon permission stops|imported bookmark icon|preloading warms|dragging a Favorite opens its intended slot' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

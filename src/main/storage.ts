@@ -550,6 +550,22 @@ export class LibraryDB {
     return typeof icon === 'string' ? icon : undefined
   }
 
+  // Look up a single address, without opening a bookmark model (which
+  // would create roots on first use). A recent visit takes precedence.
+  private iconLookup?: import('node:sqlite').StatementSync
+  cachedPageIcon(profile: ID, url: string) {
+    this.iconLookup ??= this.db.prepare(`
+      SELECT favicon FROM history WHERE profile=? AND url=?
+        AND length(favicon)<=131072 AND favicon GLOB 'data:image/png;base64,*'
+      UNION ALL
+      SELECT image FROM bookmarkImages WHERE profile=? AND url=?
+        AND length(image)<=131072 AND image GLOB 'data:image/png;base64,*'
+      LIMIT 1
+    `)
+    const value = this.iconLookup.get(profile, url, profile, url)?.favicon
+    return typeof value === 'string' ? value : undefined
+  }
+
   // History buttons should never contact a site for an icon. Reuse only
   // the cached icon for the exact URL in the guest's own Profile.
   historyIcons(profile: ID, urls: string[]) {

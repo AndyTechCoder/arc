@@ -91,6 +91,18 @@ if (testing) {
 }
 app.setName('Arc Rebuilt')
 protocol.registerSchemesAsPrivileged([
+  {
+    // Electron needs this scheme registered before extension workers start.
+    // The per-Profile handler responds only to single-use image requests.
+    scheme: 'arc-favicon',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      allowServiceWorkers: true,
+    },
+  },
   { scheme: 'arc-file', privileges: { standard: true, secure: true, stream: true } },
   {
     scheme: 'arc-media',

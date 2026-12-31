@@ -1,5 +1,6 @@
 import { askApplication } from './browserQuestions'
 import { siteRequests } from './siteRequests'
+import { extensionFavicons } from './extensionFavicon'
 import { optionalPermissions } from './extensionPermissions'
 import { commandScopes } from './extensionScope'
 import { networkLanguages } from '../shared/webLanguages'
@@ -261,7 +262,8 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
     listenForDownloads(ses, profileId, (owner, guest, origin, answer) =>
       requestSitePermission(owner, profileId, guest, origin, [multipleFiles], answer),
     )
-    installBlocker(ses, ctx.shared, profileId)
+    const favicon = isPrivate ? undefined : extensionFavicons(ses, ctx.library, profileId)
+    installBlocker(ses, ctx.shared, profileId, favicon)
     if (!isPrivate) {
       watchPullCreation(ses, profileId)
       startExtensions(ctx, ses, profileId)

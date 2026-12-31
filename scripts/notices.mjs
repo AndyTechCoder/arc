@@ -64,7 +64,8 @@ export async function writeNotices(results) {
       'https://github.com/chromium/chromium/blob/156.0.8078.159/components/vector_icons/account_circle.icon\n' +
       'https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/app/theme/webui_theme_resources.grd\n' +
       'https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/app/profiles_strings.grdp\n' +
-      'Favicons from Chromium 156.0.8078.159 (standard and double resolution)\n' +
+      'Favicons from Chromium 156.0.8078.159\n' +
+      'https://github.com/chromium/chromium/tree/156.0.8078.159/ui/resources\n' +
       'https://github.com/chromium/chromium/tree/156.0.8078.159/components/resources\n' +
       'https://github.com/chromium/chromium/tree/156.0.8078.159/chrome/app/theme\n' +
       'https://github.com/chromium/chromium/tree/156.0.8078.159/extensions/browser/resources\n' +
