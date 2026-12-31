@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Actions artwork, shortcut hints and the Mac window commands
+      - name: Check the focused Mac editor and both sizes of Actions artwork
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts actionSample.spec.ts arcSwitch.spec.ts member.spec.ts -g 'commandActions.spec.ts|Mac command symbol optical samples|command usage from Arc|Gift in Library' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandActions.spec.ts actionSample.spec.ts tabHistory.spec.ts commandEditing.spec.ts -g 'Actions edits the original|Actions shows the pinned|Mac command symbol optical samples|Paste and Match|paste and match|commandEditing.spec.ts' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

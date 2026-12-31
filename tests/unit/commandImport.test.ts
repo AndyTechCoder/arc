@@ -237,6 +237,8 @@ test('ranking v2 keeps up to fifteen valid action times in order and never treat
       usage(3),
       key('copyCurrentURLMarkdown'),
       usage(2),
+      key('pasteAndMatchStyle'),
+      usage(4),
       key('open:example.org'),
       usage(23),
       key('history'),
@@ -279,6 +281,7 @@ test('ranking v2 keeps up to fifteen valid action times in order and never treat
     },
     { id: 'portrait', uses: 3, times: [epoch + 1000, epoch + 2000] },
     { id: 'markdown', uses: 2, times: [epoch + 1000, epoch + 2000] },
+    { id: 'pasteMatch', uses: 4, times: [epoch + 1000, epoch + 2000] },
   ])
   const dup = JSON.stringify({ version: 2, dataByProfile: [{ default: true }, group, 'Default', group] })
   assert.throws(() => readCommandChoices(dup, now, { actions: true }), /no supported/)

@@ -199,11 +199,20 @@ const providers: Record<keyof typeof documentURLs, string> = {
   'Notion Page': 'new notion document',
 }
 const hideOthers = action('hideOthers', 'Hide Other Windows', 'Mod+Alt+H')
+const pasteMatch = action('pasteMatch', 'Paste and Match Style', 'Mod+Shift+V')
+export type DocumentEdit = 'copySelection' | 'selectAll' | 'pasteMatch'
+export function isDocumentEdit(id: string): id is DocumentEdit {
+  return id === 'copySelection' || id === 'selectAll' || id === 'pasteMatch'
+}
+
 const minimize = action('minimize', 'Minimize Window', 'Mod+M')
 const hideArc = action('hideArc', 'Hide Arc', 'Mod+H')
 // Only surface system and duplicate menu commands after the user
 // explicitly enters Actions. An ordinary query must never quit the app.
 const actionScope = [
+  pasteMatch,
+  action('copySelection', 'Copy', 'Mod+C'),
+  action('selectAll', 'Select All', 'Mod+A'),
   minimize,
   hideArc,
   action('quit', 'Quit Arc', 'Mod+Q', 'quit arc rebuilt'),
@@ -289,7 +298,7 @@ export const shortcutActions = [
   minimize,
   hideArc,
   hideOthers,
-  action('pasteMatch', 'Paste and Match Style', 'Mod+Shift+V'),
+  pasteMatch,
   action('findReplace', 'Find and Replace', 'Mod+Alt+F'),
   ...numbered('index', 'Go to Sidebar Item', 'Mod'),
   ...numbered('space', 'Go to Space', 'Ctrl'),

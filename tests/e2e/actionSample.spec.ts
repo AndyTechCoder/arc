@@ -4,8 +4,7 @@ const names = ["commandPin","commandReset","commandArchive","commandNext","comma
 test('Mac command symbol optical samples', async ({ desktop: d }, info) => {
   await d.skip()
   const p = d.page
-  const variations = Array.from({length:40},(_,idx)=>('commandTest'+idx) as SystemSymbolName)
-  for(const sample of [1,2,3,4]) {
+  for(const sample of [1,2]) {
     const scale=sample%2?1:2
     const missed = await p.evaluate(async ({names,systemSymbols,scale})=>{
       const {systemMasks} = await window.arc.request('bootstrap')
@@ -19,7 +18,7 @@ test('Mac command symbol optical samples', async ({ desktop: d }, info) => {
         const [, , , w, h] = systemSymbols[name]
         const row = document.createElement('div')
         row.className='result-icon result-command'
-        row.style.cssText='--panel-rgb:255 255 255;display:grid;place-items:center;width:'+24*scale+'px;height:'+24*scale+'px;border-radius:'+6*scale+'px;'
+        row.style.cssText='--panel-rgb:255 255 255;display:grid;place-items:center;color:rgb(255 255 255 / .64);width:'+24*scale+'px;height:'+24*scale+'px;border-radius:'+6*scale+'px;'
         if(src) {
           const mark=document.createElement('span')
           mark.style.cssText='display:inline-block;background:currentColor;mask-size:100% 100%'
@@ -32,7 +31,7 @@ test('Mac command symbol optical samples', async ({ desktop: d }, info) => {
       }
       document.body.append(host)
       return [...new Set(missed)]
-    },{names:sample<=2?names:variations,systemSymbols,scale})
+    },{names,systemSymbols,scale})
     console.log("Arc sample missing:",JSON.stringify(missed))
     await expect(p.locator('#tile-sheet')).toBeVisible()
     await p.mouse.move(723,599)

@@ -274,3 +274,24 @@ test('Actions includes the window controls without changing ordinary search or c
   for (const id of ['quit', 'toggleSidebar', 'revealCurrentTab'])
     assert.equal(shortcutIndex.has(id), false)
 })
+
+test('Copy, Select All and Paste and Match Style are scoped to web pages in Actions', () => {
+  const { data, space, run } = actions()
+  const labels = [
+    ['Copy', 'copySelection'],
+    ['Select All', 'selectAll'],
+    ['Paste and Match Style', 'pasteMatch'],
+  ]
+  const keys = () => run('').map(resultKey)
+  for (const [, id] of labels) assert.ok(!keys().includes('action:' + id), id)
+  openTab(data, 'https://edit.example/', { spaceId: space.id, zone: 'pinned' })
+  for (const [q, id] of labels) {
+    const key = 'action:' + id
+    assert.ok(keys().includes(key), id)
+    assert.equal(resultKey(run(q)[0]), key, q)
+    assert.ok(!run(q, false).map(resultKey).includes(key), q)
+  }
+  assert.equal(resultKey(run('Copy URL')[0]), 'action:copy')
+  assert.equal(shortcutIndex.get('pasteMatch')?.key, 'Mod+Shift+V')
+  for (const id of ['copySelection', 'selectAll']) assert.equal(shortcutIndex.has(id), false)
+})

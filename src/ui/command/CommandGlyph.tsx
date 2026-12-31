@@ -1,6 +1,7 @@
 import type { SystemSymbolName } from '../../shared/systemSymbols'
 import { SystemSymbol } from '../common/SystemSymbol'
 import {
+  LayoutGrid,
   Undo2,
   Redo2,
   Archive,
@@ -189,6 +190,9 @@ const glyphs: Record<string, LucideIcon> = {
   zoomIn: ZoomIn,
   zoomOut: ZoomOut,
   resetZoom: Minimize2,
+  copySelection: Copy,
+  selectAll: LayoutGrid,
+  pasteMatch: ClipboardPaste,
   copy: Link2,
   markdown: Link2,
   quote: Quote,
@@ -328,6 +332,9 @@ const symbols: Record<string, SystemSymbolName> = {
   portrait: 'commandPortrait',
   network: 'commandNetwork',
   newEasel: 'commandEasel',
+  copySelection: 'commandCopy',
+  selectAll: 'commandSelect',
+  pasteMatch: 'commandPaste',
   copy: 'commandCopy',
   muteAll: 'commandMute',
   unmuteAll: 'commandSound',
