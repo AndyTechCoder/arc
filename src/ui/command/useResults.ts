@@ -3,6 +3,7 @@ import { searchText } from '../../shared/searchTerms'
 import { deviceCandidates, searchProvider } from '../../shared/urls'
 import { webURL } from '../../shared/webURL'
 import { appAddress } from '../../shared/appLinks'
+import { useMeetingAction } from '../sidebar/liveCalendar'
 import { useExtensions } from '../browser/Utility'
 import { usePasteURLHint } from '../browser/pasteURL'
 import { commandsById } from '../../shared/commands'
@@ -237,6 +238,7 @@ export function useResults(
     if (!prefix.startsWith(searchText(remote.query))) return []
     return remote.items.filter((item) => typeof item === 'string' && searchText(item).startsWith(prefix))
   }, [canSuggest, remote, profile.id, profile.engine, query])
+  const canJoinMeeting = useMeetingAction()
   const results = useMemo(() => {
     if (keyword || unavailable) return []
     const currentProfile = local?.profileId === profile.id ? local : undefined
@@ -270,6 +272,7 @@ export function useResults(
       layout: state.layout,
       windowMode: state.options.mode,
       menu: pageMenuState(state),
+      canJoinMeeting,
       edits: editLabels(),
       fullscreen: state.fullscreen,
       promotionTarget: state.peek || state.little ? promotionSpace(state).id : undefined,
@@ -295,6 +298,7 @@ export function useResults(
     }
     return rows
   }, [
+    canJoinMeeting,
     pasteChange,
     comparisons,
     destination,

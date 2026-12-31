@@ -341,6 +341,44 @@ test('Live Calendar anchors to the hour, refreshes on request and respects per-F
   expect(await feeds()).toEqual([])
 })
 
+test('Join Meeting in Actions follows accepted calls even when the automatic link is off', async ({
+  desktop: d,
+}) => {
+  const feeds = await fixture(
+    d,
+    `<div data-calendar-view data-day="Today">
+      <div data-eventid="morning" data-title="Morning conference" data-start="10:30" data-end="11:00"><a href="${meetingLink}">Join</a></div>
+      <div data-eventid="no-link" data-title="In person" data-start="11:30" data-end="12:30"></div>
+      <div data-eventid="maybe" data-status="tentative" data-title="Maybe" data-start="12:30" data-end="13:00"><a href="${meetingLink}">Join</a></div>
+    </div>`,
+  )
+  const p = d.page
+  const morning = new Date().setHours(10, 0, 0, 0)
+  await p.clock.setFixedTime(morning)
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  const countdown = tile.locator('.calendar-countdown')
+  await expect(countdown).toHaveText('30m')
+  await pick(d, tile, ['Live Calendar', 'Show Next Meeting Link', 'Never'])
+  await p.mouse.move(30, 555)
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('/ Join Meeting')
+  const action = p.locator('.command .result strong').filter({ hasText: /^Join Meeting$/ })
+  await expect(action).toBeVisible()
+  await p.clock.setFixedTime(new Date(morning).setHours(10, 45))
+  await expect(countdown).toHaveText('Now')
+  await expect(p.getByRole('button', { name: 'Join Meeting', exact: true })).toHaveCount(0)
+  await expect(action).toBeVisible()
+  await p.clock.setFixedTime(new Date(morning).setHours(11, 0))
+  await expect(countdown).toHaveText('30m')
+  await expect(action).toHaveCount(0)
+  await expect(field).toBeFocused()
+  await p.clock.setFixedTime(morning)
+  await expect(action).toBeVisible()
+  expect(await feeds()).toEqual([])
+})
+
 test('Join Meeting opens the active call and clicking New Event uses the account of this pin', async ({
   desktop: d,
 }) => {

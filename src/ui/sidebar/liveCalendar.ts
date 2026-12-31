@@ -182,6 +182,15 @@ export function useJoinMeeting() {
   const s = useUI()
   return { now, event: callCandidates(s, now, true) }
 }
+// The manual command also works before the link reminder, or with
+// reminders turned off. Publish only its availability. The event stays
+// in this window and a clock tick needn't re-rank an unchanged list.
+function meetingActionAvailable() {
+  return cards.size > 0 && !!callCandidates(get(), clock.now, false)
+}
+export function useMeetingAction() {
+  return useSyncExternalStore(subscribe, meetingActionAvailable)
+}
 export async function joinMeeting() {
   dismiss()
   const s = get()

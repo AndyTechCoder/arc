@@ -344,3 +344,28 @@ test('Actions shows other Spaces, pin targets and the current unpin shortcut wit
     )
   }
 })
+
+test('Join Meeting needs a live calendar target even if the command has been used before', () => {
+  const { data, space } = actions()
+  for (const actionsOnly of [false, true]) {
+    const present = (canJoinMeeting: boolean, windowMode: 'incognito' | 'browser' = 'browser') =>
+      matches({
+        data,
+        space,
+        input: 'Join Meeting',
+        actionsOnly,
+        canJoinMeeting,
+        windowMode,
+        mode: 'new',
+        history: [],
+        suggestions: [],
+        recent: [],
+        memory: { choice: 'action:joinMeeting', usage: { joinMeeting: 14 } },
+      })
+        .map(resultKey)
+        .includes('action:joinMeeting')
+    assert.ok(!present(false))
+    assert.ok(present(true))
+    assert.ok(!present(true, 'incognito'))
+  }
+})

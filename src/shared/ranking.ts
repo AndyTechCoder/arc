@@ -269,6 +269,7 @@ interface Query {
   mac?: boolean
   windowMode?: Mode
   menu?: PageMenu
+  canJoinMeeting?: boolean
   edits?: { undo?: string; redo?: string }
   fullscreen?: boolean
   promotionTarget?: ID
@@ -482,6 +483,7 @@ function actionTitle(args: Query, action: Command) {
     (splitActions.includes(id) || id === 'vertical' || id === 'noteSplit')
   )
     return
+  if (id === 'joinMeeting' && !args.canJoinMeeting) return
   if (id === 'clearToday' && !args.space.today.length) return
   if (id === 'clearArchive' && !hasArchive(args.data, args.space.profileId)) return
   if (id === 'moveTo' && args.data.spaces.length === 1 && !args.space.pinned.length) return

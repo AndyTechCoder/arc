@@ -4866,3 +4866,7 @@ With [288 newer visits](../tests/e2e/allSites.spec.ts), a site with a 64 KiB cac
 ### 0.106.0 · Casting while the browser is busy
 
 Delayed video work could leave Cast showing **Connecting** or sending stale pictures. The capture loop now waits for the current VP8 picture to finish. While it waits, the track processor keeps only the newest frame. Audio runs independently. The sender also refines its estimate of the renderer’s clock as the message queue drains, keeping the 800 ms stale-packet limit in effect. The [local receiver test](../tests/e2e/cast.spec.ts) holds back the first encoded picture for 200 ms, checks that the next one waits, verifies both tracks after an audio interruption and checks that Stop releases them.
+
+### 0.107.0 · Join Meeting in Actions
+
+[The recording of Actions](https://github.com/crabrowser/cra/issues/3208) and the [command availability report](https://github.com/crabrowser/cra/issues/3207) show a list that changes with the window. **Join Meeting** now appears only for an accepted, unfinished event with a video link in a live Calendar Favorite. The command can still be used early or with the automatic link set to **Never**. The Command Bar receives a yes or no answer and keeps the query in focus when the meeting ends. The [browser test](../tests/e2e/appPreview.spec.ts) changes the clock with the search open, leaving an in-person event and a tentative video invitation on the calendar.
