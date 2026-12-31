@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify display density in Find, Peek and Capture and download UI grants
+      - name: Verify Retina suggestion button shape and fine-tune Switch to Tab labels
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionDownloads.spec.ts nativePages.spec.ts battery.spec.ts peek.spec.ts pageMenu.spec.ts frameMenu.spec.ts layer5314.spec.ts probe5300.spec.ts commandPaint.spec.ts -g 'legacy download shelf|download UI control|hidden download indicator|Find keeps the tab at display|background changes its frame rate|Find stays above|Capture Image keeps all four|Peek lifts all four|Peek follows the measured|a frame menu acts|a Peek replaces a stalled|observe the page density|measure page pixels after zoom passive|Copy Image stays|Copy Image ignores|shadow falls further|softens a striped page' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test labelFine5323.spec.ts commandPaint.spec.ts command.spec.ts commandActions.spec.ts -g 'refine Switch to Tab labels|Retina New Tab lines|shadow falls further|dark Command Bar|softens a striped page|black, graphite and gold|compact search and the suggestions|Retina address|Retina Command|New Tab caret|Retina grid' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
