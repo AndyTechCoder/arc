@@ -365,3 +365,67 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
   await field.press('Enter')
   await expect((await settings).locator('.settings-window')).toBeVisible()
 })
+
+test('window actions keep shortcut hints on the right rows and Quit goes through the browser warning', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.warnBeforeQuit = true
+  data.settings.devLocalhost = false
+  data.settings.shortcuts = { ...data.settings.shortcuts, sidebar: 'Mod+Alt+S', reveal: 'Mod+Alt+K' }
+  const space = data.spaces[0]
+  openTab(data, d.url, { spaceId: space.id, zone: 'today' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  try {
+    const side = p.locator('.sidebar')
+    await d.guestKey('T', [primary])
+    const field = p.locator('.command input')
+    await field.press('Tab')
+    await expect(p.locator('.command .scope')).toHaveText('Actions')
+    const row = (title: string) =>
+      p.getByRole('option').filter({ has: p.getByText(title, { exact: true }) })
+    const mac = process.platform === 'darwin'
+    await expect(row('Minimize Window').locator('kbd')).toHaveText(mac ? '⌘M' : 'Ctrl+M')
+    await expect(row('Hide Arc')).toHaveCount(mac ? 1 : 0)
+    await expect(row('Toggle Sidebar').locator('kbd')).toHaveText(mac ? '⌥⌘S' : 'Ctrl+Alt+S')
+    await expect(row('Reveal Current Tab').locator('kbd')).toHaveText(mac ? '⌥⌘K' : 'Ctrl+Alt+K')
+    await expect(row('Reveal Tab in Sidebar').locator('kbd')).toHaveCount(0)
+    await expect(row('Hide Sidebar').locator('kbd')).toHaveText(mac ? '⌥⌘S' : 'Ctrl+Alt+S')
+    await field.fill('Toggle Sidebar')
+    await field.press('Enter')
+    await expect(field).toBeHidden()
+    await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+    await choose(d, 'Toggle Sidebar')
+    await expect(p.locator('.app')).not.toHaveClass(/sidebar-hidden/)
+    await expect(side.first()).toBeVisible()
+    await d.guestKey('T', [primary])
+    await field.fill('/ Quit Arc')
+    await expect(p.locator('.result.selected strong').first()).toHaveText('Quit Arc')
+    if (mac) await expect(row('Quit Arc').locator('kbd')).toHaveText('⌘Q')
+    await d.snap(info.outputPath('actions-quit.png'))
+    await field.press('Enter')
+    const card = p.getByRole('dialog', { name: 'Quit Arc?' })
+    await expect(card).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(card).toHaveCount(0)
+    await d.ready('Hotel de Russie')
+    await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(true)
+  } finally {
+    // The test harness also shuts down via the normal Quit path.
+    if (d.running) {
+      await p.keyboard.press('Escape').catch(() => {})
+      await p.evaluate(async () => {
+        const { revision } = await window.arc.request('bootstrap', undefined)
+        window.arc.commit(revision, [
+          { op: 'replace', path: ['settings', 'warnBeforeQuit'], value: false },
+        ])
+      })
+      await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(false)
+    }
+  }
+})

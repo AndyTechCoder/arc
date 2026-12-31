@@ -241,3 +241,36 @@ test('Actions uses the Command Bar titles while the old menu and editor terms st
   assert.equal(shortcutIndex.get('clearToday')?.title, 'Clear Unpinned Tabs')
   assert.equal(shortcutIndex.get('console')?.title, 'Toggle Console')
 })
+
+test('Actions includes the window controls without changing ordinary search or custom keyboard bindings', () => {
+  const { data, space, run } = actions()
+  space.activeId = null
+  const mac = () => run('', true, true).map(resultKey)
+  assert.ok(mac().includes('action:hideArc'))
+  assert.ok(!run('').map(resultKey).includes('action:hideArc'))
+  assert.ok(mac().includes('action:minimize'))
+  assert.ok(mac().includes('action:quit'))
+  assert.ok(!mac().includes('action:revealCurrentTab'))
+  openTab(data, 'https://actions.example/', { spaceId: space.id, zone: 'today' })
+  assert.ok(mac().includes('action:revealCurrentTab'))
+  assert.ok(mac().includes('action:toggleSidebar'))
+  for (const [q, id] of [
+    ['Quit Arc', 'quit'],
+    ['Hide Arc', 'hideArc'],
+    ['Minimize Window', 'minimize'],
+    ['Toggle Sidebar', 'toggleSidebar'],
+    ['Reveal Current Tab', 'revealCurrentTab'],
+  ]) {
+    assert.equal(resultKey(run(q, true, true)[0]), 'action:' + id, q)
+    assert.ok(
+      !run(q, false, true)
+        .map(resultKey)
+        .includes('action:' + id),
+      q,
+    )
+  }
+  assert.equal(shortcutIndex.get('minimize')?.key, 'Mod+M')
+  assert.equal(shortcutIndex.get('hideArc')?.key, 'Mod+H')
+  for (const id of ['quit', 'toggleSidebar', 'revealCurrentTab'])
+    assert.equal(shortcutIndex.has(id), false)
+})

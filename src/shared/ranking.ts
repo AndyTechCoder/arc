@@ -18,7 +18,13 @@ import { phraseScore } from './commandPhrases'
 import { historyPriorities } from './historyPriority'
 import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { localSites } from './topDomains'
-import { commandsById, commandBarActions, type Command } from './commands'
+import {
+  actionBinding,
+  commandsById,
+  commandBarActions,
+  scopeOnlyCommands,
+  type Command,
+} from './commands'
 import { calculate } from './calculator'
 import { chatSite, completeAddress, fixedShortcut, matchProfileSite } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
@@ -415,7 +421,7 @@ const barTitles: Readonly<Record<string, string>> = {
   share: 'Share URL',
 }
 function actionTitle(args: Query, action: Command) {
-  const { id } = action
+  const id = actionBinding(action.id)
   const tab = tabById(args.data, args.currentId)
   if (id === 'undo' || id === 'redo') {
     const label = args.edits?.[id]
@@ -477,7 +483,7 @@ function actionTitle(args: Query, action: Command) {
   if (id === 'moveTo' && args.data.spaces.length === 1 && !args.space.pinned.length) return
   if (id === 'boost' && (!args.data.settings.boosts || (args.menu && !args.menu.web))) return
   if (id === 'captureVisible' && args.menu && !(args.menu.web || args.menu.file)) return
-  if (id === 'hideOthers' && !args.mac) return
+  if ((id === 'hideOthers' || id === 'hideArc') && !args.mac) return
   if (id === 'settings') return 'Settings'
   if (id === 'close' && tab && activePage(tab).home) return 'Close Tab'
   if (id === 'resetSpace') return 'Reset all tabs in this Space'
@@ -498,6 +504,7 @@ function actionTitle(args: Query, action: Command) {
     const collapsed = args.layout?.collapsed?.[args.space.id] ?? args.space.collapsed
     if (!args.space.pinned.length || (id === 'expandPins') !== collapsed) return
   }
+  if (action.id === 'toggleSidebar') return action.title
   if (id === 'sidebar') return sidebarCommand(!!args.layout?.sidebarHidden, args.menu?.mediaSidebar)
   if (id === 'toolbar') {
     if ((tab && tab.pages.length > 1) || (args.fullscreen && args.layout?.sidebarHidden)) return
@@ -1064,6 +1071,7 @@ export function matches(args: Query): Result[] {
     }
     const phrase = q.toLowerCase()
     for (const action of commandBarActions) {
+      if (!actionsOnly && scopeOnlyCommands.has(action.id)) continue
       const title = actionTitle(args, action)
       if (!title) continue
       if (
