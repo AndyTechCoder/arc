@@ -4,9 +4,10 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync, symlinkS
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
+import { historyAnswer } from '../../src/main/extensionHistoryQuery'
 import { historyFailure, readHistorySource } from '../../src/main/historySource'
 import { LibraryDB } from '../../src/main/storage'
-import { garden, base, last, createHistoryFile } from '../chromiumHistory'
+import { garden, base, last, createHistoryFile, chromiumTime } from '../chromiumHistory'
 
 function fixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'arc-history-'))
@@ -252,4 +253,87 @@ test('old and nonstandard annotation tables cannot trigger broad joins or genera
     )
     assert.equal(readHistorySource(path).preview.visits, 4, definition)
   }
+})
+
+test('a scored redirect destination keeps its transition but only receives Chromium’s actual typed credit', (t) => {
+  const { dir, path } = fixture(t)
+  const source = new DatabaseSync(path)
+  // Chrome 159 records these flags for typing /jump followed by a 302 to
+  // /final. A direct HTTP → HTTPS upgrade can transfer credit instead.
+  source.exec(`
+    ALTER TABLE visits ADD COLUMN incremented_omnibox_typed_score BOOLEAN DEFAULT FALSE NOT NULL;
+    UPDATE visits SET incremented_omnibox_typed_score=1 WHERE id IN (1,4);
+  `)
+  const url = 'https://journals.example/rome'
+  const upgrade = base + 50
+  source
+    .prepare(
+      `INSERT INTO visits(url,visit_time,transition,incremented_omnibox_typed_score)
+    VALUES(2,?,-1476395007,1)`,
+    )
+    .run(chromiumTime(upgrade))
+  source.close()
+  const before = readFileSync(path)
+  const rows = [...readHistorySource(path).rows()]
+  assert.deepEqual(readFileSync(path), before)
+  const first = new LibraryDB(dir)
+  try {
+    assert.equal(first.visits.merge('a', rows), 5)
+    assert.equal(first.visits.merge('a', rows), 0)
+    first.visits.merge('b', rows)
+  } finally {
+    first.close()
+  }
+  const db = new LibraryDB(dir)
+  t.after(() => db.close())
+  const typed = (id: string, query = 'Rome') => db.history(id, query, 10, 0, true)[0]?.typedCount
+  assert.equal(typed('a'), 1)
+  assert.equal(typed('a', 'botanico'), 1)
+  const persisted = new DatabaseSync(join(dir, 'Library.sqlite'), { readOnly: true })
+  t.after(() => persisted.close())
+  const pages = historyAnswer(persisted, {
+    op: 'search',
+    profile: 'a',
+    words: ['rome'],
+    start: 0,
+    limit: 8,
+  }) as chrome.history.HistoryItem[]
+  assert.deepEqual(
+    pages.map((page) => [page.url, page.typedCount, page.visitCount]),
+    [[url, 1, 3]],
+  )
+  const visits = historyAnswer(persisted, {
+    op: 'visits',
+    profile: 'a',
+    url,
+  }) as chrome.history.VisitItem[]
+  assert.deepEqual(
+    visits.map((v) => v.transition),
+    ['typed', 'link', 'typed'],
+  )
+  db.visits.forget('a', [{ url, firstVisit: upgrade, lastVisit: upgrade }])
+  assert.equal(typed('a'), 0)
+  assert.equal(typed('b'), 1)
+  db.visits.forget('a', [{ url, firstVisit: base + 20, lastVisit: base + 20 }])
+  assert.equal(typed('a'), 0)
+  db.visit('a', { url, title: 'A Roman Holiday' }, true, last, 'typed')
+  assert.equal(typed('a'), 1)
+  db.removeHistory('b')
+  assert.equal(typed('b'), undefined)
+})
+
+test('old History files exclude typed redirects and Back or Forward from autocomplete credit', (t) => {
+  const { path } = fixture(t)
+  const source = new DatabaseSync(path)
+  source
+    .prepare('INSERT INTO visits(url,visit_time,transition) VALUES (1,?,?)')
+    .run(chromiumTime(base + 400), 0x31000001)
+  source.close()
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const rows = [...readHistorySource(path).rows()]
+  db.visits.merge('a', rows)
+  assert.equal(db.history('a', 'rome', 10, 0, true)[0].typedCount, 0)
+  assert.equal(db.history('a', 'botanico', 10, 0, true)[0].typedCount, 1)
+  assert.equal(rows.filter((row) => row.transition === 'typed').length, 3)
 })

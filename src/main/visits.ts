@@ -48,6 +48,12 @@ export class VisitLog {
         PRIMARY KEY (profile,url,visited),
         FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
       ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS visitTypedAdjustments(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        delta INTEGER NOT NULL CHECK(delta IN (-1,1)),
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS generated_visits ON visitTypes(profile,visited DESC,url)
         WHERE kind=5;
       CREATE INDEX IF NOT EXISTS keyword_visits ON visitTypes(profile,url,visited)
@@ -162,6 +168,7 @@ export class VisitLog {
       'INSERT INTO visitLog VALUES(?,?,?,1,?) ON CONFLICT(profile,url,visited) DO NOTHING',
     )
     const type = this.db.prepare('INSERT INTO visitTypes VALUES(?,?,?,?)')
+    const credit = this.db.prepare('INSERT INTO visitTypedAdjustments VALUES(?,?,?,?)')
     const failure = this.db.prepare('INSERT INTO visitFailures VALUES(?,?,?,1)')
     let added = 0
     this.transaction(() => {
@@ -186,11 +193,13 @@ export class VisitLog {
         page.run(profile, url, title, last, count, image)
         this.days.addRange(profile, url, title, first, last, count, day)
       }
-      for (const { url, title, time, favicon, transition, failed } of rows) {
+      for (const { url, title, time, favicon, transition, typedCredit, failed } of rows) {
         if (!log.run(profile, url, time, title).changes) continue
         if (failed) failure.run(profile, url, time)
         const kind = visitCode(transition)
         if (kind) type.run(profile, url, time, kind)
+        if (typedCredit !== undefined && typedCredit !== (kind === 1))
+          credit.run(profile, url, time, typedCredit ? 1 : -1)
         const day = localDay(new Date(time))
         if (group && group.url === url && group.day === day) {
           group.count++

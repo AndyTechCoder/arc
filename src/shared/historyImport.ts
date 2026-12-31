@@ -51,6 +51,8 @@ export interface ImportedVisit {
   title: string
   time: number
   transition?: VisitKind
+  /** Present only when the source's autocomplete credit differs from the transition. */
+  typedCredit?: boolean
   failed?: boolean
   favicon?: string
 }

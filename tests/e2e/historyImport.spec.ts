@@ -27,6 +27,15 @@ test('a confirmed History file feeds the current Profile, History and the Comman
   const profileId = (await d.snapshot()).profiles[0].id
   const path = join(d.profile, 'History #2')
   createHistoryFile(path)
+  const file = new DatabaseSync(path)
+  try {
+    file.exec(`
+      ALTER TABLE visits ADD COLUMN incremented_omnibox_typed_score BOOLEAN DEFAULT FALSE NOT NULL;
+      UPDATE visits SET incremented_omnibox_typed_score=1 WHERE id IN (1,2,5);
+    `)
+  } finally {
+    file.close()
+  }
   const original = await readFile(path)
   const search = () =>
     p.evaluate((profileId) => window.arc.request('history', { profileId, query: 'Botanico' }), profileId)
@@ -52,6 +61,13 @@ test('a confirmed History file feeds the current Profile, History and the Comman
   await expect(done.locator('.history-choice')).toHaveCount(0)
   await done.getByRole('button', { name: 'Done' }).click()
   expect(await search()).toMatchObject([{ url: garden, visits: 2, title: 'Orto Botanico' }])
+  // A modern source can explicitly transfer typed credit through the redirect.
+  expect(
+    await p.evaluate(
+      (id) => window.arc.request('history', { profileId: id, query: 'Rome', ranked: true }),
+      profileId,
+    ),
+  ).toMatchObject([{ url: 'https://journals.example/rome', typedCount: 1 }])
   await p.keyboard.press(mod + '+y')
   const web = p.locator('.web-history')
   await expect(web.getByRole('row')).toHaveCount(3)
