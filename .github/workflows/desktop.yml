@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the inside of a Favorite rim and verify the control surfaces after layout settles
+      - name: Measure both sides of the Favorite selection and test the sidebar controls
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test measureRims.spec.ts corners.spec.ts -g '.' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test measureRims.spec.ts corners.spec.ts favoriteTint.spec.ts -g '.' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

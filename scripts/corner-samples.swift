@@ -34,6 +34,16 @@ for scale: CGFloat in [1, 2, 3] {
             canvas.layer!.addSublayer(layer)
             left += width + 4
         }
+        if continuous && scale <= 2 {
+            // Inside of a 2 pt selection rim on the 47 pt Favorite.
+            let inside = CALayer()
+            inside.frame = CGRect(x: (left + 2) * scale, y: bounds.height - offset - 47 * scale,
+                                  width: 43 * scale, height: 43 * scale)
+            inside.cornerRadius = 10 * scale
+            inside.cornerCurve = .continuous
+            inside.backgroundColor = NSColor.white.cgColor
+            canvas.layer!.addSublayer(inside)
+        }
         offset += 51 * scale
     }
 }

@@ -111,6 +111,9 @@ for (const dark of [true, false]) {
               curve: [sample(8, 0), sample(7, 1), sample(3, 3), sample(4, 3), sample(0, 12)].map(
                 (rgb) => rgb[0],
               ),
+              inside: [sample(5, 4), sample(8, 2.5), sample(7, 3), sample(10, 2)].map(
+                (rgb) => rgb[0],
+              ),
               base: sample(b.width / 2, -4),
               above: sample(b.width / 2, -0.5),
               below: sample(b.width / 2, b.height + 0.25),
@@ -144,6 +147,9 @@ for (const dark of [true, false]) {
         expect(video.scale === 1 || video.scale === 2).toBe(true)
         for (const [index, value] of video.curve.entries())
           expect(Math.abs(value - ink[index]), 'Favorite edge sample ' + index).toBeLessThanOrEqual(12)
+        // A 2 pt stroke on the 12 pt tile leaves a 10 pt continuous
+        // inside corner. Sample between the red rim and the darker fill.
+        close(video.inside, video.scale === 2 ? [244, 213, 202, 217] : [199, 222, 178, 185], 8)
         close(video.fill, [154, 128, 129])
         close(video.rim, [255, 106, 108], 8)
         close(video.top, [255, 123, 125], 8)
