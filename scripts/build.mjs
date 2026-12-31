@@ -114,6 +114,7 @@ const [, , main, ui] = await Promise.all([
       guest: 'src/preload/guest.ts',
       'global-privacy-control': 'src/preload/globalPrivacyControl.ts',
       'do-not-track': 'src/preload/doNotTrack.ts',
+      'no-referrer': 'src/preload/noReferrer.ts',
       receiver: 'src/preload/receiver.ts',
       'extension-popup': 'src/preload/extensionPopup.ts',
       'extension-namespaces': 'src/preload/extensionNamespaces.ts',

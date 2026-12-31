@@ -76,6 +76,7 @@ export function separateWorkspace(
     profile.askDownload = parent.askDownload
     profile.downloadPDFs = parent.downloadPDFs
     profile.hyperlinkAuditing = parent.hyperlinkAuditing
+    profile.referrers = parent.referrers
     profile.rtcPolicy = parent.rtcPolicy
     profile.doNotTrack = parent.doNotTrack
     profile.globalPrivacyControl = parent.globalPrivacyControl

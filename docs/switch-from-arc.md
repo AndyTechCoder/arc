@@ -64,6 +64,8 @@ The switch copies each Profile’s explicit **Automatically remove permissions f
 
 The switch also keeps how you show **Location** and **Notifications** requests. Check **How to show requests** under each category in **More Settings → Privacy and security → Site settings**. If the category is blocked, that choice stays hidden until you let sites ask. The recommended mode uses [local dismissal counts](privacy.md#site-access). Neither those counts nor a site’s permission to use your location or send notifications come across.
 
+If Arc disabled referrers for a Profile, **Profile preferences** keeps them off. Review **Send referrers when visiting websites** under **More Settings → Privacy and security**. [Referrer controls](privacy.md#referrers) remove the HTTP header, including on redirects. Scripts in frames that override the document policy can still see the parent address.
+
 When **Profile preferences** shows a WebRTC restriction, the switch keeps it in the named Profile. Review [WebRTC IP handling](privacy.md#webrtc-ip-handling) under **More Settings → Privacy and security**. The switch flags saved site-specific WebRTC rules separately. Those rules do not transfer.
 
 **Profile preferences** also keeps a supported text encoding and an explicit WebGL block. If an older page shows garbled text, review **More Settings → Languages → Fallback encoding**. To review 3D access, open **More Settings → System → Allow sites to use WebGL**. Open a new tab in that Profile to try either change.

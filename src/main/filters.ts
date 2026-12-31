@@ -1,6 +1,7 @@
 import { applyRequestRules, watchResponses } from './netRules/controller'
 import { appendPolicies, type FramePolicy } from './netRules/policy'
 import { promptPolicy } from './sitePrompt'
+import { frameReferrerPolicy } from './siteRequests'
 import { upgradeRequest } from './secureConnection'
 import { mainRequest } from './resubmission'
 import { matchVisitRequest } from './visitReferrer'
@@ -189,10 +190,12 @@ export function installBlocker(
     policies?: FramePolicy[],
   ) => {
     if (request.resourceType !== 'mainFrame' && request.resourceType !== 'subFrame') return callback({})
-    const headersIn =
+    const headersIn = frameReferrerPolicy(
+      ses,
       policies?.length && request.responseHeaders
         ? appendPolicies(request.responseHeaders, policies)
-        : request.responseHeaders
+        : request.responseHeaders,
+    )
     const respond = (headers = headersIn) =>
       callback(headers === request.responseHeaders ? {} : { responseHeaders: headers })
     if (request.resourceType === 'mainFrame' && request.webContents)

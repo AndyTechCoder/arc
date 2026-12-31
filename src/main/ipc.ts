@@ -1179,6 +1179,7 @@ export function serveIPC(
           path[2] === 'doNotTrack' ||
           path[2] === 'globalPrivacyControl' ||
           path[2] === 'rtcPolicy' ||
+          path[2] === 'referrers' ||
           path[2] === 'hyperlinkAuditing'
         )
           trackingEdits.add(path[1])

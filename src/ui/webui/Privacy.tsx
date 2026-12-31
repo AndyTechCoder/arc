@@ -58,6 +58,19 @@ function SiteRequests({ profile }: SectionProps) {
           })
         }
       />
+      {typeof profile.referrers === 'boolean' && (
+        <Switch
+          label="Send referrers when visiting websites"
+          detail="Sites may need the address of the page you came from. Reload open pages after changing this setting."
+          icon="settings20:link"
+          value={profile.referrers}
+          change={(on) =>
+            editProfile(profile.id, (p) => {
+              p.referrers = on
+            })
+          }
+        />
+      )}
       {(controller || typeof profile.hyperlinkAuditing === 'boolean') && (
         <Switch
           label="Allow hyperlink auditing"

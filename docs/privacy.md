@@ -315,6 +315,14 @@ If a Profile you switched from Arc had a restriction on WebRTC network routes, r
 
 This setting does not configure a proxy or hide your public IP address. Site-specific routing rules do not transfer. Check your network requirements before joining a call.
 
+## Referrers
+
+When **Switch from Arc → Profile preferences** finds that Arc disabled referrers, **Send referrers when visiting websites** starts off for that Profile. Review it in **More Settings → Privacy and security**. Some sites use this address to check where a request came from.
+
+With the switch off, the browser removes the `Referer` request header on HTTP and HTTPS, including redirects and requests from open tabs. New pages get a `no-referrer` policy and an empty `document.referrer` in the top-level page. Reload existing pages to apply changes to their document policy. Changing the switch leaves any unsent edits in place.
+
+This does not make a visit anonymous. A site can still see your network address, a form's origin or information in the link itself. An embedded frame can override the page’s policy and read a referring address in its own script, even though its request has no `Referer` header. Scripts can send addresses as ordinary data.
+
 ## Hyperlink auditing
 
 If your Arc Profile had hyperlink auditing turned off, **Switch from Arc → Profile preferences** keeps it off. In that Profile, use **More Settings → Privacy and security → Site requests → Allow hyperlink auditing** to change it. The choice takes effect on the next click. New Incognito windows inherit it.
