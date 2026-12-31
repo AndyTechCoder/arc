@@ -4934,3 +4934,11 @@ I compared the 36 named picker colors in Arc 1.178.2’s BaseAssets catalog with
 For every measured tone, the difference in P3 HSL lightness from its swatch is within 0.03 percentage points of a whole number. Starting at the original lightness, advance in one percentage point steps. Weight the linear P3 values by 0.2126, 0.7152 and 0.0722. The darkest tone stops at or below 0.1 and the shaded tone at or below 0.5. The middle tone starts from shaded and rises to at least 0.3. The light tone rises to at least 0.85.
 
 The [picker and palette](../src/shared/colors.ts) reproduced 216 reported extended sRGB channels with a mean absolute difference of 0.025 and a maximum of 0.060 on a 255-point scale. These are numeric comparisons against rounded measurements. The [browser test](../tests/e2e/themeTexture.spec.ts) selects the mint preset, reads the four painted colors from a Display P3 canvas and verifies the result again after restart. Imported themes still use their own saved palette when available.
+
+### 0.110.0 · Command and hover colors
+
+[Measurements of the saved blue and gold palettes](https://github.com/crabrowser/cra/issues/1971) and the [Arc 1.178.1 numeric samples](https://github.com/crabrowser/cra/blob/main/Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift) give a way to check the interaction colors even when an imported Space only has a base color. Both samples have a channel outside sRGB. Clipping gold before the blend changes the blue channel of its light selection from 145 to 153.
+
+In light appearance, the field selection, current command and pointer highlight use 40%, 50% and 20% of the deepest tone over white. In dark appearance, the current command uses 65% of that tone over 45% white. Hover uses 35% over 20% white. The two layers have a combined opacity of 80.75% and 48%, respectively. An explicit saved color still takes priority.
+
+The [browser test](../tests/e2e/gamut.spec.ts) starts from a single gold stop without a primary or semantic palette and paints the computed selection, row and Developer toolbar colors on a canvas. The first two follow appearance. The Developer toolbar keeps the dark focus over black in both cases.

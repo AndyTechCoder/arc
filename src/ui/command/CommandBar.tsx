@@ -627,7 +627,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const appearance = state.data.settings.appearance
   const dark = appearance === 'auto' ? state.dark : appearance === 'dark'
   const { theme } = themeStops(space.theme, dark)
-  const tones = siteColors(theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0]), dark)
+  const tones = siteColors(
+    theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0]),
+    dark,
+    'css',
+  )
   const standard = !theme.colors.length || (theme.accent === '#1f2aff' && !theme.palette)
   const lilac = !theme.palette && theme.accent === '#6341cb'
   const darkFocus = littleSearch ? '#4247d0' : '#464ddb'

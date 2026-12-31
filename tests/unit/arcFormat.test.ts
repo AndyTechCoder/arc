@@ -216,8 +216,9 @@ test('saved hover colors survive the import and a local round trip for both desk
 test('the switcher uses the active Space tones even when two Spaces share the same accent', () => {
   const neutral = { ...emptyTheme, colors: ['#161616'] }
   assert.equal(switcherHighlight(emptyTheme, true), '#5c64ff7a')
-  assert.equal(switcherHighlight(neutral, true), '#5656567a')
-  assert.equal(switcherHighlight({ ...emptyTheme, darkFill: neutral }, true), '#5656567a')
+  // A 35% layer of #161616 over 20% white rounds to 85 at 48% opacity.
+  assert.equal(switcherHighlight(neutral, true), '#5555557a')
+  assert.equal(switcherHighlight({ ...emptyTheme, darkFill: neutral }, true), '#5555557a')
   assert.equal(
     switcherHighlight({ ...emptyTheme, darkFill: neutral }, false),
     switcherHighlight(emptyTheme, false),

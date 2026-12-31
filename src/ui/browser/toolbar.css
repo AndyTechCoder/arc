@@ -150,7 +150,7 @@
 .page-toolbar.dev-toolbar {
   padding-left: 7.5px;
   /* The developer bar always uses this Space's dark focus over black. */
-  --developer-focus: color-mix(in srgb, var(--tone-deep) 78.5%, var(--tone-light));
+  --developer-focus: color-mix(in srgb, var(--tone-deep) calc(65% / 0.8075), white);
   background-color: var(--dev-surface, color-mix(in srgb, var(--developer-focus) 80.75%, black));
   height: 40px;
   --rgb: 255 255 255;

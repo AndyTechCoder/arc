@@ -144,7 +144,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     state.data.settings.appearance === 'auto' ? state.dark : state.data.settings.appearance === 'dark'
   const { theme } = themeStops(space.theme, dark)
   const palette = theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0])
-  const tones = siteColors(palette, dark)
+  const tones = siteColors(palette, dark, 'css')
   const usable = state.options.mode !== 'incognito'
   const history = useEaselHistory(doc.id)
   const objects = elements(doc)
@@ -779,7 +779,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           '--tools-ink': semanticColor(theme, dark, 'foregroundPrimary') ?? tones.foregroundPrimary,
           '--tools-active': dark
             ? (semanticColor(theme, dark, 'focus') ??
-              'color-mix(in srgb, ' + tones.focus.slice(0, 7) + ' 81%, ' + tones.backgroundExtra + ')')
+              `color-mix(in srgb, color(from ${tones.focus} srgb r g b / 1) 80.75%, ${tones.backgroundExtra})`)
             : (semanticColor(theme, dark, 'foregroundTertiary') ?? tones.foregroundTertiary),
         } as CSSProperties
       }

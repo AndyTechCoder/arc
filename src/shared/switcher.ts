@@ -2,7 +2,7 @@ import type { ID, Tab, Theme, Workspace, SidebarItem } from './types'
 import { lastActive } from './tabTimes'
 import { primaryPalette } from './colors'
 import { hoverColor } from './siteTheme'
-import { semanticColor, displayColor } from './gamut'
+import { semanticColor } from './gamut'
 
 export function switcherHighlight(theme: Theme, dark: boolean, format: 'css' | 'hex' = 'hex') {
   const appearance = theme.appearance === 'auto' ? dark : theme.appearance === 'dark'
@@ -10,10 +10,7 @@ export function switcherHighlight(theme: Theme, dark: boolean, format: 'css' | '
   const specified = semanticColor(theme, appearance, 'hover', format)
   if (specified) return specified
   const tones = theme.palette ?? primaryPalette(fill.colors[0], fill.extended?.[0])
-  const hover = hoverColor(tones, appearance)
-  return format === 'hex'
-    ? hover
-    : displayColor(hover, tones.extended?.[appearance ? 'darkHover' : 'lightHover'])
+  return hoverColor(tones, appearance, format)
 }
 
 // A duplicated pin can be a candidate before its first page has loaded.
