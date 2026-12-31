@@ -99,6 +99,23 @@
 .sheet-art > svg + img {
   margin-left: 6px;
 }
+.dialog-sheet .busy-tab {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px 0 7px;
+  margin-right: 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.dialog-sheet .busy-tab:is(:hover, :focus-within) {
+  background: var(--sheet-tint);
+}
+.dialog-sheet .busy-tab input {
+  accent-color: var(--sheet-primary);
+}
 .dialog-sheet h2 {
   margin-right: 10.5px;
   outline: none;

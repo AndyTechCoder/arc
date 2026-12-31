@@ -4,6 +4,7 @@ import { readArchive } from '../shared/archivePatches'
 import { DialogSheet } from './common/DialogSheet'
 import { ChooseBlockers } from './common/Blockers'
 import { CastDialog } from './browser/CastDialog'
+import { PerformanceReview } from './browser/PerformanceReview'
 import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
 import { GitHubFolder } from './spaces/GitHubFolder'
 import { NavigationMenu } from './browser/NavigationMenu'
@@ -99,6 +100,8 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
 function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: boolean }) {
   const s = useUI()
   switch (p.kind) {
+    case 'performanceReview':
+      return <PerformanceReview notice={p.notice} />
     case 'cast':
       return <CastDialog key={p.id} panel={p} />
     case 'presentScreen':

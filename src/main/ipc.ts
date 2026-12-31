@@ -42,7 +42,7 @@ import { cookieControls } from './thirdPartyCookies'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
 import { availableSite, fixedShortcut, offersSuggestions, suggestionText } from '../shared/search'
-import { activeSiteChoices, refreshActiveSites } from './backgroundCPU'
+import { activeSiteChoices, pauseBusyTabs, refreshActiveSites } from './backgroundCPU'
 import { fontFamilies } from './pageFonts'
 import { browserInfo } from './browserInfo'
 import { showEssential } from './essential'
@@ -315,6 +315,7 @@ export function serveIPC(
     fontFamilies,
     sidebarSymbol: (_ctx, icon) => sidebarImage(icon)?.toDataURL(),
     activeSiteChoices,
+    pauseBusyTabs,
     bootstrap: (ctx) => {
       const libraryPage =
         ctx.options.mode === 'browser' && ctx.library.get<unknown>('library-page', null)

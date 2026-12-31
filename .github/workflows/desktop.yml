@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac inactive tabs and Memory Saver
+      - name: Verify Mac performance review and inactive tab layout
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test activeSites.spec.ts battery.spec.ts extensionDiscard.spec.ts -g 'Moderate keeps|Memory Saver|Inactive tabs appearance|discard from a worker|Battery Saver keeps' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test activeSites.spec.ts backgroundPage.spec.ts battery.spec.ts -g 'Inactive tabs appearance|performance alert|sustained CPU|Battery Saver reacts|Memory Saver follows' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

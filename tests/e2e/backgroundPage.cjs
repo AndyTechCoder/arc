@@ -11,6 +11,7 @@ const {
   ARC_PREVIEW_ID: page,
   ARC_CPU_EDITOR: editor,
   ARC_CPU_KEPT: kept,
+  ARC_CPU_REVIEW: reviewPath,
 } = process.env
 if (
   app.isPackaged ||
@@ -234,6 +235,50 @@ async function highCPU(guest, loaded, select, shell) {
       ids.has(m.pid) ? { ...m, cpu: { ...m.cpu, cumulativeCPUUsage: busy } } : m,
     )
   }
+  let review
+  if (reviewPath) {
+    const frame = BaseWindow.getAllWindows().find((w) => w.webContents === shell)
+    if (process.platform === 'darwin') app.focus({ steal: true })
+    frame.focus()
+    const run = (script) => shell.executeJavaScript(script)
+    while (samples < 4 && performance.now() - start < 65000) await pause(100)
+    await until(
+      () => run(`document.querySelector('.toast')?.textContent.includes('Performance Issue Alert')`),
+      'CPU notice',
+      9000,
+    )
+    await run(`document.querySelector('.toast button').click()`)
+    await until(
+      () => run(`!!document.querySelector('dialog.performance[open] .busy-tab')`),
+      'review dialog',
+    )
+    review = await run(`(() => {
+      const tabs=document.querySelectorAll('dialog.performance .busy-tab')
+      return {eligible:tabs.length,title:tabs[0]?.textContent}
+    })()`)
+    review.before = frozen || (await listed())
+    // Opening the modal inserts the DOM before Chromium paints its first
+    // frame. Allow the same settling interval as the normal window captures.
+    await run(`(async () => {
+      const dialog=document.querySelector('dialog.performance')
+      await Promise.allSettled(dialog.getAnimations().map(m=>m.finished))
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+    })()`)
+    const { writeFileSync } = require('node:fs')
+    writeFileSync(reviewPath, (await shell.capturePage()).toPNG())
+    const checkbox = `document.querySelector('dialog.performance .busy-tab input')`
+    await run(checkbox + '.click()')
+    review.off = await until(
+      () => run(`document.querySelector('dialog.performance .sheet-submit')?.disabled`),
+      'unselected review',
+    )
+    await run(checkbox + '.click()')
+    await until(
+      () => run(`document.querySelector('dialog.performance .sheet-submit')?.disabled===false`),
+      'selected review',
+    )
+    await run(`document.querySelector('dialog.performance .sheet-submit').click()`)
+  }
   while (!frozen && performance.now() - start < 70_000) await pause(100)
   const waited = performance.now() - start
   const pending = guest.executeJavaScript('Boolean(window.marker)')
@@ -263,6 +308,7 @@ async function highCPU(guest, loaded, select, shell) {
     'ARC-VISIBILITY ' +
       JSON.stringify({
         counter,
+        review,
         tabSignals,
         foundFrozen,
         stillFrozen,

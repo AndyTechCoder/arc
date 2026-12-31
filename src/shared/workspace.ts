@@ -143,6 +143,8 @@ export function defaults(): Preferences {
     devLocalhost: true,
     spellcheck: true,
     clipboardConfirmations: true,
+    performanceAlerts: false,
+    freezeBackgroundTabs: true,
     inactiveTabAppearance: false,
     sleepMinutes: 30,
     energySaver: true,

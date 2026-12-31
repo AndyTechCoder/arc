@@ -1,12 +1,21 @@
 import { app, webContents, type WebContents } from 'electron'
 import { lastActive } from '../shared/tabTimes'
-import { sampleBackground, sampleInterval, sustainedCPU, type CPUHistory } from '../shared/backgroundCPU'
-import { sleepDelay } from '../shared/memorySaver'
+import {
+  autoPause,
+  monitorCPU,
+  recordNotice,
+  type PerformanceNotice,
+  sampleBackground,
+  sampleInterval,
+  sustainedCPU,
+  type CPUHistory,
+} from '../shared/backgroundCPU'
 import { keepAlive } from '../shared/pageRetention'
 import { webURL } from '../shared/urls'
 import { launches, guestPreferences } from './guestInfo'
 import {
   fromGuest,
+  send,
   type WindowContext,
   windows,
   whenDestroyed,
@@ -22,6 +31,8 @@ interface Activity {
   history?: CPUHistory
   frozen?: Promise<boolean>
   paused?: boolean
+  manual?: boolean
+  offeredAt?: number
   resuming?: Promise<void>
 }
 
@@ -67,6 +78,7 @@ export function resumeBackgroundPage(guest: WebContents) {
   const page = pages.get(guest)
   if (!page) return
   page.history = undefined
+  page.offeredAt = undefined
   if (!page.frozen) return page.resuming
   const frozen = page.frozen
   page.frozen = undefined
@@ -116,6 +128,9 @@ export function backgroundVisibility(guest: WebContents, background: boolean) {
     void resumeBackgroundPage(guest)
     return
   }
+  const page = pages.get(guest)!
+  const settings = fromGuest(guest)?.store.data.settings
+  if (page.frozen && !page.manual && settings && !autoPause(settings)) void resumeBackgroundPage(guest)
   hidden.add(guest)
   timer ??= setInterval(sample, sampleInterval).unref()
 }
@@ -181,7 +196,7 @@ function eligible(guest: WebContents, page: Activity, protect: Set<string>) {
   if (
     !ctx?.ready ||
     ctx.options.mode !== 'browser' ||
-    !sleepDelay(ctx.store.data.settings) ||
+    !monitorCPU(ctx.store.data.settings) ||
     protect.has(page.pageId) ||
     page.edited()
   )
@@ -202,8 +217,118 @@ function eligible(guest: WebContents, page: Activity, protect: Set<string>) {
   return !!webURL(url) && !excepted(ctx, guest, url)
 }
 
+function soleOwner(guest: WebContents, pid: number, owners: ReturnType<typeof rendererProcesses>) {
+  const group = owners.pages.get(pid)
+  return owners.complete && owners.sole.get(pid) === guest && group?.length === 1 && group[0] === guest
+}
+
+function pause(guest: WebContents, page: Activity, manual = false) {
+  page.history = undefined
+  page.offeredAt = undefined
+  const pending = lifecycle(guest, 'frozen')
+  page.frozen = pending
+  page.manual = manual
+  return pending.then((ok) => {
+    if (page.frozen !== pending) return false
+    if (ok) publish(guest, page, true)
+    else page.frozen = undefined
+    return ok
+  })
+}
+
+const notices = new WeakMap<WindowContext['store'], number[]>()
+
+function activeProfile(ctx: WindowContext) {
+  if (
+    !ctx.ready ||
+    ctx.options.mode !== 'browser' ||
+    !ctx.store.data.settings.performanceAlerts ||
+    ctx.window.isDestroyed() ||
+    !ctx.window.isFocused() ||
+    ctx.window.isMinimized()
+  )
+    return
+  return ctx.store.data.spaces.find((space) => space.id === ctx.state.spaceId)?.profileId
+}
+
+function notify(ctx: WindowContext, candidates: WebContents[], paused: boolean, at: number) {
+  const profileId = activeProfile(ctx)
+  if (!profileId) return
+  const times = recordNotice(notices.get(ctx.store) ?? [], at)
+  if (!times) return
+  const tabs: PerformanceNotice['tabs'] = []
+  for (const guest of candidates) {
+    const page = pages.get(guest)
+    if (
+      !page ||
+      fromGuest(guest) !== ctx ||
+      launches.get(guest)?.profileId !== profileId ||
+      !hidden.has(guest)
+    )
+      continue
+    if (!paused) page.offeredAt = at
+    tabs.push({ guestId: guest.id, pageId: page.pageId })
+    if (tabs.length === 3) break
+  }
+  if (!tabs.length) return
+  notices.set(ctx.store, times)
+  send(ctx, 'performanceNotice', { at, profileId, tabs, paused })
+}
+
+// A review is an offer to pause specific still-busy, hidden documents.
+// A navigation, editing, a change of window or an active site exception
+// can invalidate it while the user is deciding. Retest ownership too.
+export async function pauseBusyTabs(ctx: WindowContext, request: { at: number; guests: number[] }) {
+  const profileId = activeProfile(ctx)
+  if (
+    !profileId ||
+    !Number.isFinite(request?.at) ||
+    !Array.isArray(request.guests) ||
+    !request.guests.length ||
+    request.guests.length > 3 ||
+    autoPause(ctx.store.data.settings)
+  )
+    return 0
+  const now = performance.now()
+  if (now < request.at || now - request.at > 60000) return 0
+  const protect = protectedPages()
+  let owners: ReturnType<typeof rendererProcesses> | undefined
+  const pending: Promise<boolean>[] = []
+  for (const id of new Set(request.guests)) {
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 0x7fffffff) continue
+    try {
+      const guest = webContents.fromId(id)
+      if (
+        !guest ||
+        !hidden.has(guest) ||
+        fromGuest(guest) !== ctx ||
+        launches.get(guest)?.profileId !== profileId
+      )
+        continue
+      const page = pages.get(guest)
+      if (!page || page.offeredAt !== request.at || page.frozen || page.resuming) continue
+      page.offeredAt = undefined
+      const sample = page.history
+      if (
+        !sample ||
+        now - sample.at > sampleInterval * 1.5 ||
+        !sustainedCPU(sample) ||
+        sample.pid !== guest.getOSProcessId() ||
+        !eligible(guest, page, protect) ||
+        !soleOwner(guest, sample.pid, (owners ??= rendererProcesses()))
+      )
+        continue
+      pending.push(pause(guest, page, true))
+    } catch {
+      // The window or one of its processes closed during review.
+    }
+  }
+  return (await Promise.all(pending)).filter(Boolean).length
+}
+
 function sample() {
   const protect = protectedPages()
+  const suggestions = new Map<WindowContext, WebContents[]>()
   let metrics: Map<number, Electron.ProcessMetric> | undefined
   let owners: ReturnType<typeof rendererProcesses> | undefined
   const at = performance.now()
@@ -215,7 +340,12 @@ function sample() {
         void resumeBackgroundPage(guest)
         continue
       }
-      if (page.frozen) continue
+      const ctx = fromGuest(guest)!
+      const automatic = autoPause(ctx.store.data.settings)
+      if (page.frozen) {
+        if (!automatic && !page.manual) void resumeBackgroundPage(guest)
+        continue
+      }
       if (guest.debugger.isAttached()) {
         page.history = undefined
         continue
@@ -242,27 +372,23 @@ function sample() {
       // Subframes can share a process with a completely different tab.
       // Delay enumerating the frame trees until a process is actually hot.
       owners ??= rendererProcesses()
-      const group = owners.pages.get(pid)
-      if (
-        !owners.complete ||
-        owners.sole.get(pid) !== guest ||
-        group?.length !== 1 ||
-        group[0] !== guest
-      ) {
+      if (!soleOwner(guest, pid, owners)) {
         page.history = undefined
         continue
       }
-      page.history = undefined
-      const pending = lifecycle(guest, 'frozen')
-      page.frozen = pending
-      void pending.then((ok) => {
-        if (page.frozen !== pending) return
-        if (ok) publish(guest, page, true)
-        else page.frozen = undefined
-      })
+      if (automatic) {
+        void pause(guest, page).then((ok) => {
+          if (ok) notify(ctx, [guest], true, at)
+        })
+      } else {
+        const tabs = suggestions.get(ctx) ?? []
+        tabs.push(guest)
+        suggestions.set(ctx, tabs)
+      }
     } catch {
       // Closing, crashing or changing processes can invalidate a sample.
       page.history = undefined
     }
   }
+  for (const [ctx, tabs] of suggestions) notify(ctx, tabs, false, at)
 }

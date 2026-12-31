@@ -451,6 +451,11 @@ export function Other(props: SectionProps) {
         <>
           <Group title="General">
             <Setting
+              label="Performance issue alerts"
+              name="performanceAlerts"
+              detail="Get notifications that suggest ways to improve detected performance issues."
+            />
+            <Setting
               label="Inactive tabs appearance"
               name="inactiveTabAppearance"
               detail="A dotted circle appears around site icons."
@@ -459,6 +464,11 @@ export function Other(props: SectionProps) {
           </Group>
           <Group title="Memory">
             <MemorySaverOptions />
+            <Setting
+              label="Pause busy background tabs"
+              name="freezeBackgroundTabs"
+              detail="With Memory Saver on, pause tabs that keep using a lot of CPU. Open a tab to resume it."
+            />
             <Jump label="Task manager" action={() => execute('taskManager')} />
           </Group>
           <Group title="Power">

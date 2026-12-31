@@ -73,6 +73,7 @@ export interface DeveloperEdit {
 
 export type Panel =
   | { kind: 'restoreData' }
+  | { kind: 'performanceReview'; notice: import('../shared/backgroundCPU').PerformanceNotice }
   | { kind: 'blockers'; row: import('./common/Blockers').BlockerRow }
   | { kind: 'cast'; id: string; guestId: number; pageId: string; site?: string; supported?: boolean }
   | { kind: 'presentScreen'; question: import('../shared/display').ScreenQuestion }
@@ -262,6 +263,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     undoHint?: boolean
     sidebarKey?: string
     fullscreenPage?: ID
+    performanceProfile?: ID
     fullscreenWindow?: boolean
     retry?: { pageId: ID; stroke: string; exitFullscreen?: boolean }
     sequence: number
@@ -636,6 +638,16 @@ function reconcile(s: BrowserState, previous?: Workspace) {
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
   if (s.toast?.retry && selection(s, data).page?.id !== s.toast.retry.pageId) s.toast = undefined
   if (s.toast?.restored && !data.items[s.toast.restored]) s.toast = undefined
+  if (
+    s.toast?.performanceProfile &&
+    (s.toast.performanceProfile !== profile.id || !data.settings.performanceAlerts)
+  )
+    s.toast = undefined
+  if (
+    s.panel?.kind === 'performanceReview' &&
+    (s.panel.notice.profileId !== profile.id || !data.settings.performanceAlerts)
+  )
+    hidePanel(s)
   const panel = s.panel
   if (panel?.kind === 'navigationMenu' || panel?.kind === 'translateSelection') {
     const active = selection(s, data).page
@@ -1278,7 +1290,11 @@ export function showToast(
   })
   timer = setTimeout(
     () => dismissToast(next),
-    content.action || content.click || content.shareURL || content.sidebarKey ? 4850 : 2600,
+    content.performanceProfile
+      ? 10_000
+      : content.action || content.click || content.shareURL || content.sidebarKey
+        ? 4850
+        : 2600,
   )
 }
 
