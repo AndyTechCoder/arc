@@ -18,6 +18,7 @@ import { sourceURL, webURL } from '../shared/urls'
 import {
   switchDocument,
   switchLocalPage,
+  extensionPageURL,
   switchPageName,
   switchWelcomePage,
   type ArcLocalPage,
@@ -308,7 +309,7 @@ export function readArchivedTabs(
         ? undefined
         : data.arcDocument || data.easel
           ? switchDocument(data, meta.name ?? '')
-          : switchLocalPage(address)
+          : switchLocalPage(address, 'stage')
     if (!target) {
       skipped++
       continue
@@ -362,6 +363,7 @@ export function mergeArchive(
   limit = archiveLimit(data),
   includeIcons = false,
   bindPage?: (page: Page, space: Space, original?: string) => void,
+  extensionIds?: ReadonlyMap<ID, ReadonlySet<string>>,
 ) {
   if (!Array.isArray(targets) || targets.length !== plan.sources.length)
     throw Error('Choose a Space or skip each group.')
@@ -434,7 +436,14 @@ export function mergeArchive(
       })
       continue
     }
-    const panes = page.split?.panes ?? [page]
+    // Resolve the tab before duplicate detection. Two extension details
+    // closed together are distinct. Moving an unmatched group manually
+    // never associates its extension IDs with the receiving Profile.
+    const allowed =
+      original && original === space.arcSpaceId ? extensionIds?.get(space.profileId) : undefined
+    const panes = (page.split?.panes ?? [page]).map((pane) =>
+      pane.extensionPage ? { ...pane, url: extensionPageURL(pane.extensionPage, allowed) } : pane,
+    )
     const key = identity(space.id, space.profileId, page.when, panes)
     if (page.parent ? matches(key) : seen.has(key)) {
       duplicate++

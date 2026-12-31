@@ -1338,3 +1338,43 @@ export function addWindowVisits(
   write([binding, 31])
   return { binding, write }
 }
+
+export function addExtensionPages(root: string, id = arcAddon) {
+  const sidebar = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  const page = (savedURL: string, title?: string) => ({
+    title: title ?? savedURL,
+    data: { tab: { savedURL, savedTitle: savedURL } },
+  })
+  const details = 'chrome://extensions/?id=' + id
+  items.board.childrenIds.push('clipper', 'missingAddon', 'unexpectedAction', 'extensionSplit')
+  items.extensionSplit = {
+    title: 'Review clipper',
+    data: {
+      splitView: {
+        layoutOrientation: 'vertical',
+        focusItemID: 'addRight',
+        itemWidthFactors: ['addLeft', 0.4, 'addRight', 0.6],
+      },
+    },
+    childrenIds: ['addLeft', 'addRight'],
+  }
+  items.addLeft = page('https://travel.example/path', 'Travel')
+  items.addRight = page(details, 'Details pane')
+  items.clipper = page(details + '#permissions', 'Clipper permissions')
+  items.missingAddon = page('arc://extensions/?id=' + 'o'.repeat(32))
+  items.unexpectedAction = page(details + '&install=1')
+  items.task = page(details, 'Clipper setup')
+  items.right = page(details + '#permissions')
+  items.pin.childrenIds.push('unrelated')
+  items.unrelated = page(details, id)
+  writeFileSync(sidebar, JSON.stringify(raw))
+  const file = join(root, 'StorableArchiveItems.json')
+  const archive = JSON.parse(readFileSync(file, 'utf8'))
+  archive.items[0].sidebarItem = page(details)
+  archive.items[1].sidebarItem = page(details + '#permissions')
+  archive.items[2].sidebarItem = page(details)
+  archive.items.push({ ...archive.items[1], sidebarItem: page('arc://extensions?id=' + 'b'.repeat(32)) })
+  writeFileSync(file, JSON.stringify(archive))
+}

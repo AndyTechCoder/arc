@@ -637,6 +637,8 @@ Restoring a local backup closes regular tabs and Peeks across regular windows. I
 
 ## Extensions
 
+Switch can reconnect an internal Extensions details tab to an extension listed in the same source Profile. It retains the ID and optional Permissions target only if you include **Extensions**. A manually reassigned archive group opens the general list instead. **View in saved switch** looks up the matching entry locally. Viewing it sends nothing to the store. A request to Google starts when you choose **Review…** for that package. You can cancel before installation.
+
 Enabled extensions may run in the background when their Profile opens, including before you click an extension button. They can set timers and keep their own local preferences. A disabled extension brought over through Switch waits for you to turn it on before running its setup. A new copy can show its welcome page and ask you to sign in again.
 
 The browser can load compatible Manifest V3 extensions from the Chrome Web Store and local developer folders. Electron implements a subset of Chrome's APIs. An extension can install successfully and still have missing features. Automatic updates are off by default. Only load code you trust, including the contents of any folder you choose to load unpacked. The browser reads that folder again when you restart or re-enable the extension.

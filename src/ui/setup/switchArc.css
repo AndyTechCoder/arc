@@ -963,3 +963,9 @@
   overflow-wrap: anywhere;
   margin: 7px 0 0;
 }
+
+.switch-extension-row[data-extension-target]:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+  border-radius: 8px;
+}

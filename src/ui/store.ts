@@ -131,7 +131,7 @@ export type Panel =
     }
   | { kind: 'switcher'; ids: ID[]; index: number; keyIndex: number; started: number; modifier: string }
   | { kind: 'openIn' }
-  | { kind: 'switchArc' }
+  | { kind: 'switchArc'; extension?: { ticket: string; profileId: string; id: string } }
   | { kind: 'import'; setup?: boolean }
   | {
       kind: 'importPreview'

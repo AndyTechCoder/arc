@@ -660,6 +660,7 @@ export interface Requests {
   cancelArchiveImport: [ID, void]
   chooseHistory: [ID, import('./historyImport').HistorySelection]
   spelling: [import('./spelling').SpellingAction, import('./spelling').SpellingResult]
+  extensionSwitchSource: [{ profileId: ID; id: string }, { ticket: ID; name: string } | undefined]
   switchArc: [import('./arcSwitch').SwitchRequest, import('./arcSwitch').SwitchResult]
   importHistory: [{ ticket: ID; profileId: ID }, import('./historyImport').HistoryImported]
   cancelHistoryImport: [ID, void]

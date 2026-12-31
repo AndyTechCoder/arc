@@ -21,6 +21,7 @@ import {
   addLocalFileLinks,
   addBookmarkManagerPages,
   addBrowserPages,
+  addExtensionPages,
   addOlderDownloads,
   addLiveFixture,
   addSavedPulls,
@@ -421,6 +422,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
   writeArcFolder(root)
   const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const id = publisherID(key.publicKey.export({ type: 'spki', format: 'der' }))
+  addExtensionPages(root, id)
   for (const file of ['Preferences', 'Secure Preferences']) {
     const path = join(root, 'User Data', 'Profile 2', file)
     const source = JSON.parse((await readFile(path, 'utf8')).replaceAll(arcAddon, id))
@@ -555,6 +557,13 @@ test('only an explicitly approved publisher-matched store package is installed, 
       studio.id,
     )
   expect(await list()).toHaveLength(0)
+  await button(d, 'Done').click()
+  await expect(report).toHaveCount(0)
+  await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  await d.page.locator('.side-row').filter({ hasText: 'Clipper permissions' }).click()
+  const details = d.page.locator('.web-extensions:visible')
+  await details.getByRole('button', { name: 'View in saved switch' }).click()
+  await expect(report.locator('[data-extension-target]')).toBeFocused()
   expect((await calls()).urls).toEqual([])
   await button(d, 'Review…').click()
   await expect(report.getByRole('alert')).toContainText('download and verify')
@@ -686,6 +695,11 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await expect(report).toBeVisible()
   await expect(options).toBeEnabled()
   await button(d, 'Done').click()
+  await expect(report).toHaveCount(0)
+  await expect(details.locator('.ex-detail-title')).toContainText('Verified Notebook')
+  await expect(details.locator('[data-section="Permissions"]')).toBeInViewport({ ratio: 0.95 })
+  await expect(details.getByRole('button', { name: 'View in saved switch' })).toHaveCount(0)
+  await d.snap(info.outputPath('switch-addon-installed.png'))
   await d.restart()
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect(
@@ -7752,4 +7766,95 @@ test('Switch keeps a renamed copy isolated from existing Profiles and recognizes
     )
   expect(await history(existing.id)).toEqual([])
   expect(await history(saved.id)).toMatchObject([{ url: garden, visits: 2 }])
+})
+
+test('Switch restores the right extension details after a second copy, without requesting an install', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(110_000)
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addExtensionPages(root)
+  const original = await readFile(join(root, 'StorableSidebar.json'), 'utf8')
+  await folderPicker(d, root)
+  const copy = async (again: boolean) => {
+    await applicationAction(d, 'switchArc')
+    await button(d, 'Choose Arc Folder…').click()
+    const dialog = modal(d)
+    if (again) {
+      const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+      await expect(studio).not.toBeChecked()
+      await studio.click()
+      const name = dialog.getByRole('textbox', { name: 'Name for copy of Studio · Profile 2' })
+      if (!(await name.isVisible())) await button(d, 'Rename copy of Studio · Profile 2').click()
+      await name.fill('Design copy')
+    }
+    await button(d, 'Continue').click()
+    await button(d, 'Start Switch').click()
+    await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+    const state = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+    if (state.stage !== 'done') throw Error('Missing receipt')
+    await button(d, 'Done').click()
+    await expect(dialog).toHaveCount(0)
+    return state.report
+  }
+  const first = await copy(false)
+  const studio = first.profiles.find((p) => p.name === 'Studio')!
+  const other = first.profiles.find((p) => p.name === 'Home')!
+  const second = await copy(true)
+  expect(second.profiles[0].name).toBe('Design copy')
+  expect(second.profiles[0].extensions.some((e) => e.id === arcAddon)).toBe(true)
+  await d.restart()
+  const p = d.page
+  const hint = (profileId: string) =>
+    p.evaluate(({ profileId, id }) => window.arc.request('extensionSwitchSource', { profileId, id }), {
+      profileId,
+      id: arcAddon,
+    })
+  expect(await hint(other.id)).toBeUndefined()
+  expect(await hint(second.profiles[0].id)).toEqual({ ticket: second.id, name: 'Design Clipper' })
+  expect(await hint(studio.id)).toEqual({ ticket: first.id, name: 'Design Clipper' })
+  const traffic = await d.app.evaluateHandle(() => {
+    const requested: string[] = []
+    const previous = globalThis.fetch
+    globalThis.fetch = async (url, options) => {
+      if (/clients2\.google\.com|chromewebstore\.google\.com|googleusercontent\.com/.test(String(url))) {
+        requested.push('store')
+        throw Error('Unexpected request from a switch receipt')
+      }
+      return previous(url, options)
+    }
+    return requested
+  })
+  await p.getByRole('button', { name: 'Switch to Client work', exact: true }).first().click()
+  const tab = p.locator('.side-row').filter({ hasText: 'Clipper permissions' })
+  await tab.click()
+  const web = p.locator('.web-extensions:visible')
+  await expect(web.getByRole('heading', { name: 'Design Clipper' })).toBeVisible()
+  await expect(web).toContainText('It isn’t installed in Studio.')
+  await d.snap(info.outputPath('switch-addon-page.png'))
+  await web.getByRole('button', { name: 'View in saved switch' }).click()
+  const dialog = modal(d)
+  await expect(dialog.getByLabel('Saved switches')).toHaveValue(first.id)
+  await expect(dialog.getByLabel('Destination Profile')).toHaveValue(studio.id)
+  const row = dialog.locator('[data-extension-target]')
+  await expect(row).toContainText('Design Clipper')
+  await expect(row).toBeFocused()
+  await expect(row).toBeInViewport({ ratio: 1 })
+  await expect(row.getByRole('button', { name: 'Review…' })).toBeEnabled()
+  await d.snap(info.outputPath('switch-addon-review.png'))
+  await p.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(web.getByRole('button', { name: 'View in saved switch' })).toBeVisible()
+  expect(await traffic.jsonValue()).toEqual([])
+  await traffic.dispose()
+  for (const profile of [studio, second.profiles[0]]) {
+    const installed = await p.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      profile.id,
+    )
+    expect(installed).toEqual([])
+  }
+  expect(await readFile(join(root, 'StorableSidebar.json'), 'utf8')).toBe(original)
 })

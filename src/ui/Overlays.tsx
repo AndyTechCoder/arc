@@ -104,7 +104,7 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
     case 'presentScreen':
       return <ScreenPicker key={p.question.id} question={p.question} />
     case 'switchArc':
-      return <SwitchArc />
+      return <SwitchArc extension={p.extension} />
     case 'blockers':
       return <ChooseBlockers rows={[p.row]} close={dismiss} sidebar />
     case 'restoreData':
