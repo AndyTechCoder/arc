@@ -1,7 +1,7 @@
 import { sound } from './sound'
 import { captureNative, captureViews } from './windowCapture'
 import { test as base, expect } from '@playwright/test'
-import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
+import { _electron as electron, type ElectronApplication, type Locator, type Page } from 'playwright'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -16,6 +16,12 @@ export function fixtureArgs(entry: string) {
   // Never use a physical camera or microphone. Keep CSS-to-canvas
   // sampling independent of the test host's display profile.
   return [entry, '--force-color-profile=srgb', '--use-fake-device-for-media-stream']
+}
+
+export function sidebarFill(target: Locator) {
+  return expect.poll(() =>
+    target.evaluate((element) => getComputedStyle(element, '::before').backgroundColor),
+  )
 }
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control'

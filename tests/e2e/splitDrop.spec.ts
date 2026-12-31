@@ -467,6 +467,12 @@ test('a sidebar split leaves the bottom row anchored throughout release and clea
   await p.mouse.down()
   await p.mouse.move(dest.x + 134, dest.y + 2)
   await expect(target).toHaveClass(/drop-before/)
+  expect(
+    await target.evaluate((row) => {
+      const line = getComputedStyle(row, '::after')
+      return [line.top, line.height, line.opacity, line.pointerEvents]
+    }),
+  ).toEqual(['-6px', '8px', '0.83', 'none'])
   await d.snap(info.outputPath('split-188-insertion.png'))
   await p.mouse.move(dest.x + 134, dest.y + 15)
   await expect(target).toHaveClass(/drop-right/)
