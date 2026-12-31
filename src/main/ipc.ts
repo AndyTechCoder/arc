@@ -57,6 +57,7 @@ import { liveCapture, captureViewport } from './liveCapture'
 import { easelLink } from './easelLink'
 import { easelPreview } from './easelPreview'
 import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
+import { armCommandEdit } from './commandEditing'
 import { answerSheet, checkSheetOwner, confirmProfileMove, shieldPages } from './sheets'
 import { protectedTabs, confirmPages, confirmSidebarRestore, relaunchBrowser } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
@@ -354,7 +355,11 @@ export function serveIPC(
       syncViewMenu(ctx)
       ctx.windowChanged?.()
     },
-    shieldPages,
+    shieldPages(ctx, active) {
+      shieldPages(ctx, active)
+      const id = typeof active === 'object' && active ? active.editGuest : undefined
+      armCommandEdit(ctx, id ? guestIfOwned(ctx, id) : undefined)
+    },
     confirmPages,
     confirmProfileMove,
     rememberLibrary: (ctx, page) => {

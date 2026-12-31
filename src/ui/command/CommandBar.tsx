@@ -12,7 +12,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { ArrowRight, ArrowUpRight, Calculator, Globe, Info, Puzzle, Search, Star, X } from 'lucide-react'
-import { actionBinding, keyFor, shortcutText } from '../../shared/commands'
+import { actionBinding, commandsById, keyFor, shortcutText } from '../../shared/commands'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { semanticColor } from '../../shared/gamut'
@@ -141,7 +141,11 @@ function ActionKeys({ id }: { id: string }) {
   // Arc uses a decorative heart here. It has no keyboard equivalent.
   if (id === 'defaultBrowser' && isMac() && !Object.hasOwn(keys, id))
     return <kbd aria-hidden="true">⌘♡</kbd>
-  const text = shortcutText(keyFor(binding, keys, isMac()), isMac())
+  const stroke =
+    id === 'copySelection' || id === 'selectAll'
+      ? (commandsById.get(id)?.key ?? '')
+      : keyFor(binding, keys, isMac())
+  const text = shortcutText(stroke, isMac())
   return text ? <kbd>{text}</kbd> : null
 }
 

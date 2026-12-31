@@ -222,7 +222,9 @@ export function App() {
     const off = window.arc.on('dismissCommandBar', (id) => {
       if (id === token && !document.querySelector('dialog.dialog-sheet[open]')) dismissBarOutside(false)
     })
-    void request('shieldPages', { commandBar: token })
+    // Capture once, before switching tabs or navigating can change the target.
+    const { status } = current()
+    void request('shieldPages', { commandBar: token, editGuest: status?.guestId })
     return () => {
       off()
     }

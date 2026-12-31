@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
+import { virtualDisplay } from './windowCapture'
 import { searchAction } from './searchActions'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
@@ -428,4 +429,89 @@ test('window actions keep shortcut hints on the right rows and Quit goes through
       await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(false)
     }
   }
+})
+
+test('Actions edits the original document and rejects paste after navigation or a frame change', async ({
+  desktop: d,
+}) => {
+  test.skip(
+    !virtualDisplay &&
+      !(
+        process.platform === 'darwin' &&
+        process.env.GITHUB_ACTIONS === 'true' &&
+        process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+      ),
+    'Requires an isolated clipboard',
+  )
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const field = p.locator('.command input')
+  const selected = () =>
+    d.guest(
+      '(() => {const a = document.querySelector("input");return a.value.slice(a.selectionStart,a.selectionEnd)})()',
+    )
+  await d.guest(
+    '(() => {const a = document.querySelector("input");a.value="Trastevere";a.focus();a.setSelectionRange(3,3)})()',
+  )
+  await choose(d, 'Select All', true)
+  await expect(field).toBeHidden()
+  await expect.poll(selected).toBe('Trastevere')
+  await d.app.evaluate(({ clipboard }) => clipboard.clear())
+  await choose(d, 'Copy', true)
+  await expect(field).toBeHidden()
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Trastevere')
+  await d.app.evaluate(({ clipboard, ClipboardItem }) =>
+    clipboard.write([
+      new ClipboardItem({
+        'text/html': new Blob(['<i>Formatted</i>'], { type: 'text/html' }),
+        'text/plain': new Blob(['Piazza Navona'], { type: 'text/plain' }),
+      }),
+    ]),
+  )
+  await d.guest(
+    '(() => { const el = document.createElement("div");el.id="note";el.contentEditable="true";document.body.prepend(el);el.focus() })()',
+  )
+  await choose(d, 'Paste and Match Style', true)
+  await expect(field).toBeHidden()
+  await expect.poll(() => d.guest('document.getElementById("note").innerHTML')).toBe('Piazza Navona')
+  const begin = async () => {
+    await d.guest('document.getElementById("note").focus()')
+    await d.guestKey('T', [primary])
+    await field.fill('/ Paste and Match Style')
+    const row = p.locator('.command .result.selected').first()
+    await expect(row.locator('strong')).toHaveText('Paste and Match Style')
+    await expect(row.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⇧⌘V' : 'Ctrl+Shift+V')
+  }
+  const rejection = p.getByText('Reopen Actions on the page you want to edit.')
+  const rejected = async () => {
+    await expect(rejection).toBeHidden()
+    await field.press('Enter')
+    await expect(field).toBeHidden()
+    await expect(rejection).toBeVisible()
+    await expect.poll(() => d.guest('document.getElementById("note").innerHTML')).toBe('Piazza Navona')
+  }
+  await begin()
+  // Back at the original address, checking only getURL would be insufficient.
+  await d.guest(
+    '(() => { const url=location.href; history.pushState(null,"","?changed");history.replaceState(null,"",url) })()',
+  )
+  await rejected()
+  await expect(rejection).toBeHidden()
+  await begin()
+  await d.guest('document.querySelector("input").focus()')
+  await rejected()
+  expect(await d.guest('document.querySelector("input").value')).toBe('Trastevere')
+  await expect(rejection).toBeHidden()
+  await d.guest(
+    '(() => {const f=document.createElement("iframe");document.body.prepend(f);f.contentDocument.body.innerHTML="<textarea></textarea>"})()',
+  )
+  await begin()
+  await d.guest('document.querySelector("iframe").contentDocument.querySelector("textarea").focus()')
+  expect(await d.guest('document.activeElement === document.querySelector("iframe")')).toBe(true)
+  await rejected()
+  expect(
+    await d.guest('document.querySelector("iframe").contentDocument.querySelector("textarea").value'),
+  ).toBe('')
 })
