@@ -49,8 +49,9 @@ function restriction(key: string, value: unknown) {
   if (key !== 'geolocation_with_options') return value === 2 ? 'block' : undefined
   const { approximate, precise } = dict(value)
   if (approximate === 2 && precise === 2) return 'block'
-  // This app has a single location switch. A block of only precise
-  // location can't be represented by the combined control.
+  // Chromium on this desktop can deliver precise location only. Never
+  // turn a denial of precise access into a prompt for the same access.
+  if (precise === 2 && (approximate === 1 || approximate === 3)) return 'precise'
   return approximate === 2 || precise === 2 ? 'partial' : undefined
 }
 
@@ -116,14 +117,17 @@ export function readRestrictions(
   const contentRules: Omit<SwitchContentRule, 'id'>[] = []
   let tooManyRules = false
   const now = Date.now()
+  let preciseLocationBlocked = false
   let patternCount = 0
   let skipped = 0
   for (const [key, ...names] of rules) {
     const permission = reviewable.get(key)
     const decisions = new Map<string, boolean>()
     const fallback = restriction(key, defaults[key])
-    if (fallback === 'block') for (const name of names) limits.add(name)
-    if (fallback === 'partial') skipped++
+    // Chromium requires identical choices for both parts of a default.
+    if (fallback === 'block') {
+      for (const name of names) limits.add(name)
+    } else if (fallback) skipped++
     for (const [address, value] of Object.entries(dict(exceptions[key]))) {
       const row = dict(value)
       if (permission && !tooManyRules) {
@@ -137,7 +141,7 @@ export function readRestrictions(
       const until = expiration(row)
       if (until && until <= now) continue
       const scope =
-        action === 'block' && until !== undefined && address.endsWith(',*')
+        action !== 'partial' && until !== undefined && address.endsWith(',*')
           ? contentPattern(address.slice(0, -2))
           : undefined
       if (scope && ('pattern' in scope || until)) {
@@ -149,6 +153,7 @@ export function readRestrictions(
           }
           patternCount++
         }
+        if (action === 'precise') preciseLocationBlocked = true
         // Equivalent spellings and old/new guard names can address the
         // same permission. A lasting block wins over any earlier expiry.
         for (const name of names) {
@@ -171,6 +176,7 @@ export function readRestrictions(
         skipped++
         continue
       }
+      if (action === 'precise') preciseLocationBlocked = true
       const permissions = (target.permissions ??= {})
       // Only carry edit times for decisions we actually kept. Several
       // generations of preference keys can describe the same block.
@@ -212,6 +218,7 @@ export function readRestrictions(
     patterns,
     deadlines,
     patternCount,
+    preciseLocationBlocked,
     contentRules: tooManyRules ? [] : contentRules,
     tooManyRules,
   }

@@ -757,6 +757,7 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     deadlines,
     patternCount,
     skipped: skippedRestrictions,
+    preciseLocationBlocked,
     contentRules,
     tooManyRules,
   } = readRestrictions(profile, site)
@@ -885,6 +886,7 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes,
     count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
+    preciseLocationBlocked,
     contentRules,
     tooManyRules,
     cookieReview: reviewCookies(profile),

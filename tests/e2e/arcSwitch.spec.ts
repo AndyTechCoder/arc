@@ -54,6 +54,7 @@ import { addReadingLists } from '../arcReadingList'
 import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { test, expect, mod, primary, type Desktop } from './browser'
+import { withSyntheticLocation } from './locationFixture'
 
 export async function folderPicker(d: Desktop, path: string) {
   await d.app.evaluate(({ dialog }, root) => {
@@ -8704,4 +8705,56 @@ test('bookmark sign-in reviews only HTTPS sites from the receipt, reacts to edit
   expect(data.items[first]).toMatchObject({ kind: 'tab', pages: [{ url: billing + '/' }] })
   expect(data.items[second]).toMatchObject({ kind: 'tab', pages: [{ url: notes + '/' }] })
   expect(await readFile(path, 'utf8')).toBe(original)
+})
+
+test('Switch keeps a precise location block in its own Profile after restarting', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  const root = join(d.profile, 'Location choices')
+  writeArcFolder(root)
+  const origin = new URL(d.url).origin
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const source = JSON.parse(await readFile(path, 'utf8'))
+  const settings = ((source.profile ??= {}).content_settings ??= {})
+  ;(settings.exceptions ??= {}).geolocation_with_options = {
+    [origin + ',*']: { setting: { approximate: 1, precise: 2 } },
+  }
+  const raw = JSON.stringify(source)
+  await writeFile(path, raw)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await modal(d)
+    .getByRole('checkbox', { name: /Profile preferences/ })
+    .check()
+  const note = modal(d).locator('.switch-notes li').filter({ hasText: 'Arc blocked precise location' })
+  await expect(note).toContainText('Profile 2')
+  await expect(note).not.toContainText(origin)
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Finish setting up')).toBeVisible()
+  const review = modal(d).locator('summary').filter({ hasText: 'Things to check' })
+  await review.click()
+  await expect(note).toBeVisible()
+  await note.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-location.png'))
+  await button(d, 'Done').click()
+  await d.restart()
+  const [home, studio] = (await d.snapshot()).profiles
+  expect(studio.sites[origin]?.permissions).toMatchObject({ geolocation: 'deny' })
+  expect(home.sites[origin]?.permissions?.geolocation).toBeUndefined()
+  await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await withSyntheticLocation(d, async () => {
+    await d.guest(
+      "window.reason=null;navigator.geolocation.getCurrentPosition(()=>window.reason='granted',e=>window.reason=e.code);void 0",
+    )
+    await expect.poll(() => d.guest('window.reason')).toBe(1)
+    await expect(d.page.locator('.permission')).toHaveCount(0)
+    await expect(d.page.getByRole('button', { name: 'Review location request' })).toHaveCount(0)
+  })
+  expect(await readFile(path, 'utf8')).toBe(raw)
 })

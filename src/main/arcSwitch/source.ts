@@ -572,6 +572,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         directory +
           ' · Site-specific WebRTC rules cannot be copied. Check network settings before joining calls.',
       )
+    if (profile.preciseLocationBlocked)
+      files.problem(
+        directory +
+          ' · Arc blocked precise location for some sites. With Profile preferences selected, those sites get no location because approximate location is unavailable.',
+      )
     if (profile.skippedRestrictions)
       files.problem(
         directory +
