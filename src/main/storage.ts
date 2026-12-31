@@ -31,7 +31,7 @@ import {
 } from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
-import { topSites, type TopSitesAnswer } from './topSites'
+import { hasSiteVisits, topSites, type TopSitesAnswer } from './topSites'
 import { HistoryCheckpoint } from './historyCheckpoint'
 import { atomicWrite, atomicWriteInParts } from './atomic'
 import { forgetSwitch } from './arcSwitch/receipts'
@@ -648,6 +648,11 @@ export class LibraryDB {
     if (!this.file) return historyAnswer(this.db, args)
     this.reader ??= new HistoryReader(this.file, (q) => searchPages(this.db, q))
     return this.reader.extension(args)
+  }
+
+  async commandSites(profile: ID) {
+    if (!hasSiteVisits(this.db, profile)) return []
+    return (await this.queryTopSites(profile)).map(({ url }) => url)
   }
 
   // Scoring a full quarter of visits must never delay a Command Bar

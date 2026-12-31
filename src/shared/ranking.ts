@@ -262,6 +262,7 @@ interface Query {
   searches?: CommandPages['searches']
   recent: ID[]
   switchWeights?: ReadonlyMap<ID, number>
+  mostVisited?: ReadonlyMap<string, number>
   suggestions: SearchSuggestion[]
   extensions?: ExtensionInfo[]
   site?: SiteSearch
@@ -1271,7 +1272,7 @@ export function matches(args: Query): Result[] {
     })
   }
   const visits = q
-    ? historyPriorities(history)
+    ? historyPriorities(history, Date.now(), args.mostVisited)
     : history.map((row) => ({ row, bonus: Math.min(7, row.visits) }))
   for (const [i, { row, bonus }] of visits.entries()) {
     if (used.has(row.url) || typed === row.url) continue

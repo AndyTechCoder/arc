@@ -723,6 +723,11 @@ export function serveIPC(
       const rows = await ctx.library.search(ctx.window.id, { profileId, keywordOrigin })
       return available() ? siteVisits(template, rows) : []
     },
+    commandSites: async (ctx, profileId) => {
+      if (!activeCommandProfile(ctx, profileId)) return []
+      const urls = await ctx.library.commandSites(profileId)
+      return activeCommandProfile(ctx, profileId) ? urls : []
+    },
     commandMemory: async (ctx, { profileId, query }) => {
       const memory = ctx.library.commandMemory(profileId, query)
       if (!activeCommandProfile(ctx, profileId)) return memory

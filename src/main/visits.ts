@@ -66,6 +66,7 @@ export class VisitLog {
       CREATE INDEX IF NOT EXISTS keyword_visits ON visitTypes(profile,url,visited)
         WHERE kind IN (9,10);
       CREATE INDEX IF NOT EXISTS typed_visits ON visitTypes(profile,url) WHERE kind=1;
+      CREATE INDEX IF NOT EXISTS top_visits ON visitTypes(profile,visited DESC) WHERE kind IN (1,2);
       CREATE INDEX IF NOT EXISTS reload_visits ON visitTypes(profile,url,visited) WHERE kind=8;
     `)
     this.adjustment = db.prepare('INSERT INTO visitAdjustments VALUES(?,?,?,?,?)')

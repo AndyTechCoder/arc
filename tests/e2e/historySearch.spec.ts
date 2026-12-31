@@ -344,3 +344,81 @@ test('only the first redirect can transfer typed credit through an HTTPS upgrade
     )
   }
 })
+
+test('the Command Bar breaks close history ties using this Profile’s most visited addresses and forgets deletions', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  const pages = [
+    { url: 'https://guide.test/regular', title: 'Arboretum Guide' },
+    { url: 'https://guide.test/revised', title: 'Arboretum Index' },
+  ]
+  await p.evaluate(
+    async ({ profileId, pages }) => {
+      for (const [index, page] of pages.entries()) {
+        await window.arc.request('visit', {
+          profileId,
+          page,
+          count: true,
+          transition: index === 0 ? 'auto_bookmark' : 'link',
+        })
+      }
+    },
+    { profileId, pages },
+  )
+  // A slow 90-day scan must not hold up typing. Keep the actual reader
+  // and SQL, pausing just its message until a result is already selected.
+  const scan = await d.app.evaluateHandle(() => {
+    const { Worker } = process.getBuiltinModule('node:worker_threads')!
+    const post = Worker.prototype.postMessage
+    let release: (() => void) | undefined
+    let requests = 0
+    Worker.prototype.postMessage = function (payload: { args?: { op?: string } }, ...rest) {
+      if (payload?.args?.op === 'topSites') {
+        requests++
+        if (!release) {
+          release = () => post.call(this, payload, ...rest)
+          return
+        }
+      }
+      return post.call(this, payload, ...rest)
+    }
+    return {
+      requests: () => requests,
+      resume: () => {
+        Worker.prototype.postMessage = post
+        release?.()
+      },
+    }
+  })
+  await p.keyboard.press(mod + '+t')
+  const field = p.getByRole('combobox').first()
+  await field.fill('arboretum')
+  const rows = p.getByRole('option').filter({ has: p.locator('.result-history') })
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Arboretum Index')
+  await field.fill('arboretu')
+  await expect(rows).toHaveCount(2)
+  for (let n = 0; n < 6; n++) {
+    await field.press('ArrowDown')
+    if ((await rows.first().getAttribute('aria-selected')) === 'true') break
+  }
+  await expect(rows.first()).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(() => scan.evaluate((s) => s.requests())).toBe(1)
+  await scan.evaluate((s) => s.resume())
+  await scan.dispose()
+  await expect(rows.first()).toContainText('Arboretum Guide')
+  await expect(rows.last()).toHaveAttribute('aria-selected', 'true')
+  await expect(rows.last()).toContainText('Arboretum Index')
+  await field.fill('arboretum')
+  await expect(rows.first()).toContainText('Arboretum Guide')
+  await p.evaluate(({ profileId, url }) => window.arc.request('forget', { profileId, url }), {
+    profileId,
+    url: pages[0].url,
+  })
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Arboretum Index')
+  await expect(field).toHaveValue('arboretum')
+})

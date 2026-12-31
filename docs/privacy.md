@@ -106,6 +106,8 @@ On macOS the application directory is `~/Library/Application Support/Arc Rebuilt
 
 History records the time, address and title of each visit in the current Profile. An index groups visits by address and local calendar day. The library stores the time zone used for that index and rebuilds it if you change zones. A previous version only stored a count and the last visit for each address. Those counts stay with the last known date. Searching on the History page runs locally and keeps the search out of the tab address.
 
+When you search in the Command Bar, the order of close History matches can reflect the ten most visited addresses in the current Profile. The list comes from typed and bookmark visits over the last 90 days. The browser calculates it locally and skips this lookup in Incognito.
+
 Deleting a History row removes the visits it covers, clears the learned Command Bar choice for that address and drops navigation stacks that contain it in this Profile. A visit made after you opened a confirmation stays in History. Other days, other Profiles, open tabs and archived tabs are separate.
 
 With **When opening Arc, restore windows from previous session** enabled, the library also saves each regular window’s bounds, chosen Space, selected tab IDs, sidebar width, toolbar visibility and folder state. Closing a window removes it from the session. Quitting with windows open keeps them for relaunch. The session does not reopen Blank, Incognito, Little Arc or Settings windows. Turning the preference off leaves your tabs in the sidebar.

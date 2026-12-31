@@ -13,6 +13,22 @@ function segment(text: unknown) {
   return page.hostname.replace(/^(?:www|m|mobile|touch)\.(?=.)/i, '') + page.pathname
 }
 
+function firstVisitDay(now: number) {
+  const first = new Date(now)
+  first.setHours(0, 0, 0, 0)
+  return first.setDate(first.getDate() - 89)
+}
+
+// Opening the Command Bar in a Profile with no recent typed or bookmark
+// visits should not start a dedicated worker. Use the same calendar days.
+export function hasSiteVisits(db: DatabaseSync, profile: string, now = Date.now()) {
+  return !!db
+    .prepare(
+      'SELECT 1 FROM visitTypes WHERE profile=? AND kind IN (1,2) AND visited BETWEEN ? AND ? LIMIT 1',
+    )
+    .get(profile, firstVisitDay(now), now)
+}
+
 const prepared = new WeakSet<DatabaseSync>()
 
 export function topSites(db: DatabaseSync, profile: string, now = Date.now()): TopSitesAnswer {
@@ -20,9 +36,6 @@ export function topSites(db: DatabaseSync, profile: string, now = Date.now()): T
     db.function('arc_site_segment', { deterministic: true }, segment)
     prepared.add(db)
   }
-  const first = new Date(now)
-  first.setHours(0, 0, 0, 0)
-  first.setDate(first.getDate() - 89)
   // Only typed addresses and bookmarks originate a segment. We don't
   // have Chromium's full referring-visit chains, so never guess them
   // from nearby link clicks. Local dates avoid 23- and 25-hour DST days.
@@ -52,7 +65,7 @@ export function topSites(db: DatabaseSync, profile: string, now = Date.now()): T
      ORDER BY ranked.score DESC, ranked.recent DESC, ranked.url
   `,
     )
-    .all(profile, first.getTime(), now, now, profile)
+    .all(profile, firstVisitDay(now), now, now, profile)
   return rows.map(({ url, title }) => ({
     url: String(url),
     title: typeof title === 'string' && title ? title.slice(0, 4096) : String(url),
