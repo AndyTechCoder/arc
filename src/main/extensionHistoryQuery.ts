@@ -5,7 +5,7 @@ import { visitKind } from '../shared/historyImport'
 import { webURL } from '../shared/webURL'
 
 type HistoryItem = chrome.history.HistoryItem
-type VisitItem = chrome.history.VisitItem & { isLocal: boolean }
+export type VisitItem = chrome.history.VisitItem & { isLocal: boolean }
 export type HistoryAnswer = HistoryItem[] | VisitItem[]
 export type HistoryRequest = { profile: string } & (
   | { op: 'search'; words: string[]; start: number; end?: number; limit: number }

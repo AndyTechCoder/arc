@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, rmSync, symlinkS
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
-import { historyAnswer } from '../../src/main/extensionHistoryQuery'
+import { historyAnswer, type VisitItem } from '../../src/main/extensionHistoryQuery'
 import { historyFailure, readHistorySource } from '../../src/main/historySource'
 import { LibraryDB } from '../../src/main/storage'
 import { garden, base, last, createHistoryFile, chromiumTime } from '../chromiumHistory'
@@ -438,7 +438,7 @@ test('synced visits retain their locality through a merge and restart without ca
       op: 'visits',
       profile,
       url: garden,
-    }) as chrome.history.VisitItem[]
+    }) as VisitItem[]
     return visits.map((v) => [v.visitTime, v.isLocal])
   }
   assert.deepEqual(local('main'), [
