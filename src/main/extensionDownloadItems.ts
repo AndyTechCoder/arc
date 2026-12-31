@@ -1,4 +1,5 @@
 import type { Download } from '../shared/types'
+import { suggestedFile, visibleName } from './downloadDirectory'
 import { openableDownload, runningDownload } from '../shared/downloads'
 import { webURL } from '../shared/webURL'
 
@@ -187,26 +188,13 @@ export function downloadFilter(raw: unknown) {
   }
 }
 
-// A requested filename is one visible component. Do not let an extension
-// choose a directory, disguise the suffix with bidi controls, or pass
-// text to the Save panel that a filesystem would silently truncate.
-function visibleName(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.trim() === value &&
-    !!value &&
-    !/^[.]|[.]$|[\\/:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value) &&
-    value.isWellFormed() &&
-    Buffer.byteLength(value) <= 220
-  )
-}
-
 export function extensionDownload(raw: unknown) {
   function unsupported(): never {
-    throw Error('Choose an HTTPS link and a plain filename for this download.')
+    throw Error('Choose an HTTPS link and a visible relative filename for this download.')
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) unsupported()
   const { url, filename, method, saveAs, conflictAction } = raw as Record<string, unknown>
+  const file = suggestedFile(filename)
   if (
     Object.keys(raw).some(
       (key) => !['url', 'filename', 'method', 'saveAs', 'conflictAction'].includes(key),
@@ -214,7 +202,7 @@ export function extensionDownload(raw: unknown) {
     typeof url !== 'string' ||
     url.length > 16_384 ||
     /[\p{Cc}\\]/u.test(url) ||
-    (filename !== undefined && !visibleName(filename)) ||
+    (filename !== undefined && !file) ||
     (saveAs !== undefined && typeof saveAs !== 'boolean') ||
     (method !== undefined && method !== 'GET') ||
     (conflictAction !== undefined && conflictAction !== 'uniquify' && conflictAction !== 'prompt')
@@ -233,7 +221,7 @@ export function extensionDownload(raw: unknown) {
   } catch {
     /* use the default name */
   }
-  return { address, name: filename ?? (visibleName(suggested) ? suggested : 'Download') }
+  return { address, ...(file ?? { name: visibleName(suggested) ? suggested : 'Download' }) }
 }
 
 // A manager may change the visible stem of a document, image or media

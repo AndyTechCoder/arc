@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { mkdtemp, readFile, readdir, rm, symlink, writeFile, rename, mkdir } from 'node:fs/promises'
 import type { WebContents } from 'electron'
+import { prepareDownloadFolders } from '../../src/main/downloadDirectory'
 import {
   chosenDownload,
   holdDownload,
@@ -143,4 +144,77 @@ test('conflict numbers fit in the final component and preserve whole characters 
   const shorter = freeDownloadPath(root, long, [])
   assert.match(basename(shorter), /^(?:ぎ)+\.png$/u)
   assert.equal(basename(shorter), 'ぎ'.repeat(process.platform === 'linux' ? 41 : 125) + '.png')
+})
+
+test('a suggested folder needs approval to create and must stay the same through publication', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'nested-download-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const folder = join(root, 'Gallery')
+  const outside = join(root, 'Other')
+  const paths = ['Gallery', 'May']
+  const active = () => true
+  const prompt = async () => true
+  const suggest = (confirm = prompt) => prepareDownloadFolders(root, paths, active, confirm)
+  assert.equal(await suggest(async () => false), undefined)
+  assert.deepEqual(await readdir(root), [])
+  await mkdir(folder)
+  const draft = (await suggest())!
+  assert.deepEqual(await readdir(folder), ['May'])
+  await draft.discard()
+  assert.deepEqual(await readdir(folder), [])
+  const proposed = (await suggest())!
+  const existing = (await suggest(async () => assert.fail('already exists')))!
+  assert.equal(existing.directory.identity, proposed.directory.identity)
+  const pending = holdDownload(root, 'Rome.txt')
+  t.after(() => pending.discard())
+  await writeFile(pending.path, 'View')
+  const target = await chosenDownload(join(proposed.directory.path, 'Rome.txt'), proposed.directory)
+  await rename(folder, outside)
+  await symlink(outside, folder, 'dir')
+  await assert.rejects(pending.publish(target, 4, active))
+  // Preserve user folders even when their inodes are still reachable through a link.
+  await proposed.discard()
+  assert.deepEqual(await readdir(join(outside, 'May')), [])
+  await assert.rejects(suggest())
+})
+
+test('moving an approved parent or withdrawing access during a folder prompt stops creation', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'nested-authorization-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(join(root, 'Rome'))
+  const names = ['Rome', 'Holiday']
+  let current = true
+  await prepareDownloadFolders(
+    root,
+    names,
+    () => current,
+    async () => {
+      current = false
+      return true
+    },
+  )
+  assert.deepEqual(await readdir(join(root, 'Rome')), [])
+  await assert.rejects(
+    prepareDownloadFolders(
+      root,
+      names,
+      () => true,
+      async () => {
+        await rename(join(root, 'Rome'), join(root, 'Old'))
+        await mkdir(join(root, 'Rome'))
+        return true
+      },
+    ),
+  )
+  assert.deepEqual(await readdir(join(root, 'Rome')), [])
+  assert.deepEqual(await readdir(join(root, 'Old')), [])
+  const chosen = (await prepareDownloadFolders(
+    root,
+    names,
+    () => true,
+    async () => true,
+  ))!
+  await writeFile(join(root, 'Rome', 'Holiday', 'kept.txt'), 'Keep')
+  await chosen.discard()
+  assert.deepEqual(await readdir(join(root, 'Rome', 'Holiday')), ['kept.txt'])
 })

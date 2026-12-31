@@ -1,4 +1,5 @@
-import { askApplicationSync } from './browserQuestions'
+import { askApplication, askApplicationSync } from './browserQuestions'
+import { downloadRoot, prepareDownloadFolders, sameDirectory } from './downloadDirectory'
 import { insecureDownload } from './insecureDownload'
 import { downloadReview } from './downloadReview'
 import { canUseMax } from './maxPolicy'
@@ -231,21 +232,60 @@ export function chooseHeldFile(
   name: string,
   current: () => boolean,
   message?: string,
+  folders?: readonly string[],
 ) {
   const panel = (panels.get(ctx) ?? Promise.resolve()).then(async () => {
     if (!current() || ctx.window.isDestroyed()) return
     // Resolve only when this sheet reaches the front. A preceding sheet
     // may just have selected a different project folder.
-    const folder = saveDirectory(ctx, profileId, downloadsDirectory(ctx, profileId))
-    const choice = await dialog.showSaveDialog(ctx.window, {
-      defaultPath: availablePath(folder.directory, name),
-      ...(message && { title: message, message }),
-    })
-    if (choice.canceled || !choice.filePath || !current()) return
-    const target = await chosenDownload(choice.filePath)
-    if (!current()) return
-    folder.remember(dirname(target.path))
-    return target
+    const base = downloadsDirectory(ctx, profileId)
+    const folder = saveDirectory(ctx, profileId, base)
+    const eligible = () =>
+      !ctx.window.isDestroyed() && current() && (!folders || downloadsDirectory(ctx, profileId) === base)
+    const proposal =
+      folders &&
+      (await prepareDownloadFolders(base, folders, eligible, async () => {
+        const answer = await askApplication(ctx.window, {
+          type: 'question',
+          message: 'Create folders for this download?',
+          detail:
+            message +
+            '\n\n' +
+            base +
+            '\n' +
+            folders.join(' / ') +
+            '\n\nChoose the filename in the next window.',
+          buttons: ['Cancel', 'Create Folders'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        })
+        return answer.response === 1
+      }))
+    if (folders && !proposal) return
+    let keep = false
+    try {
+      if (!eligible()) return
+      const choice = await dialog.showSaveDialog(ctx.window, {
+        defaultPath: availablePath(proposal?.directory.path ?? folder.directory, name),
+        ...(message && { title: message, message }),
+      })
+      if (choice.canceled || !choice.filePath || !eligible()) return
+      if (proposal && !(await sameDirectory(proposal.directory))) return
+      const selected = proposal && (await downloadRoot(dirname(choice.filePath)))
+      const suggested = !!proposal && proposal.directory.identity === selected?.identity
+      const parent = suggested ? proposal.directory : selected
+      const path = parent ? join(parent.path, basename(choice.filePath)) : choice.filePath
+      const target = await chosenDownload(path, parent)
+      if (!eligible()) return
+      // An extension-specific folder must not become the starting point
+      // for an unrelated Save panel or nest the next suggestion twice.
+      if (!suggested) folder.remember(dirname(target.path))
+      keep = suggested
+      return target
+    } finally {
+      if (!keep) await proposal?.discard()
+    }
   })
   panels.set(
     ctx,

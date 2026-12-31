@@ -4912,3 +4912,9 @@ Mac menu search terms include **Request**, **Quit App** and **Paste Without Form
 The [extension panel](../src/main/extensionPanelView.ts) can receive key events before the application menu. Its focused page now checks the same bindings as a browser tab. A matched key belongs to the invoked action. It cannot also start a gesture in the extension that owns the panel.
 
 The [keyboard test](../tests/e2e/extensionPanel.spec.ts) opens a panel with its toolbar shortcut. Its textarea takes focus and accepts a draft without a click. A second shortcut invokes a named command once with the active browser tab. The first shortcut then closes the panel and returns typing to the web form. Tested on Linux with native pages and embedded webviews.
+
+### 0.109.0 · Suggested download folders
+
+Chromium’s [download API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/downloads/downloads_api.cc) checks a portable relative path after replacing percent signs with underscores. Arc Rebuilt [checks individual components](../src/main/downloadDirectory.ts), including their Unicode compatibility forms. The extension can propose a folder only when it requests the file itself. Suggestions for automatic page downloads still use a single filename.
+
+The user reviews missing folders and picks the file in a native Save dialog. The browser retains the destination directory identities until publication. [Tests](../tests/e2e/extensionDownloads.spec.ts) cancel each prompt before the first network request, keep an existing file using a numbered name, check the next Save location and change the parent of an unfinished transfer. [Directory tests](../tests/unit/automaticDownloads.test.ts) also cover a replacement link to the original folder, cancellation after creating a child and a new file placed there before cleanup.

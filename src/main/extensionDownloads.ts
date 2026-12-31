@@ -253,7 +253,7 @@ export function bindExtensionDownloads(
   let requesting = false
   addExtensionMethod(ses, 'downloads.download', async (ext, options) => {
     const grant = access(ext)
-    const { address, name } = extensionDownload(options)
+    const { address, name, folders } = extensionDownload(options)
     const ctx = owner()
     if (!ctx || ctx.library !== library || !selectedExtensionProfile(ctx, profile))
       throw Error('Open a window in this Profile first.')
@@ -270,6 +270,7 @@ export function bindExtensionDownloads(
         name,
         () => current() && focused(),
         'Download from ' + address.origin + ' requested by “' + by + '”',
+        folders,
       )
       if (!target || !current() || !focused()) throw Error()
       const id = await beginExtensionDownload(ses, {
