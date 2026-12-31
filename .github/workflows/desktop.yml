@@ -584,7 +584,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     runs-on: *mac-runner
-    timeout-minutes: 110
+    # The longest shard took 105 minutes on macos-26-intel before the
+    # extension coverage grew. Leave time to upload traces on slow hosts.
+    timeout-minutes: 135
     env: *mac-desktop
     steps:
       - *hosted-icons
