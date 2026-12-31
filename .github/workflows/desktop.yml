@@ -75,7 +75,10 @@ jobs:
             if [ "$delay" != 0 ]; then sleep "$delay"; fi
             if npm run setup:electron; then exit 0; fi
           done
-          exit 1
+          # Retry the same official release with the system HTTPS client.
+          # The locked Electron package must validate it before extraction.
+          node scripts/cache-electron.mjs
+          npm run setup:electron
       - run: npm test
         if: matrix.shard == 1
       - name: Install X11 capture and private desktop notification test tools
