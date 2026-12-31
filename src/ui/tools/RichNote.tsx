@@ -185,8 +185,18 @@ export function RichNote({
       last.current = range
       select((before) => (before[0] === range[0] && before[1] === range[1] ? before : range))
     }
+    // A native edit can arrive before selectionchange. Capture the live
+    // range before Chromium alters the text and collapses the selection.
+    const node = box.current!
+    const before = () => {
+      if (!composing.current) last.current = selection()
+    }
+    node.addEventListener('beforeinput', before)
     document.addEventListener('selectionchange', changed)
-    return () => document.removeEventListener('selectionchange', changed)
+    return () => {
+      node.removeEventListener('beforeinput', before)
+      document.removeEventListener('selectionchange', changed)
+    }
   }, [])
   function write(updated: NoteText, range: Cursor) {
     next.current = range
@@ -242,7 +252,12 @@ export function RichNote({
     const now = root.textContent ?? ''
     if (now === item.text) return
     const { start, end, value } = inputChange(item.text, now, caret(root)[1])
-    replace(start, end, value, last.current, !value.includes('\n'))
+    const picture = item.images?.some(({ location }) => start <= location && location < end)
+    // Some editor commands send input alone. If the cached cursor is
+    // outside the removed picture, undo should select the restored range.
+    const pos = last.current
+    const stale = Math.max(...pos) < start || Math.min(...pos) > end
+    replace(start, end, value, picture && stale ? [start, end] : pos, !picture && !value.includes('\n'))
   }
   async function pastePicture(file: File, pos: Cursor) {
     const png = await clipboardPNG(file)
@@ -379,6 +394,12 @@ export function RichNote({
         onKeyDown={key}
         onCopy={(e) => copyPicture(e)}
         onCut={(e) => copyPicture(e, true)}
+        onMouseDown={(e) => {
+          // A click inside Chromium's current selection can collapse it
+          // after the click handler, losing the picture before Copy or Cut.
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return
+          if ((e.target as Element).closest('.note-picture.selected')) e.preventDefault()
+        }}
         onClick={(e) => {
           const picture = (e.target as Element).closest<HTMLElement>('.note-picture')
           if (picture && !e.metaKey && !e.ctrlKey && !e.shiftKey) {

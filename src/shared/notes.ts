@@ -3,12 +3,16 @@ import type { Note } from './types'
 import { richMarkdown } from './richNote'
 import { noteHTML } from './noteHTML'
 
+function formatted(note: Note) {
+  return !!note.formats || !!note.images?.length
+}
+
 export function noteMarkdown(note: Note) {
   return (
     '# ' +
     (note.title.trim() || 'Untitled Note') +
     '\n\n' +
-    (note.formats ? richMarkdown(note) : note.body)
+    (formatted(note) ? richMarkdown(note) : note.body)
   )
 }
 
@@ -27,7 +31,7 @@ export function noteName(title: string) {
 
 // Keep Markdown for text Notes. Formatted Notes can be reopened in a
 // browser or read back through the same offline HTML import path.
-export function noteFile(note: Note, html = !!note.formats, name = noteName(note.title)) {
+export function noteFile(note: Note, html = formatted(note), name = noteName(note.title)) {
   return html
     ? { name: name + '.html', data: noteHTML(note) }
     : { name: name + '.md', data: noteMarkdown(note) }
@@ -45,7 +49,7 @@ export function noteArchive(notes: Note[]) {
     while (names.has(name.toLowerCase())) name = stem + ' (' + ++number + ')'
     names.add(name.toLowerCase())
     next.set(base, number)
-    const file = noteFile(note, !!note.formats, name)
+    const file = noteFile(note, undefined, name)
     data[file.name] = strToU8(file.data)
   }
   return zipSync(data, { level: 4 })

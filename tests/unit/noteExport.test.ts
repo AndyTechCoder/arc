@@ -1,12 +1,13 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { enablePatches } from 'immer'
 import { strToU8, zipSync } from 'fflate'
 import { pixel } from '../arcSwitch'
-import { noteArchive } from '../../src/shared/notes'
+import { noteArchive, noteFile } from '../../src/shared/notes'
 import type { Note } from '../../src/shared/types'
 import { applyWorkspacePatches } from '../../src/shared/archivePatches'
 import { createWorkspace, openTab, newProfile, validateWorkspace, uid } from '../../src/shared/workspace'
@@ -309,4 +310,214 @@ test('picture details stay out of review and saved copies with a different pictu
   assert.ok(previewNotes(next, owners, result, uid()).items[0].repeated)
   delete result.notes[0].images
   assert.equal(previewNotes(next, owners, result, uid()).items[0].repeated, false)
+})
+
+test('a ZIP can supply local PNGs by relative name in either order, once per use, with no extraction', async (t) => {
+  const { root, save } = folder(t)
+  const zip = zipSync({
+    'Notes/Map.html': strToU8(
+      '<title>City</title><p>A <b><img alt="Bay" src="./Photos/Caf%C3%A9%201.PNG"></b> B<img src="map.png"></p>',
+    ),
+    'Notes/Photos/Cafe\u0301 1.PNG': pixel,
+    'Notes/map.png': pixel,
+    'Notes/New.htm': strToU8(
+      '<img src="map.png"><img src="map.png"><img src="data:image/png;base64,' +
+        pixel.toString('base64') +
+        '">',
+    ),
+    'Notes/spare.png': pixel,
+  })
+  const file = save('Photos.zip', zip)
+  const { notes, skipped } = await readNoteFiles([file])
+  assert.equal(skipped, 1)
+  assert.deepEqual(
+    notes.map((n) => [n.title, n.body, n.omitted]),
+    [
+      ['City', 'A \ufffc B\ufffc', undefined],
+      ['New', '\ufffc\ufffc\ufffc', undefined],
+    ],
+  )
+  const png = pixel.toString('base64')
+  assert.deepEqual(notes[0].images, [
+    { location: 2, png, alt: 'Bay' },
+    { location: 5, png },
+  ])
+  assert.deepEqual(
+    notes[1].images,
+    [0, 1, 2].map((location) => ({ location, png })),
+  )
+  assert.deepEqual(readdirSync(root), ['Photos.zip'])
+  assert.deepEqual(new Uint8Array(readFileSync(file)), zip)
+})
+
+test('ZIP image references never escape the Note folder, inherit a base address, or read a file on disk', async (t) => {
+  const { save } = folder(t)
+  save('disk.png', pixel)
+  const refs = [
+    'disk.png',
+    '../map.png',
+    './nested/../map.png',
+    '%2e%2e/map.png',
+    '/map.png',
+    '//map.png',
+    'https://bad.test/map.png',
+    'file:///map.png',
+    'file:map.png',
+    'blob:map.png',
+    'map.png?q',
+    'map.png#x',
+    'nested%2fmap.png',
+    'nested\\map.png',
+    'nested%5cmap.png',
+    '.hidden.png',
+    'bad%.png',
+    'sym.png',
+    'MAP.png',
+    'Cafe%CC%81.png',
+    'huge.png',
+    'fake.png',
+  ]
+  const html = '<p>Photo' + refs.map((src) => '<img src="' + src + '" alt="x">').join('') + '</p>'
+  const bytes = zipSync({
+    'Notes/Map.html': strToU8(html),
+    'Notes/Base.html': strToU8('<base href="https://bad.test/"><p>Base<img src="map.png" alt="!"></p>'),
+    'map.png': pixel,
+    'Notes/map.png': pixel,
+    'Notes/nested/map.png': pixel,
+    'Notes/bad%.png': pixel,
+    'Notes/.hidden.png': pixel,
+    'Notes/fake.png': strToU8('<svg/>'),
+    'Notes/sym.png': [pixel, { os: 3, attrs: 0xa1ff0000 }],
+    'Notes/Café.png': pixel,
+    'Notes/Cafe\u0301.png': pixel,
+    'Notes/huge.png': new Uint8Array(2 * 1024 * 1024),
+  })
+  const result = await readNoteFiles([save('Guard.zip', bytes)])
+  assert.deepEqual(
+    result.notes.map((n) => [n.body, n.images, n.omitted]),
+    [
+      ['Photo' + 'x'.repeat(refs.length), undefined, refs.length],
+      ['Base!', undefined, 1],
+    ],
+  )
+  const htmlFile = save('Map.html', '<p>A<img src="disk.png" alt="B"></p>')
+  assert.equal((await readNoteFiles([htmlFile])).notes[0].body, 'AB')
+})
+
+test('bad checksums matter only for requested pictures and repeated images obey Note limits', async (t) => {
+  const { save } = folder(t)
+  const file = (src: string) => {
+    const bytes = zipSync({
+      'A.png': pixel,
+      'B.html': strToU8('<p>X' + src + '</p>'),
+    })
+    const directory = Buffer.from(bytes).indexOf(Buffer.from([0x50, 0x4b, 1, 2]))
+    bytes[directory + 16] ^= 0x40
+    return save('CRC.zip', bytes)
+  }
+  assert.equal((await readNoteFiles([file('<template><img src="A.png"></template>')])).skipped, 1)
+  await assert.rejects(readNoteFiles([file('<img src="A.png">')]), /damaged/)
+  const zip = zipSync({
+    'A.png': pixel,
+    'B.png': pixel,
+    'B.html': strToU8('<p>' + '<img src="A.png">'.repeat(64) + '<img src="B.png" alt="B"></p>'),
+  })
+  const result = await readNoteFiles([save('Repeated.zip', zip)])
+  assert.equal(result.skipped, 1)
+  assert.equal(result.notes[0].images?.length, 64)
+  assert.equal(result.notes[0].omitted, 1)
+  assert.ok(result.notes[0].body.endsWith('B'))
+})
+
+test('the Notes ZIP picture budget counts every reference even when all files share a PNG', async (t) => {
+  const { save } = folder(t)
+  const { PNG } = createRequire(import.meta.url)('pngjs')
+  const picture: Buffer = PNG.sync.write(new PNG({ width: 512, height: 512, fill: true }), {
+    deflateLevel: 0,
+  })
+  const count = Math.floor((16 * 1024 * 1024) / picture.toString('base64').length)
+  assert.ok(count > 8 && count < 16)
+  const documents = Array.from({ length: count + 2 }, (_, index) => [
+    index + '.html',
+    strToU8('<img src="coast.png" alt="Bay">'),
+  ])
+  const bytes = zipSync({ 'coast.png': picture, ...Object.fromEntries(documents) })
+  const { notes, skipped } = await readNoteFiles([save('Budget.zip', bytes)])
+  assert.equal(skipped, 0)
+  assert.equal(notes.length, count + 2)
+  assert.equal(notes.filter((n) => n.images).length, count)
+  assert.deepEqual(
+    notes.slice(count).map((n) => [n.body, n.omitted]),
+    [
+      ['Bay', 1],
+      ['Bay', 1],
+    ],
+  )
+})
+
+test('full-length exported bodies keep a separate title, UTF-8 bytes and HTML escapes', async (t) => {
+  const { save } = folder(t)
+  const base: Note = {
+    id: uid(),
+    type: 'note',
+    profileId: uid(),
+    title: 'T'.repeat(200),
+    updated: 1,
+    body: 'A'.repeat(1_000_000),
+    formats: [{ type: 'bold', location: 999_998, length: 2 }],
+  }
+  const multilingual: Note = { ...base, title: '灣', body: '灣'.repeat(1_000_000), formats: undefined }
+  const rich: Note = { ...base, title: 'T & T', body: '"'.repeat(350_000) + '日'.repeat(650_000) }
+  const { notes } = await readNoteFiles([save('Maximum.zip', noteArchive([base, multilingual, rich]))])
+  assert.equal(notes.length, 3)
+  for (const [i, expected] of [base, multilingual, rich].entries()) {
+    assert.equal(notes[i].title, expected.title)
+    assert.equal(notes[i].body.length, expected.body.length)
+    assert.ok(notes[i].body === expected.body)
+    assert.deepEqual(notes[i].formats, expected.formats)
+  }
+  assert.equal(
+    (await readNoteFiles([save('日.html', noteFile(rich).data)])).notes[0].body.length,
+    1_000_000,
+  )
+  await assert.rejects(
+    readNoteFiles([save('One.html', '<h1>Name</h1><p>' + 'x'.repeat(1_000_001) + '</p>')]),
+    /one million/,
+  )
+  await assert.rejects(
+    readNoteFiles([save('Two.html', '<p>' + 'x'.repeat(1_000_001) + '</p>')]),
+    /one million/,
+  )
+})
+
+test('an image-only Note remains self-contained when its optional style list is absent', async (t) => {
+  const { save } = folder(t)
+  const doc: Note = {
+    id: uid(),
+    type: 'note',
+    profileId: uid(),
+    title: 'Photo',
+    updated: 1,
+    body: '\ufffc',
+    images: [{ location: 0, png: pixel.toString('base64'), alt: 'Bay' }],
+  }
+  assert.equal(noteFile(doc).name, 'Photo.html')
+  assert.match(noteFile(doc, false).data, /!\[Bay\]\(data:image\/png;base64,iVBOR/)
+  const { notes } = await readNoteFiles([save('Photo.zip', noteArchive([doc]))])
+  assert.equal(notes[0].name, 'Photo.html')
+  assert.deepEqual(notes[0].images, doc.images)
+})
+
+test('HTML and Markdown byte allowances are bounded separately and together in a ZIP', async (t) => {
+  const { save } = folder(t)
+  const html = new Uint8Array(8 * 1024 * 1024 + 1)
+  const md = html.subarray(0, 3 * 1024 * 1024 + 1)
+  await assert.rejects(readNoteFiles([save('Large.md', md)]), /too large/)
+  await assert.rejects(readNoteFiles([save('Large.htm', html)]), /too large/)
+  const zip = zipSync({
+    'Small.md': strToU8('A'),
+    'A.html': html.subarray(1),
+    'B.htm': html.subarray(1),
+  })
+  await assert.rejects(readNoteFiles([save('Combined.zip', zip)]), /16 MB/)
 })

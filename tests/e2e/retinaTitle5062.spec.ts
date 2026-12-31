@@ -1,7 +1,7 @@
 import {test, expect} from './browser'
 import {writeFile} from 'node:fs/promises'
 
-test('measure Retina navigation and developer title samples', async ({desktop:d},info)=>{
+test('verify Retina navigation and developer title samples', async ({desktop:d},info)=>{
   test.setTimeout(110000)
   await d.skip()
   const p=d.page
@@ -16,7 +16,7 @@ test('measure Retina navigation and developer title samples', async ({desktop:d}
       {width:148,text:'Example Domain'},
       {width:213,text:'Issues · VictorKildahl/cra'}
     ]
-    for(let page=0;page<10;page++){
+    for(let page=0;page<1;page++){
       const rows=await p.evaluate(({page,columns})=>{
         const app=document.querySelector<HTMLElement>('.app')!
         document.querySelector('#samples')?.remove()
@@ -41,28 +41,24 @@ test('measure Retina navigation and developer title samples', async ({desktop:d}
             if(!j){
               const icon=document.createElement('div')
               icon.style.cssText='position:absolute;left:30px;top:10.5px;width:4px;height:15px;line-height:0;color:rgba(255,255,255,0.30);'
-              const method=n%4
-              icon.style.top=method===0?'10.5px':'10px'
-              if(method===1)icon.style.transform='translateY(.5px)'
-              if(method===2)icon.style.height='16px'
-              icon.innerHTML=method===2?
-                '<svg width="4" height="16" viewBox="0 -0.5 4 16"><path d="M1 14 3 1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>':
-                '<svg width="4" height="15" viewBox="0 0 4 15"><path d="M1 14 3 1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+              icon.className='pin-slash'
+              icon.style.cssText='line-height:0;color:rgba(255,255,255,0.30);'
+              icon.innerHTML='<svg width="4" height="15" viewBox="0 0 4 15"><path d="M1 14 3 1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
               el.append(icon)
             }
             const text=document.createElement('span')
             text.className='row-title truncate'
             text.dir='auto'
-            text.style.fontWeight=String(weight)
-            text.style.letterSpacing=spacing+'em'
-            text.style.webkitTextStrokeWidth=stroke+'px'
-            text.style.translate=page>=5?'0 0':'0 .5px'
             text.textContent=col.text
             if(j===4){
               const small=document.createElement('small')
               small.className='truncate'
               small.textContent='github.com'
-              small.style.cssText='font-size:'+([10.5,11,11.5,12][n%4])+'px;letter-spacing:'+[-.02,-.01,0,.01][Math.floor(n/4)%4]+'em;font-weight:'+([410,450,480,500,520][Math.floor(n/16)%5])+';opacity:.64;-webkit-text-stroke-width:0px;translate:0 '+(n<80?'0':'.5px')
+
+              if(r>0){
+                text.style.translate='0 '+[0,-.5,.5,1][r%4]+'px'
+                small.style.translate='0 '+(Math.floor(r/4)*.5)+'px'
+              }
               text.append(small)
             }
             el.append(text)

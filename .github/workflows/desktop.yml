@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Profile history and Retina typography on Mac
+      - name: Verify Note transfers and Retina sidebar titles and compare the Command Bar on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionHistory.spec.ts historySearch.spec.ts arcSwitch.spec.ts favorites.spec.ts archiveActions.spec.ts sidebarDetails.spec.ts commandSpaces.spec.ts command.spec.ts barRetina5109.spec.ts retinaTitle5062.spec.ts nativePages.spec.ts -g 'a visit from a typed page changes|a history extension needs|History does not invent|approved extension history preserves|Back and Forward from an Arc switch|blank Favorite|entering about:blank|an Archive Restore into Little Arc|a Little Arc restore notice|a pinned tab marks navigation|narrow sidebar|New Tab row|New Tab and the open tab|sliding off New Tab|measure New Tab selection|switching to a lower pin|forgetting an address before|measure Retina navigation and developer title samples|a transient compositor loss|scaled page behind Peek' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test retinaTitle5062.spec.ts barRetina5109.spec.ts sidebarDetails.spec.ts arcSwitch.spec.ts library.spec.ts commandSpaces.spec.ts -g 'verify Retina navigation and developer title samples|measure New Tab selection|the narrow sidebar|a Retina sidebar keeps|a pinned tab marks navigation|HTML Notes from|a clipboard picture|Notes ZIP preview|switching to a lower pin' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

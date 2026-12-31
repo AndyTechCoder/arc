@@ -2,7 +2,8 @@ import { basename } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl'
 import type { EaselFormat, NoteImage } from '../../shared/types'
-import { readHTMLNote } from './noteHTML'
+import { readHTMLNote, type AttachPNG } from './noteHTML'
+import { noteAttachments } from './noteAttachments'
 import { MB, readRegular, regularComponent, label, SwitchError } from './files'
 
 export interface ExportedNote {
@@ -20,11 +21,20 @@ export interface NoteExport {
 }
 
 const suffix = /\.(?:md|markdown|txt|html?)$/i
-const limit = 'Choose up to 1,000 Notes, 2 MB per file and 16 MB of text in total.'
+const limit =
+  'Choose up to 1,000 Notes with 16 MB in total. Each file can be up to 2 MB for text, 3 MB for Markdown or 8 MB for HTML.'
+
+// A million UTF-16 code units can occupy three million UTF-8 bytes.
+// HTML also represents special characters as entities and embeds PNGs.
+function fileLimit(name: string) {
+  if (/\.html?$/i.test(name)) return 8 * MB
+  if (/\.txt$/i.test(name)) return 2 * MB
+  return 3 * MB
+}
 const damaged = 'This Notes export is incomplete or damaged. Try exporting it again.'
 const text = new TextDecoder('utf-8', { fatal: true })
 
-function decode(name: string, data: Buffer): ExportedNote | undefined {
+function decode(name: string, data: Buffer, attach?: AttachPNG): ExportedNote | undefined {
   let body: string
   try {
     body = text.decode(data)
@@ -35,7 +45,7 @@ function decode(name: string, data: Buffer): ExportedNote | undefined {
   const file = name.split('/').at(-1)!
   const fallback = label(file.replace(suffix, ''), 200) || 'Untitled Note'
   if (/\.html?$/i.test(file)) {
-    const rich = readHTMLNote(body, fallback)
+    const rich = readHTMLNote(body, fallback, attach)
     return rich && { name, ...rich }
   }
   // Arc Rebuilt writes the title as a single first-level heading above
@@ -66,19 +76,18 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
   let skipped = 0
   let files = 0
   let remaining = 16 * MB
-  function reserve(bytes: number) {
+  function reserve(name: string, bytes: number) {
     if (
       !Number.isSafeInteger(bytes) ||
       bytes < 0 ||
-      bytes > 2 * MB ||
+      bytes > fileLimit(name) ||
       bytes > remaining ||
       ++files > 1000
     )
       throw new SwitchError(limit)
     remaining -= bytes
   }
-  function add(name: string, data: Buffer) {
-    const note = decode(name, data)
+  function add(note: ExportedNote | undefined) {
     if (note) notes.push(note)
     else skipped++
   }
@@ -90,24 +99,7 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
     const archive = await fromBufferPromise(bytes, { strictFileNames: true, validateEntrySizes: true })
     try {
       let compressed = bytes.length
-      if (archive.entryCount > 4096) throw new SwitchError(limit)
-      for await (const entry of archive.eachEntry()) {
-        const name = entry.fileName
-        if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue
-        const parts = name.split('/')
-        if (parts.some((part) => part.startsWith('.'))) continue
-        const kind = (entry.externalFileAttributes >>> 16) & 0xf000
-        if (
-          name.length > 1024 ||
-          !parts.every(regularComponent) ||
-          !suffix.test(name) ||
-          (kind && kind !== 0x8000) ||
-          entry.isEncrypted() ||
-          ![0, 8].includes(entry.compressionMethod)
-        ) {
-          skipped++
-          continue
-        }
+      function read(entry: Entry) {
         // Repeated references to the same compressed bytes must not
         // multiply the amount of work beyond the size of the archive.
         if (
@@ -117,9 +109,37 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
         )
           throw new SwitchError(damaged)
         compressed -= entry.compressedSize
-        reserve(entry.uncompressedSize)
-        add(name, await contents(archive, entry))
+        return contents(archive, entry)
       }
+      const attachments = noteAttachments(read)
+      const documents: Entry[] = []
+      if (archive.entryCount > 4096) throw new SwitchError(limit)
+      for await (const entry of archive.eachEntry()) {
+        const name = entry.fileName
+        if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue
+        const parts = name.split('/')
+        if (parts.some((part) => part.startsWith('.'))) continue
+        const kind = (entry.externalFileAttributes >>> 16) & 0xf000
+        const regular =
+          name.length <= 1024 &&
+          parts.every(regularComponent) &&
+          (!kind || kind === 0x8000) &&
+          !entry.isEncrypted() &&
+          [0, 8].includes(entry.compressionMethod)
+        if (!regular || !suffix.test(name)) {
+          if (name.length <= 1024 && /\.png$/i.test(name)) attachments.index(entry, regular)
+          skipped++
+          continue
+        }
+        reserve(name, entry.uncompressedSize)
+        documents.push(entry)
+      }
+      // A picture may precede or follow its Note in the directory.
+      for (const entry of documents) {
+        const data = await read(entry)
+        add(await attachments.resolve(entry.fileName, (attach) => decode(entry.fileName, data, attach)))
+      }
+      skipped -= attachments.used.size
     } finally {
       archive.close()
     }
@@ -128,10 +148,10 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
       const file = basename(path)
       if (!regularComponent(file) || !suffix.test(file))
         throw new SwitchError('Choose HTML, Markdown or plain text Notes.')
-      const data = readRegular(path, 2 * MB)
+      const data = readRegular(path, fileLimit(file))
       if (!data) throw new SwitchError(damaged)
-      reserve(data.length)
-      add(file, data)
+      reserve(file, data.length)
+      add(decode(file, data))
     }
   }
   if (!notes.length) throw new SwitchError('No UTF-8 HTML, Markdown or plain text Notes were found.')

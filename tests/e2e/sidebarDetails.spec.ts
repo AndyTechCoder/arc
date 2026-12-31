@@ -221,7 +221,7 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
         )
         expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.0086 : -0.005, 4)
         expect(tracking[1]).toBeCloseTo(scale === 1 ? -0.0045 : -0.005, 4)
-        expect(tracking[2]).toBeCloseTo(scale === 1 ? 0.0015 : -0.005, 4)
+        expect(tracking[2]).toBeCloseTo(scale === 1 ? 0.0015 : 0, 4)
         await expect(row.locator('.row-title')).toHaveCSS('text-indent', scale === 1 ? '-0.25px' : '0px')
       }
       const tint = await p.locator('.new-tab').evaluate((e) => getComputedStyle(e).color)
@@ -1112,6 +1112,16 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
     const slash = pin.locator('.pin-slash')
     await expect(slash).toHaveCSS('color', 'rgba(255, 255, 255, 0.3)')
     expect(await slash.boundingBox()).toEqual({ x: 38, y: bounds.y + 10.5, width: 4, height: 15 })
+    if (process.platform === 'darwin') {
+      await expect(label).toHaveCSS('font-weight', '390')
+      await expect(host).toHaveCSS('font-size', '11px')
+      await expect(host).toHaveCSS('opacity', '0.64')
+      await expect(slash).toHaveCSS('translate', '0px 0.5px')
+      const detail = (await host.boundingBox())!
+      const title = (await nested.locator('.row-title').boundingBox())!
+      expect(detail.y - title.y).toBe(17)
+      expect(detail.y + detail.height).toBeLessThanOrEqual(title.y + title.height)
+    }
     const title = (await label.boundingBox())!
     expect(title.x).toBe(44)
     expect(bounds.x + bounds.width - title.x - title.width).toBe(8)

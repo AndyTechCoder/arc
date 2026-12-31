@@ -97,10 +97,14 @@ function styling(value: string) {
   return styles
 }
 
+export type AttachPNG = (source: string, add: (png: string) => boolean) => boolean
+
 // Parse an inert byte stream, never a browsing context. Convert supported
 // elements directly to text and UTF-16 ranges. The only destinations are
 // explicit, validated web links which require a click after importing.
-export function readHTMLNote(source: string, fallback: string) {
+export function readHTMLNote(source: string, fallback: string, attach?: AttachPNG) {
+  // A base element can turn a local-looking path into an external URL.
+  if (attach && /<base[\s/>]/i.test(source)) attach = undefined
   const stack: Context[] = [{ depth: 0, start: 0 }]
   const classes = new Map<string, Styling>()
   const formats: EaselFormat[] = []
@@ -152,7 +156,10 @@ export function readHTMLNote(source: string, fallback: string) {
     chunks.push(text)
     size += text.length
     newline = text.endsWith('\n')
-    if (size > 1_000_001) throw new SwitchError('A formatted Note is over one million characters.')
+    // At most a 200-character title and two line breaks can disappear
+    // when the exported heading and trailing newline are removed below.
+    if (size > 1_000_000 + 200 + 2)
+      throw new SwitchError('A formatted Note is over one million characters.')
   }
   function line(force = false) {
     gap = undefined
@@ -248,12 +255,16 @@ export function readHTMLNote(source: string, fallback: string) {
           break
         case 'img': {
           const png = readNotePNG(attrs.src)
-          if (png && pictures.add(size + Number(!!gap && !next.pre), png, attrs.alt)) {
+          const add = (data: string) => pictures.add(size + Number(!!gap && !next.pre), data, attrs.alt)
+          if (png ? add(png) : attrs.src && attach?.(attrs.src, add)) {
             recognized = true
             append(imageSlot, next)
           } else {
             omitted++
-            if (attrs.alt) append(attrs.alt, next)
+            if (attrs.alt) {
+              recognized = true
+              append(attrs.alt, next)
+            }
           }
           break
         }
@@ -284,7 +295,6 @@ export function readHTMLNote(source: string, fallback: string) {
   if (!recognized) return
   let body = chunks.join('').replace(/\n$/, '')
   if (!body.trim()) return
-  if (body.length > 1_000_000) throw new SwitchError('A formatted Note is over one million characters.')
   let heading = label(title, 200)
   const images = pictures.finish()
   const first = body.split('\n', 1)[0]
@@ -301,6 +311,7 @@ export function readHTMLNote(source: string, fallback: string) {
     for (const f of formats) f.location -= cut
     for (const image of images.images ?? []) image.location -= cut
   }
+  if (body.length > 1_000_000) throw new SwitchError('A formatted Note is over one million characters.')
   return {
     title: heading || fallback,
     body,
