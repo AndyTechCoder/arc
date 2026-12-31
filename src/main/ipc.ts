@@ -101,6 +101,7 @@ import {
 } from './sessions'
 import { spelling } from './spelling'
 import { spellingSource, switchArc } from './arcSwitch/coordinator'
+import { receipts } from './arcSwitch/receipts'
 import { openEasels } from './easelFiles'
 import {
   easelPicture,
@@ -239,6 +240,18 @@ export function serveIPC(
   const suggestions = new WeakMap<WindowContext, AbortController>()
   const handlers: Handlers = {
     spelling: (ctx, action) => spelling(ctx, action, spellingSource),
+    extensionSwitchSource: (ctx, { id, profileId }) => {
+      if (ctx.options.mode !== 'browser' || ctx.shared !== ctx.store || !/^[a-p]{32}$/.test(id)) return
+      // Only a local receipt can connect a missing package to the switch.
+      // Looking up a details page must never start a package download.
+      for (const report of receipts(ctx.library, ctx.store.data)) {
+        const extension = report.profiles
+          .find((p) => p.id === profileId)
+          ?.extensions.find((e) => e.id === id)
+        if (extension) return { ticket: report.id, name: extension.name }
+      }
+      return undefined
+    },
     switchArc: (ctx, action) =>
       switchArc(
         ctx,

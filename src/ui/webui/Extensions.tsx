@@ -4,7 +4,7 @@ import { Globe, Keyboard, Puzzle, Store } from 'lucide-react'
 import type { Page, Profile } from '../../shared/types'
 import type { ExtensionInfo } from '../../shared/bridge'
 import { extensionsURL } from '../../shared/webUI'
-import { current, get, useUI } from '../store'
+import { current, get, useUI, present, request } from '../store'
 import { guestAction, openURL, openWebUI } from '../browser/navigation'
 import { useExtensions } from '../browser/Utility'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
@@ -29,6 +29,55 @@ export function ExtensionsPage(props: Props) {
     )
   return <Manager key={profile.id} {...props} profile={profile} />
 }
+function MissingExtension({ id, profile, back }: { id: string; profile: Profile; back: () => void }) {
+  const [source, found] = useState<{ name: string; ticket: string } | null>()
+  useEffect(() => {
+    let live = true
+    void request('extensionSwitchSource', { profileId: profile.id, id })
+      .then((result) => {
+        if (live) found(result ?? null)
+      })
+      .catch(() => {
+        if (live) found(null)
+      })
+    return () => {
+      live = false
+    }
+  }, [id, profile.id])
+  if (source === undefined) return null
+  return (
+    <div className="ws-none ex-missing">
+      {source ? (
+        <>
+          <Puzzle size={32} aria-hidden />
+          <h2>
+            <bdi>{source.name}</bdi>
+          </h2>
+          <p>
+            This extension was in Arc. It isn’t installed in <bdi>{profile.name}</bdi>.
+          </p>
+          <button
+            className="ws-button main"
+            onClick={() =>
+              present({
+                kind: 'switchArc',
+                extension: { id, profileId: profile.id, ticket: source.ticket },
+              })
+            }
+          >
+            View in saved switch
+          </button>
+        </>
+      ) : (
+        <p>Extension not found in this Profile.</p>
+      )}
+      <button className="ws-button" onClick={back}>
+        Back to extensions
+      </button>
+    </div>
+  )
+}
+
 function Manager({ page, view, profile }: Props & { profile: Profile }) {
   const { items, run, busy, error } = useExtensions(profile.id, true, true)
   const [dialog, ask] = useState<ExtensionInfo | 'pack'>()
@@ -210,12 +259,7 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
                 <ExtensionDetails {...shared} key={item.id} item={item} />
               ) : (
                 !busy && (
-                  <div className="ws-none">
-                    <p>Extension not found in this Profile.</p>
-                    <button className="ws-button" onClick={() => go('list')}>
-                      Back to extensions
-                    </button>
-                  </div>
+                  <MissingExtension key={view} id={view} profile={profile} back={() => go('list')} />
                 )
               )
             ) : !filtered.length ? (

@@ -16,6 +16,7 @@ type Installed = Pick<ExtensionInfo, 'name' | 'disabled' | 'searchOverride'> & {
 }
 
 type Props = {
+  target?: string
   ticket: string
   profile: SwitchDestination
   busy: boolean
@@ -25,7 +26,16 @@ type Props = {
   inform: (value: string, extension?: string) => void
 }
 
-export function ReviewExtensions({ ticket, profile, busy, working, warn, notice, inform }: Props) {
+export function ReviewExtensions({
+  target,
+  ticket,
+  profile,
+  busy,
+  working,
+  warn,
+  notice,
+  inform,
+}: Props) {
   const { id, extensions } = profile
   const [installed, mark] = useState<Record<string, Installed>>({})
   const controlling = useUI((s) => s.data.profiles.find((p) => p.id === id)?.extensionSearch?.id)
@@ -359,6 +369,8 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, notice,
           <div
             key={item}
             className="switch-extension-row"
+            data-extension-target={target === e.id || undefined}
+            tabIndex={target === e.id ? -1 : undefined}
             ref={notice.extension === e.id ? changedRow : undefined}
           >
             {selectable ? (

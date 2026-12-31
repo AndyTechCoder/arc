@@ -2394,7 +2394,8 @@
 }
 .web-settings .ws-rule-menu button {
   display: block;
-  padding: 0 24px;
+  padding: 0 12px 0 24px;
+  white-space: nowrap;
   width: 100%;
   height: 36px;
   text-align: left;

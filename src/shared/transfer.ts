@@ -55,7 +55,13 @@ import {
 } from './workspace'
 
 import type { ArcDocumentLink, GitHubFilters } from './types'
-import { switchLocalPage, switchDocument, switchPageName, switchWelcomePage } from './arcLocalPage'
+import {
+  switchLocalPage,
+  switchDocument,
+  switchPageName,
+  switchWelcomePage,
+  type ExtensionPageTarget,
+} from './arcLocalPage'
 import {
   bookmarkLimit,
   bookmarkKey,
@@ -101,6 +107,7 @@ export type ImportItem =
       pages: (Bookmark & {
         muted?: boolean
         document?: ArcDocumentLink
+        extensionPage?: ExtensionPageTarget
         pane?: PaneLabel
         referrer?: string
       })[]
@@ -165,7 +172,7 @@ class Reader {
   }
   link(raw: unknown, label: unknown, switchDetails = false): ImportItem | undefined {
     const value = string(raw).trim()
-    const local = switchDetails && switchLocalPage(value)
+    const local = switchDetails && switchLocalPage(value, 'stage')
     if (local) {
       this.reserveDocument()
       return { type: 'tab', pages: [local] }

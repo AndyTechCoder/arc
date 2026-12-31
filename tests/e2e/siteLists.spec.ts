@@ -124,6 +124,18 @@ test('Protocol handlers use the page menu, group email and web calendar provider
     await expect(assign).toBeFocused()
     await expect(actions).toHaveCSS('width', '128px')
     await expect(actions).toHaveCSS('height', '88px')
+    // At 13 px the Mac font can put "default" on a second line while
+    // the menu itself still measures exactly 128 × 88.
+    expect(
+      await assign.evaluate((button) => {
+        const range = document.createRange()
+        range.selectNodeContents(button)
+        return (
+          range.getClientRects().length === 1 &&
+          range.getBoundingClientRect().right <= button.getBoundingClientRect().right - 10
+        )
+      }),
+    ).toBe(true)
     await web.screenshot({ path: info.outputPath('site-protocol.png'), animations: 'disabled' })
     const layout = await web.evaluate((el) => {
       const top = el.getBoundingClientRect().top,

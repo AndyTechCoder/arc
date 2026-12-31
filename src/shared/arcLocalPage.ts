@@ -3,10 +3,21 @@ import { dict, string, unwrap, type Dict } from './arcFormat'
 import { windowSidebar } from './arcContainers'
 import { documentSource } from './documentLinks'
 import { importedFilename, importedPDFPage, importedMediaTime } from './localFile'
-import { webDocumentURL, webUIEntry } from './webUI'
+import { extensionView, extensionsURL, webDocumentURL, webUIEntry } from './webUI'
 import { uid } from './workspace'
 
-export type ArcLocalPage = { url: string; title: string; document?: ArcDocumentLink }
+export type ExtensionPageTarget = { id: string; permissions: boolean }
+export type ArcLocalPage = {
+  url: string
+  title: string
+  document?: ArcDocumentLink
+  extensionPage?: ExtensionPageTarget
+}
+
+export function extensionPageURL(target: ExtensionPageTarget, ids?: ReadonlySet<string>) {
+  if (!ids?.has(target.id) || !/^[a-p]{32}$/.test(target.id)) return extensionsURL()
+  return extensionsURL(target.id) + (target.permissions ? '#permissions' : '')
+}
 
 function tourPage(): ArcLocalPage {
   return { url: 'arc://welcome', title: 'Getting Started' }
@@ -28,10 +39,21 @@ export function switchWelcomePage(raw: unknown): ArcLocalPage | undefined {
 // Only the guided switch has a receiving Profile and owns the follow-up
 // picker. Never grant a path, restore an arbitrary arc:// URL or dispatch an
 // action from a sidebar or archive.
-export function switchLocalPage(address: string): ArcLocalPage | undefined {
+export function switchLocalPage(address: string, mode?: 'stage'): ArcLocalPage | undefined {
   if (address.length > 32_768 || /[\p{Cc}\p{Bidi_Control}]/u.test(address)) return
   if (/^arc:\/\/welcome\/?$/i.test(address)) return tourPage()
   const url = address.replace(/^chrome:/i, 'arc:')
+  if (mode === 'stage' && /^arc:\/\/extensions\/?\?/i.test(url)) {
+    // Keep an inert manager page until the destination Profile and
+    // selected categories are known. Use the same routes as the manager.
+    const id = extensionView(url)
+    if (id && /^[a-p]{32}$/.test(id))
+      return {
+        url: extensionsURL(),
+        title: 'Extensions',
+        extensionPage: { id, permissions: /#permissions$/i.test(url) },
+      }
+  }
   if (
     /^arc:\/\/(?:about|acknowledgements|bookmarks|chrome-urls|credits|history|password-manager|settings|version)(?:[/?]|$)/i.test(
       url,
@@ -74,12 +96,13 @@ export function switchDocument(data: Dict, name: string): ArcLocalPage {
 }
 
 export function switchPageName(
-  page: Pick<ArcLocalPage, 'url' | 'document'>,
+  page: Pick<ArcLocalPage, 'url' | 'document' | 'extensionPage'>,
   name?: string,
   source?: unknown,
 ) {
   // A raw address or generated tab label can contain the very search
   // terms removed above, or a folder ID belonging to the source Profile.
+  if (page.extensionPage && name?.toLowerCase().includes(page.extensionPage.id)) return
   if (
     !page.document &&
     page.url.startsWith('arc://') &&

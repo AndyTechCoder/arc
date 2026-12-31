@@ -666,3 +666,17 @@
 .ex-site-item small {
   display: block;
 }
+
+.ex-missing {
+  padding: 0 20px;
+  max-width: 440px;
+  overflow-wrap: anywhere;
+  color: var(--ex-secondary);
+}
+.ex-missing > svg {
+  margin: 0 auto 16px;
+  display: block;
+}
+.ex-missing .ws-button + .ws-button {
+  margin-top: 12px;
+}

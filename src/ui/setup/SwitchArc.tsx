@@ -83,7 +83,7 @@ import { ReviewExtensions } from './ReviewExtensions'
 import { archivePeriod, locate } from '../../shared/workspace'
 import { focusSpace } from '../browser/navigation'
 import { showArticles } from '../browser/articles'
-import { dismiss, get, isMac, present, request, useUI } from '../store'
+import { dismiss, get, isMac, present, request, useUI, type Panel } from '../store'
 import { chooseCollection, saveCollection } from '../tools/importEasels'
 import type { ImportedEasels } from '../../shared/easelArchive'
 import { mediaTimeLabel } from '../../shared/localFile'
@@ -1091,7 +1091,10 @@ function checkingFiles(progress?: DownloadCheck) {
   )
 }
 
+type ExtensionReview = Extract<Panel, { kind: 'switchArc' }>['extension']
+
 function Receipt({
+  extension,
   report,
   openReading,
   review,
@@ -1102,6 +1105,7 @@ function Receipt({
   initialProfile,
   summary,
 }: {
+  extension?: ExtensionReview
   report: SwitchReport
   openReading: (profileId: string) => void
   review: (value: EaselReview, profileId: string) => void
@@ -1613,6 +1617,9 @@ function Receipt({
             )
           })}
           <ReviewExtensions
+            target={
+              extension?.ticket === report.id && extension.profileId === p.id ? extension.id : undefined
+            }
             ticket={report.id}
             profile={p}
             busy={busy}
@@ -1654,8 +1661,8 @@ const switchHeadings: Partial<Record<Step, string>> = {
   easels: 'Choose where to save your Easels',
 }
 
-export function SwitchArc() {
-  const [step, show] = useState<Step>('welcome')
+export function SwitchArc({ extension }: { extension?: ExtensionReview } = {}) {
+  const [step, show] = useState<Step>(extension ? 'done' : 'welcome')
   const [backup, setBackup] = useState(false)
   const [boostCache, includeBoosts] = useState(true)
   const [progress, track] = useState<SwitchProgress>()
@@ -1685,7 +1692,7 @@ export function SwitchArc() {
   const [notes, setNotes] = useState<ReviewedNotes>()
   const pendingNotes = useRef<string>(undefined)
   const [files, setFiles] = useState<ReviewedFiles | ReviewedDocuments>()
-  const [lastProfile, setLastProfile] = useState<string>()
+  const [lastProfile, setLastProfile] = useState<string | undefined>(extension?.profileId)
   const checkingFiles = useRef<() => void>(undefined)
   function releaseFiles() {
     checkingFiles.current?.()
@@ -1838,12 +1845,24 @@ export function SwitchArc() {
     let active = true
     void request('switchArc', { op: 'report' })
       .then((result) => {
-        if (active && result.stage === 'done') {
-          finish((current) => current ?? result.report)
-          listReports((current) => (current.length ? current : (result.reports ?? [result.report])))
-        }
+        if (!active) return
+        const reports = result.stage === 'done' ? (result.reports ?? [result.report]) : []
+        if (extension) {
+          const selected = reports.find(
+            (r) =>
+              r.id === extension.ticket &&
+              r.profiles.some(
+                (p) => p.id === extension.profileId && p.extensions.some((e) => e.id === extension.id),
+              ),
+          )
+          if (!selected) return back('This extension is no longer in your saved switches.')
+          finish(selected)
+        } else if (result.stage === 'done') finish((current) => current ?? result.report)
+        listReports((current) => (current.length ? current : reports))
       })
-      .catch(() => {})
+      .catch(() => {
+        if (active && extension) back('Couldn’t open this saved switch.')
+      })
     const off = window.arc.on('switchProgress', (p) => {
       if (p.ticket === pending.current) track(p)
     })
@@ -1861,6 +1880,17 @@ export function SwitchArc() {
     body.current?.scrollTo(0, 0)
     body.current?.focus({ preventScroll: true })
   }, [step])
+  const positioned = useRef(false)
+  useEffect(() => {
+    if (!extension || positioned.current || step !== 'done' || report?.id !== extension.ticket) return
+    const row = body.current?.querySelector<HTMLElement>('[data-extension-target]')
+    const section = row?.closest('details')
+    if (!row || !section) return
+    positioned.current = true
+    section.open = true
+    row.focus({ preventScroll: true })
+    row.scrollIntoView({ block: 'center' })
+  }, [extension, step, report?.id])
   function back(message = '') {
     release()
     track(undefined)
@@ -2017,6 +2047,7 @@ export function SwitchArc() {
         role={heading ? 'group' : undefined}
         aria-labelledby={heading ? 'switch-heading' : undefined}
       >
+        {step === 'done' && !report && extension && <p role="status">Opening saved switch…</p>}
         {step === 'welcome' && (
           <>
             <div className="switch-center">
@@ -2295,6 +2326,7 @@ export function SwitchArc() {
         )}
         {step === 'done' && report && (
           <Receipt
+            extension={extension}
             key={report.id}
             report={report}
             openReading={(profileId) => {

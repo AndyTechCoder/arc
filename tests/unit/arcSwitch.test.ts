@@ -37,6 +37,7 @@ import {
   addLocalFileLinks,
   addBookmarkManagerPages,
   addBrowserPages,
+  addExtensionPages,
   addWindowSidebars,
   addWindowVisits,
   littleSnapshot,
@@ -7694,4 +7695,77 @@ test('switch names are limited to clean, selected Profiles from the current scan
     () => prepareSwitch(plan, { ...choice, profiles: [a.id], copyNames: { [b.id]: 'Excluded' } }),
     /names of the new Profiles/,
   )
+})
+
+test('Switch resolves extension settings only for the selected source Profile and category', (t) => {
+  const f = fixture(t)
+  addExtensionPages(f.root)
+  const initial = f.hash()
+  const plan = f.read()
+  const restore = (include: boolean) => {
+    const { data, report } = prepareSwitch(plan, {
+      ...f.choice,
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: f.choice.categories.filter((c) => include || c !== 'extensions'),
+      archiveTargets: undefined,
+    })
+    validateWorkspace(data)
+    const tabs = Object.values(data.items).filter((t) => t.kind === 'tab')
+    const managers = tabs.filter((t) => t.pages.some((p) => p.url.startsWith('arc://extensions')))
+    assert.equal(managers.length, 6)
+    const root = 'arc://extensions'
+    const view = (id: string) => (include ? root + '/?id=' + id : root)
+    const permissions = include ? view(arcAddon) + '#permissions' : root
+    const pin = managers.find((t) => t.name === 'Clipper permissions')!.pages[0]
+    assert.equal(pin.url, permissions)
+    assert.equal(pin.home?.url, permissions)
+    assert.equal(pin.title, 'Extensions')
+    assert.equal(managers.find((t) => t.name === 'Clipper setup')!.pages[0].url, view(arcAddon))
+    assert.equal(managers.find((t) => t.name === 'Side by side')!.pages[1].url, root)
+    const split = managers.find((t) => t.name === 'Review clipper')!
+    assert.equal(split.pages.length, 2)
+    assert.equal(split.activePage, split.pages[1].id)
+    assert.equal(split.pages[1].pane?.name, 'Details pane')
+    assert.equal(split.pages[1].url, view(arcAddon))
+    assert.equal(split.pages[1].home?.url, view(arcAddon))
+    const other = managers.filter((t) => t.pages.length === 1 && !t.name)
+    assert.equal(other.length, 2)
+    assert.ok(other.every((t) => t.pages[0].url === root && t.pages[0].home?.url === root))
+    const archive = data.archive.map((row) => row.tab.pages[0].url)
+    assert.deepEqual(
+      archive.sort(),
+      include ? [root, permissions, view('b'.repeat(32))].sort() : [root, root],
+    )
+    assert.doesNotMatch(JSON.stringify(data), /chrome:\/\/extensions|extensionPage|install=1|o{32}/)
+    if (!include) {
+      assert.ok(report.profiles.every((p) => !p.extensions.length))
+      assert.doesNotMatch(JSON.stringify(data), new RegExp(arcAddon + '|b{32}'))
+    }
+  }
+  restore(false)
+  restore(true)
+  restore(false)
+  const studio = plan.preview.profiles.find((p) => p.name === 'Studio')!
+  const manual = prepareSwitch(plan, {
+    ...f.choice,
+    ticket: plan.preview.ticket,
+    profiles: [studio.id],
+    archiveTargets: plan.preview.archiveGroups.map(() => studio.spaces[0].id),
+  })
+  assert.equal(
+    manual.data.archive.find((t) => t.reason === 'little')!.tab.pages[0].url,
+    'arc://extensions',
+  )
+  for (const raw of [
+    '#settings',
+    '#permissions?install=1',
+    '&id=' + arcAddon,
+    '&enable=1',
+    '%00',
+    '\n',
+  ]) {
+    assert.equal(switchLocalPage('chrome://extensions/?id=' + arcAddon + raw, 'stage'), undefined)
+  }
+  assert.deepEqual(f.hash(), initial)
 })
