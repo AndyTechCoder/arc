@@ -7,7 +7,7 @@ import { grantActiveTab } from './extensionTabAccess'
 import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
 import { allowsPanel, PanelPreferences, panelId, panelObject } from './extensionPanelOptions'
 import { ExtensionPanelView } from './extensionPanelView'
-import type { LibraryDB } from './storage'
+import type { LibraryDB, WorkspaceStore } from './storage'
 import { fromGuest, send, whenDestroyed, whenMoved, windows, type WindowContext } from './windows'
 
 type View = ExtensionPanelView
@@ -50,6 +50,7 @@ class Panels {
     private ses: Session,
     private profile: string,
     private library: LibraryDB,
+    private store: WorkspaceStore,
   ) {
     this.actionKey = 'panel-action-' + profile
     whenExtensionUnloads(ses, ({ id }) => this.reset(id))
@@ -299,7 +300,10 @@ class Panels {
       run: (ext: Extension, options: PanelPreferences, arg: unknown) => unknown,
     ) =>
       addExtensionMethod(this.ses, 'sidePanel.' + name, (ext, arg) => run(ext, this.settings(ext), arg))
-    method('getLayout', () => ({ side: 'right' }))
+    method('getLayout', () => {
+      const owner = this.store.data.profiles.find((p) => p.id === this.profile)
+      return { side: owner?.sidePanelRight === false ? 'left' : 'right' }
+    })
     method('getOptions', (_ext, pref, arg) => {
       const tabId = panelId(panelObject(arg).tabId)
       if (tabId !== undefined) this.tab(tabId)
@@ -346,8 +350,13 @@ class Panels {
   }
 }
 
-export function bindExtensionPanels(ses: Session, library: LibraryDB, profileId: string) {
-  const panels = new Panels(ses, profileId, library)
+export function bindExtensionPanels(
+  ses: Session,
+  library: LibraryDB,
+  profileId: string,
+  store: WorkspaceStore,
+) {
+  const panels = new Panels(ses, profileId, library, store)
   controllers.set(ses, panels)
   panels.bind()
 }
@@ -363,7 +372,9 @@ export function controlExtensionPanel(ctx: WindowContext, input: ExtensionPanelR
     case 'layout':
       if (!Number.isFinite(input.width) || input.width < 0 || typeof input.covered !== 'boolean')
         return false
-      view.layout({ width: input.width, covered: input.covered })
+      if (input.left !== undefined && (!Number.isSafeInteger(input.left) || input.left < 10))
+        return false
+      view.layout({ width: input.width, covered: input.covered, left: input.left })
       break
     case 'hide':
       view.layout()

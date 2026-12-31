@@ -9,7 +9,7 @@ import { watchExtensionView } from './extensionViews'
 import { handleExtensionKey } from './menus'
 import { sheetActive } from './sheets'
 
-type Frame = { width: number; covered: boolean }
+type Frame = { width: number; covered: boolean; left?: number }
 type Options = {
   ctx: WindowContext
   profileId: string
@@ -140,6 +140,7 @@ export class ExtensionPanelView {
     if (this.disposed) return
     this.visible = true
     this.focusPending = focus
+    this.heading.layered = !!foreground(this.options.ctx.window)
     send(this.options.ctx, 'extensionPanel', this.heading)
     this.apply()
   }
@@ -184,7 +185,12 @@ export class ExtensionPanelView {
         else root.addChildView(this.clip)
       }
     }
-    this.clip.setBounds({ x: bounds.width - 10 - width, y: 10, width, height })
+    // A docked sidebar occupies the leading edge. A floating sidebar
+    // overlays it. Keep a stale measurement inside the content area
+    // until the renderer reports the next window size.
+    const right = bounds.width - 10 - width
+    const x = frame.left === undefined ? right : Math.min(frame.left, right - 252)
+    this.clip.setBounds({ x, y: 10, width, height })
     this.view.setBounds({ x: 0, y: panelTop, width, height: height - panelTop })
     this.clip.setVisible(true)
     if (frame.covered && page.isFocused()) focusChild(win, win.webContents)

@@ -256,6 +256,7 @@ export interface Profile {
   focusHighlight?: boolean
   tabsToLinks?: boolean
   splitViewDragAndDrop?: boolean
+  sidePanelRight?: boolean
   translation?: import('./languages').TranslationRules
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean

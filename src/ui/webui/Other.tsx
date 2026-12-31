@@ -392,6 +392,21 @@ export function Other(props: SectionProps) {
             </select>
           </Row>
           <Jump label="Customize the current Space" action={() => execute('theme')} />
+          <Row label="Side panel position">
+            <select
+              aria-label="Side panel position"
+              value={p.sidePanelRight === false ? 'left' : 'right'}
+              onChange={(e) => {
+                const right = e.currentTarget.value === 'right'
+                editProfile(p.id, (profile) => {
+                  profile.sidePanelRight = right
+                })
+              }}
+            >
+              <option value="left">Left</option>
+              <option value="right">Right</option>
+            </select>
+          </Row>
           <Setting label="Show full URL when Toolbar is enabled" name="fullURL" />
           <Setting label="Allow websites to get your theme data" name="shareTheme" />
           <Jump label="Zoom levels" action={() => go('content/zoomLevels')} />

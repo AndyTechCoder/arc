@@ -1,3 +1,4 @@
+import { windowCutout } from './windowMaterial'
 import { pageLayer, type PageCommand } from './pageLayer'
 import type { PageKey, PageLocation, PageState } from '../../shared/nativePage'
 import { get, request, subscribe } from '../store'
@@ -14,35 +15,10 @@ export function nativeBoost(
 ) {
   return commands.get(view)?.({ op, value, origin })
 }
-// Keep the material cut out even while the website is in front. Moving
-// the controls above it then needs no intervening opaque compositor frame.
-const holes = new Map<HTMLElement, string>()
 function backdrop(view: HTMLElement, bounds?: PageLocation) {
-  const app = document.querySelector<HTMLElement>('.app')
-  if (!app) return
   view.toggleAttribute('data-under', !!bounds?.underneath)
-  if (!bounds?.visible || bounds.blank || (bounds.covered && !bounds.topOverlay)) {
-    if (!holes.delete(view)) return
-    delete view.dataset.surface
-  } else {
-    const { x, y, width, height, radius: r, flatTop } = bounds
-    const a = flatTop ? 0 : r
-    const right = x + width,
-      bottom = y + height
-    holes.set(
-      view,
-      `M${x + a} ${y} H${right - a} Q${right} ${y} ${right} ${y + a} V${bottom - r} Q${right} ${bottom} ${right - r} ${bottom} H${x + r} Q${x} ${bottom} ${x} ${bottom - r} V${y + a} Q${x} ${y} ${x + a} ${y} Z`,
-    )
-    view.dataset.surface = ''
-  }
-  if (!holes.size) {
-    app.style.removeProperty('--window-cutouts')
-    app.removeAttribute('data-under')
-    return
-  }
-  const path = `M0 0H${innerWidth} V${innerHeight} H0Z ` + [...holes.values()].join(' ')
-  app.style.setProperty('--window-cutouts', 'path(evenodd,"' + path + '")')
-  app.setAttribute('data-under', '')
+  const open = bounds?.visible && !bounds.blank && (!bounds.covered || bounds.topOverlay)
+  windowCutout(view, open ? bounds : undefined)
 }
 export function mountPage(view: Electron.WebviewTag, key: PageKey) {
   const send = (cmd: PageCommand) => request('nativePage', { ...key, ...cmd })

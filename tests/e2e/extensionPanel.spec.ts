@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { test, expect, mod, type Desktop } from './browser'
 import { focusNativeWindow, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
-import { captureNative } from './windowCapture'
+import { captureNative, windowPixel } from './windowCapture'
 
 async function panelFixture(
   d: Desktop,
@@ -745,4 +745,107 @@ test('the first shortcut in a focused extension side panel reaches its command o
   await expect
     .poll(() => d.guest('document.hasFocus() && document.activeElement?.tagName === "INPUT"'))
     .toBe(true)
+})
+
+test('side panel position follows its Profile, keeps the live panel and tracks the sidebar and divider', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  const { options, read, type, panel, run } = await panelFixture(d, { profiles: true })
+  const p = d.page
+  const side = () =>
+    options.evaluate(async () => (await Reflect.get(chrome.sidePanel, 'getLayout')()).side)
+  await options.evaluate(() => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
+  const popup = await d.app.browserWindow(options)
+  await popup.evaluate((win) => win.hide())
+  await popup.dispose()
+  await focusNativeWindow(d, p)
+  await run()
+  await expect(panel).toBeVisible()
+  await expect.poll(() => read()).toMatchObject({ width: 360 })
+  const initial = await read()
+  await type('A panel draft')
+  await d.open('arc://settings/appearance')
+  await p.getByRole('button', { name: 'More Appearance settings' }).click()
+  const position = p.getByRole('combobox', { name: 'Side panel position', exact: true })
+  await expect(position).toHaveValue('right')
+  await position.selectOption('left')
+  await expect.poll(side).toBe('left')
+  await expect.poll(() => read()).toMatchObject({ id: initial!.id, text: 'A panel draft' })
+  const win = await d.app.browserWindow(p)
+  try {
+    const native = () =>
+      win.evaluate((w: Electron.BrowserWindow) => {
+        const views = w.contentView.children
+        const slot = views.find(
+          (v) =>
+            v.getVisible() &&
+            v.children.some(
+              (child) =>
+                'webContents' in child &&
+                (child as Electron.WebContentsView).webContents.getURL().endsWith('/panel.html'),
+            ),
+        )
+        return slot?.getBounds()
+      })
+    async function checkLeft() {
+      const rail = p.locator('.sidebar')
+      const start = (await p.locator('.app').evaluate((app) => app.classList.contains('sidebar-hidden')))
+        ? 10
+        : await rail.evaluate((node) => (node as HTMLElement).offsetWidth)
+      await expect.poll(async () => (await panel.boundingBox())?.x).toBe(start)
+      const width = (await panel.boundingBox())!.width
+      await expect.poll(native).toMatchObject({ x: start, width })
+      await expect
+        .poll(async () => (await p.locator('.panes').boundingBox())?.x)
+        .toBe(start + width + 10)
+      await expect.poll(() => read()).toMatchObject({ width, text: 'A panel draft', id: initial!.id })
+    }
+    await checkLeft()
+    await captureNative(win, info.outputPath('extension-left.png'), true)
+    const railGrip = p.getByRole('separator', { name: 'Resize Sidebar' })
+    await railGrip.press('Shift+ArrowRight')
+    await checkLeft()
+    await railGrip.press('Shift+ArrowLeft')
+    await checkLeft()
+    const grip = panel.getByRole('separator')
+    await grip.press('ArrowRight')
+    await expect.poll(() => read()).toMatchObject({ width: 370 })
+    const rect = (await grip.boundingBox())!
+    await p.mouse.move(rect.x + 5, rect.y + 80)
+    await p.mouse.down()
+    await p.mouse.move(rect.x - 25, rect.y + 80, { steps: 5 })
+    await p.mouse.up()
+    await expect.poll(() => read()).toMatchObject({ width: 340 })
+    await checkLeft()
+    await p.keyboard.press(mod + '+s')
+    await expect(p.locator('.app.sidebar-hidden')).toHaveCount(1)
+    await checkLeft()
+    await p.evaluate(() => window.arc.request('command', { id: 'reveal' }))
+    await expect(p.locator('.app.edge')).toHaveCount(1)
+    await p.locator('.sidebar').hover({ position: { x: 90, y: 24 } })
+    // The part outside the floating sidebar must still show the white
+    // extension document, not the underlying purple Space background.
+    if (process.env.ARC_NATIVE_PAGES !== '0') {
+      await expect(panel).toHaveAttribute('data-surface', '')
+      await expect.poll(async () => Math.min(...(await windowPixel(d, 312, 320)))).toBeGreaterThan(245)
+    }
+    await captureNative(win, info.outputPath('extension-floating.png'), true)
+    await p.mouse.move(735, 160)
+    await expect(p.locator('.app.edge')).toHaveCount(0)
+    await checkLeft()
+    await p.keyboard.press(mod + '+s')
+    await expect(p.locator('.app.sidebar-hidden')).toHaveCount(0)
+    await checkLeft()
+    const [personal, studio] = (await d.snapshot()).profiles
+    expect(personal.sidePanelRight).toBe(false)
+    expect(studio.sidePanelRight).toBeUndefined()
+    await position.selectOption('right')
+    await expect.poll(side).toBe('right')
+    const right = await p.evaluate(() => innerWidth - 340 - 10)
+    await expect.poll(native).toMatchObject({ x: right, width: 340 })
+    await expect.poll(() => read()).toMatchObject({ id: initial!.id, text: 'A panel draft' })
+  } finally {
+    await win.dispose()
+  }
 })

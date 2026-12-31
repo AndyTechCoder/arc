@@ -217,3 +217,42 @@ test('Reading List opens one background tab or a split without replacing the act
     panel.getByRole('list', { name: 'Unread' }).getByRole('button', { name: 'Italian Gardens' }),
   ).toBeVisible()
 })
+
+test('Reading List restores the selected panel side after restart and leaves other Profiles on the right', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  await d.open('arc://settings/appearance')
+  await expect(d.page.locator('.web-settings:visible')).toHaveAttribute('data-route', 'appearance')
+  await d.page.keyboard.press(mod + '+s')
+  const search = d.page.getByRole('textbox', { name: 'Search settings' })
+  await search.fill('Side panel position')
+  await d.page.getByRole('button', { name: 'More Appearance settings' }).click()
+  const position = d.page.getByRole('combobox', { name: 'Side panel position' })
+  await position.selectOption('left')
+  await d.page.keyboard.press(mod + '+s')
+  await expect(d.page.locator('.app.sidebar-hidden')).toHaveCount(0)
+  await expect.poll(async () => (await d.snapshot()).profiles[0].sidePanelRight).toBe(false)
+  await d.restart()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = (await d.guest('innerWidth')) as number
+  await articleCommand(d, 'Reading List', true)
+  const p = d.page
+  const side = p.getByRole('complementary', { name: 'Reading List side panel' })
+  await expect(side).toHaveAttribute('data-side', 'left')
+  const grip = side.getByRole('separator')
+  await grip.press('Shift+ArrowLeft')
+  await expect(grip).toHaveAttribute('aria-valuenow', '320')
+  await expect.poll(() => d.guest('innerWidth')).toBe(before - 330)
+  await side.getByRole('button', { name: 'Add current tab' }).click()
+  await expect(side.getByRole('button', { name: 'Hotel de Russie' })).toBeVisible()
+  await d.snap(info.outputPath('reading-left.png'))
+  await p.evaluate(() => window.arc.request('command', { id: 'space:2' }))
+  await expect(side).toHaveCount(0)
+  await articleCommand(d)
+  await expect(side).toHaveAttribute('data-side', 'right')
+  await expect(side.getByText("You'll find your reading list here")).toBeVisible()
+  await expect(grip).toHaveAttribute('aria-valuenow', '320')
+})

@@ -2303,6 +2303,7 @@ test('Switch reads Chromium Appearance choices within the source Profile and hon
   prefs.intl = { ...prefs.intl, charset_default: 'SJIS' }
   prefs.disable_3d_apis = true
   prefs.browser.split_view_drag_and_drop_enabled = false
+  prefs.side_panel = { is_right_aligned: false, alignment_overrides: { Other: true } }
   writeFileSync(path, JSON.stringify(prefs))
   const before = f.hash()
   const plan = f.read()
@@ -2320,6 +2321,8 @@ test('Switch reads Chromium Appearance choices within the source Profile and hon
   assert.equal(home.defaultEncoding, undefined)
   assert.equal(home.disableWebGL, undefined)
   assert.equal(studio.splitViewDragAndDrop, false)
+  assert.equal(studio.sidePanelRight, false)
+  assert.equal(home.sidePanelRight, undefined)
   assert.equal(home.tabsToLinks, undefined)
   assert.equal(home.splitViewDragAndDrop, undefined)
   assert.ok(plan.preview.settings.includes('Warn before quitting · On'))
@@ -2328,9 +2331,11 @@ test('Switch reads Chromium Appearance choices within the source Profile and hon
   assert.equal(plain.data.profiles[1].defaultEncoding, undefined)
   assert.equal(plain.data.profiles[1].disableWebGL, undefined)
   assert.equal(plain.data.profiles[1].splitViewDragAndDrop, undefined)
+  assert.equal(plain.data.profiles[1].sidePanelRight, undefined)
   assert.deepEqual(f.hash(), before)
   prefs.webkit.webprefs.tabs_to_links = 'false'
   prefs.browser.split_view_drag_and_drop_enabled = 1
+  prefs.side_panel.is_right_aligned = 'false'
   writeFileSync(path, JSON.stringify(prefs))
   writeFileSync(
     join(f.root, 'company.thebrowser.Browser.plist'),
@@ -2339,6 +2344,10 @@ test('Switch reads Chromium Appearance choices within the source Profile and hon
   const again = f.read()
   assert.equal(again.profiles[1].profile.changes.tabsToLinks, undefined)
   assert.equal(again.profiles[1].profile.changes.splitViewDragAndDrop, undefined)
+  assert.equal(again.profiles[1].profile.changes.sidePanelRight, undefined)
+  prefs.side_panel.is_right_aligned = true
+  writeFileSync(path, JSON.stringify(prefs))
+  assert.equal(f.read().profiles[1].profile.changes.sidePanelRight, true)
   assert.ok(again.preview.settings.includes('Warn before quitting · Off'))
 })
 

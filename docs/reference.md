@@ -5288,3 +5288,9 @@ In 111 frames of the [New Tab recording](https://github.com/crabrowser/cra/issue
 ### 0.155.0 · Signing back in from bookmarks
 
 The [switch checklist](switch-from-arc.md) is specific to Arc Rebuilt. When a switch copied bookmarks, you can review their HTTPS sites in the destination Profile without adding copies to the sidebar. The [browser checks](../tests/e2e/arcSwitch.spec.ts) change a bookmark during review, switch Profiles, and observe which homepages load after confirmation. The chooser skips page paths and never reads login state.
+
+### 0.156.0 · Side panel position
+
+Chromium’s [extension API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/side_panel/side_panel_service.cc#L360-L371) reads [side_panel.is_right_aligned](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h#L1217-L1223) for the current Profile. The switch copies only a Boolean. A missing value keeps the existing right edge. Arc’s separate preferred width still applies across Profiles. **More Appearance settings** holds the control, preserving the six rows in [Arc’s Mac Appearance screenshot](https://github.com/crabrowser/cra/issues/1768).
+
+The [live browser check](../tests/e2e/extensionPanel.spec.ts) changes sides with an unfinished draft, resizes both dividers and floats the sidebar over the document. The [window background](../src/ui/browser/windowMaterial.ts) leaves the panel’s document clear so its exposed portion stays visible when the browser controls come forward. The [Reading List check](../tests/e2e/readingList.spec.ts) verifies the side after a restart and in a second Profile.
