@@ -152,7 +152,7 @@ export interface GuestState {
   tabZoom?: import('../shared/extensionZoom').TabZoom
   autoDiscardable?: boolean
   initialURL: string
-  pendingVisit?: { url: string; kind: import('../shared/historyImport').VisitKind }
+  pendingVisit?: { url: string; kind: import('../shared/historyImport').VisitKind; redirects?: number }
   fileURL?: string
   guestId?: number
   blockedPopups?: number

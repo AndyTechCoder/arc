@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
+import { createServer as httpsServer } from 'node:https'
+import { testCertificate, trustLoopbackCertificate } from './certificate'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test, expect, mod, primary } from './browser'
@@ -284,5 +286,61 @@ test('rewriting the state of a single page keeps one visit until the address cha
   } finally {
     server.close()
     server.closeAllConnections()
+  }
+})
+
+test('only the first redirect can transfer typed credit through an HTTPS upgrade', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const tls = await testCertificate(d.profile)
+  await trustLoopbackCertificate(d, profileId, tls.cert)
+  const destination = httpsServer(tls, (req, res) => {
+    const label = req.url === '/terrace-chain' ? 'terrace-chain' : 'terrace-direct'
+    res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>' + label + '</title>')
+  })
+  await new Promise<void>((ok) => destination.listen(0, '127.0.0.1', ok))
+  const secure = 'https://127.0.0.1:' + (destination.address() as AddressInfo).port
+  // The HTTP entry and its final HTTPS upgrade have identical host and
+  // path. The second fixture visits another address between the two.
+  const server = createServer((req, res) => {
+    const target =
+      req.url === '/terrace-chain'
+        ? '/intermediate?step=terrace'
+        : req.url === '/intermediate?step=terrace'
+          ? secure + '/terrace-chain'
+          : secure + '/terrace-direct'
+    res.writeHead(302, { Location: target }).end()
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const counts = () =>
+      d.page.evaluate(
+        async (profileId) =>
+          (await window.arc.request('history', { profileId, query: 'terrace', ranked: true }))
+            .map(({ url, typedCount }) => [url, typedCount])
+            .sort(),
+        profileId,
+      )
+    for (const suffix of ['direct', 'chain']) {
+      const label = 'terrace-' + suffix
+      await d.open(origin + '/' + label)
+      await d.ready(label)
+    }
+    await expect.poll(counts).toEqual([
+      [secure + '/terrace-chain', 0],
+      [secure + '/terrace-direct', 1],
+    ])
+  } finally {
+    server.close()
+    server.closeAllConnections()
+    destination.close()
+    destination.closeAllConnections()
+    await d.app.evaluate(
+      ({ session }, id) => session.fromPartition('persist:arc-' + id).setCertificateVerifyProc(null),
+      profileId,
+    )
   }
 })

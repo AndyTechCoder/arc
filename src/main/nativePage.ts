@@ -168,6 +168,11 @@ class NativePage {
         isInPlace: e.isSameDocument,
       })
     })
+    g.on('did-redirect-navigation', (e) => {
+      // Only the hop count matters to History. Leave the address in Chromium.
+      if (e.isMainFrame && !e.isSameDocument)
+        this.notify('did-redirect-navigation', { isMainFrame: true }, false)
+    })
     g.on('did-navigate', (_, url, httpResponseCode) => {
       this.httpResponseCode = httpResponseCode
       this.documentVersion++
