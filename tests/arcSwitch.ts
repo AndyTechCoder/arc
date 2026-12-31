@@ -869,7 +869,7 @@ export function addActionUsage(root: string) {
     { frequency, executed: { maxSize: 15, elements: offsets.map((n) => sec + n) } },
   ]
   ranking.dataByProfile[1].typeTravelUsage = [
-    ...usage('viewDownloads', 37, 0, 123, 94.5),
+    ...usage('openDownloads', 37, 0, 123, 94.5),
     ...usage('viewHistory', 3, 10),
     ...usage('open:private-target', 100, 50),
   ]

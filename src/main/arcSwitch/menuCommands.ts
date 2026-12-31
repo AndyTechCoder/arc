@@ -86,3 +86,62 @@ const menuIDs = new Map(
 export function menuCommand(id: string) {
   return menuIDs.get(id) ?? id.replace(/^item([1-9])$/, 'index:$1').replace(/^space([1-9])$/, 'space:$1')
 }
+
+// A menu item can have both an arcTypeTravelID and an arcKeyBindingID.
+// The former belongs to command ranking only. In particular "copy" is the
+// document edit and "copyCurrentURL" is the address command. Keep those
+// distinct without remapping a shortcut or making an edit searchable
+// outside Actions.
+const actionIDs = new Map(
+  Object.entries({
+    manageExtensions: 'extensions',
+    welcomeToArc: 'help',
+    essentialKeyboardShortcuts: 'shortcuts',
+    resourcesReleaseNotes: 'releaseNotes',
+    contactTheTeam: 'contact',
+    visitHelpCenter: 'helpCenter',
+    exportArcNotes: 'exportNotes',
+    openTaskManager: 'taskManager',
+    revealArcData: 'revealData',
+    copyArcInfo: 'copyInfo',
+    editSpaceTheme: 'theme',
+    renameSpace: 'editSpace',
+    changeProfile: 'profile',
+    clearUnpinnedTabs: 'clearToday',
+    expandPinnedTabs: 'resetSpace',
+    openLibrary: 'library',
+    openDownloads: 'downloads',
+    viewEaselsAndNotes: 'documents',
+    viewScreenshotsAndCaptures: 'media',
+    viewBoosts: 'boosts',
+    aboutArc: 'about',
+    giftArcToAFriend: 'shareArc',
+    importFromAnotherBrowser: 'import',
+    checkForUpdates: 'checkUpdates',
+    privacyPolicy: 'privacy',
+    quitArc: 'quit',
+    blankWindow: 'blank',
+    newLittleBrowserWindow: 'little',
+    newBoost: 'boost',
+    editBoost: 'boost',
+    copy: 'copySelection',
+    copyCurrentURLAsMarkdown: 'markdown',
+    focusSidebar: 'revealCurrentTab',
+    expandPinnedSection: 'expandPins',
+    collapsePinnedSection: 'collapsePins',
+    clearCache: 'clearSiteCache',
+    expandSplitViewPane: 'expandPane',
+    actualSize: 'resetZoom',
+    togglefullscreen: 'fullscreen',
+    automaticMode: 'auto',
+    lightMode: 'light',
+    darkMode: 'dark',
+    devTools: 'devtools',
+    paste: 'pasteSelection',
+    cut: 'cutSelection',
+  }),
+)
+
+export function actionCommand(id: string) {
+  return actionIDs.get(id) ?? menuCommand(id)
+}

@@ -369,3 +369,56 @@ test('an action counter conflict keeps the local row and rolls back earlier rows
     db.close()
   }
 })
+
+test('Actions usage recognizes the menu’s own identifiers separately from keyboard bindings', () => {
+  const count = (id: string, frequency = 1) => [
+    { typeTravel: { _0: id } },
+    { frequency, executed: { maxSize: 15, elements: [1] } },
+  ]
+  const read = (...typeTravelUsage: unknown[]) =>
+    readCommandChoices(
+      JSON.stringify({
+        version: 2,
+        dataByProfile: { Default: { typeTravelUsage, queriesToSelectedArchetype: {} } },
+      }),
+      Date.now(),
+      { actions: true },
+    )
+  const plan = read(
+    ...count('copy', 4),
+    ...count('copyCurrentURL', 9),
+    ...count('copyCurrentURLAsMarkdown', 8),
+    ...count('openDownloads', 7),
+    ...count('viewEaselsAndNotes', 6),
+    ...count('expandPinnedTabs', 5),
+    ...count('expandPinnedSection', 4),
+    ...count('focusSidebar', 3),
+    ...count('revealTabInSidebar', 2),
+    ...count('automaticMode'),
+    ...count('quitArc'),
+    ...count('devTools'),
+    ...count('newLittleBrowserWindow'),
+    ...count('viewLibrary'),
+    ...count('openLibrary'),
+    ...count('updateChannel'),
+    ...count('paste'),
+    ...count('__proto__'),
+  )
+  assert.deepEqual(Object.fromEntries(plan.sources[0].actions!.map((a) => [a.id, a.uses])), {
+    copySelection: 4,
+    copy: 9,
+    markdown: 8,
+    downloads: 7,
+    documents: 6,
+    resetSpace: 5,
+    expandPins: 4,
+    revealCurrentTab: 3,
+    reveal: 2,
+    auto: 1,
+    quit: 1,
+    devtools: 1,
+    little: 1,
+  })
+  // Both spellings of Library are present. Neither wins by file order.
+  assert.equal(plan.skipped, 5)
+})
