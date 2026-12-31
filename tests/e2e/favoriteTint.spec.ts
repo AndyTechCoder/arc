@@ -82,7 +82,7 @@ for (const dark of [true, false]) {
       const colors = []
       for (const [i, id] of ids.entries()) {
         const tile = p.locator('.favorite[data-item="' + id + '"]')
-        await expect(tile).toHaveCSS('border-radius', '13px')
+        await expect(tile).toHaveCSS('corner-top-left-shape', 'superellipse(1.545)')
         await tile.click()
         await p.mouse.move(620, 300)
         await d.ready(names[i])
@@ -107,6 +107,10 @@ for (const dark of [true, false]) {
               return [buf[i + 2], buf[i + 1], buf[i]]
             }
             return {
+              scale,
+              curve: [sample(8, 0), sample(7, 1), sample(3, 3), sample(4, 3), sample(0, 12)].map(
+                (rgb) => rgb[0],
+              ),
               base: sample(b.width / 2, -4),
               above: sample(b.width / 2, -0.5),
               below: sample(b.width / 2, b.height + 0.25),
@@ -130,6 +134,16 @@ for (const dark of [true, false]) {
       if (dark) {
         const [video, mail, claude, git, other, star, custom] = colors
         close(video.base, [27, 27, 27])
+        // The red edge is nearly opaque. Compare fractional coverage
+        // against the upper-left of the Mac 47 pt sample, including the
+        // places where a circular corner and a continuous one disagree.
+        const coverage = video.scale === 2 ? [0, 200, 0, 241, 176] : [93, 230, 124, 252, 216]
+        const ink = coverage.map((alpha) =>
+          Math.round(video.base[0] + ((video.rim[0] - video.base[0]) * alpha) / 255),
+        )
+        expect(video.scale === 1 || video.scale === 2).toBe(true)
+        for (const [index, value] of video.curve.entries())
+          expect(Math.abs(value - ink[index]), 'Favorite edge sample ' + index).toBeLessThanOrEqual(12)
         close(video.fill, [154, 128, 129])
         close(video.rim, [255, 106, 108], 8)
         close(video.top, [255, 123, 125], 8)

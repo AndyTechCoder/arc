@@ -113,7 +113,7 @@ test('the selected dark row loses its highlight and desktop translucency on blur
       }
     })
   const active = { fill: 'rgba(255, 255, 255, 0.2)', shadow: 'none', opacity: 0.89 }
-  const favorite = page.locator('.favorite').first()
+  const favorite = page.locator('.favorite .favorite-surface').first()
   await page.mouse.move(540, 300)
   await expect.poll(read).toEqual(active)
   await expect(favorite).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.094)')

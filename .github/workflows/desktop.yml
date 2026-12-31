@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac picture-only Easels and assigning several Notes exports to Profiles, navigation and saved history
+      - name: Verify favorite tile coverage and replay the folder and frame menu checks on a fresh Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts easelArchive.spec.ts extensionNavigation.spec.ts extensionHistory.spec.ts -g 'Switch reconnects an Easel saved as a picture|PNG and JPEG Easels|Switch routes several individual Easels|Switch previews an Easels|Switch can replace, remove|Finder can ZIP individual|single exported HTML board|Switch assigns several Notes ZIPs|Switch includes exported Notes|Switch combines a Notes ZIP|Switch keeps reviewed Notes|the Notes ZIP preview|webNavigation|Back retains the original history|history sees a submitted|typed redirects retain|restarting a one-page tab' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test favoriteTint.spec.ts favorites.spec.ts favoriteBadge.spec.ts musicFavorite.spec.ts corners.spec.ts folderListing.spec.ts frameMenu.spec.ts theme.spec.ts -g '.' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
