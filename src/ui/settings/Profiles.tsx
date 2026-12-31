@@ -6,7 +6,8 @@ import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { DataRow, FolderMark, ProfileRename } from './ProfileSymbols'
 import { DialogSheet } from '../common/DialogSheet'
 import { defaultChoice, offersSuggestions, removeSearch, setSearchActive } from '../../shared/search'
-import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
+import { engineRows } from '../../shared/engines'
+import { searchOrigin, searchProvider } from '../../shared/urls'
 import { setProfileEngine } from './searchEngine'
 import { archivePeriod, newProfile, removeDocument } from '../../shared/workspace'
 import { useSearchOffers } from './useSearchOffers'
@@ -508,8 +509,10 @@ export function Profiles() {
                     {searchOrigin(p.extensionSearch.template)?.slice('https://'.length)}
                   </option>
                 )}
-                {Object.keys(ENGINES).map((engine) => (
-                  <option key={engine}>{engine}</option>
+                {engineRows(p).map(({ engine, name }) => (
+                  <option key={engine} value={engine}>
+                    {name}
+                  </option>
                 ))}
                 <optgroup label="Site search">
                   {p.searches.map((site) => {

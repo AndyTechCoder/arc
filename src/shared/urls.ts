@@ -1,4 +1,5 @@
 import { appAddress, invalidWebPort } from './appLinks'
+import { engineRow } from './engines'
 import { webURL } from './webURL'
 import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { fileHint, localFile } from './localFile'
@@ -11,20 +12,11 @@ import type {
   Bookmark,
   Profile,
   Route,
-  SearchEngine,
   SiteSearch,
   Workspace,
 } from './types'
 
-export const ENGINES: Record<SearchEngine, string> = {
-  Google: 'https://www.google.com/search?q=%s',
-  DuckDuckGo: 'https://duckduckgo.com/?q=%s',
-  Bing: 'https://www.bing.com/search?q=%s',
-  Ecosia: 'https://www.ecosia.org/search?q=%s',
-  Kagi: 'https://kagi.com/search?q=%s',
-  Perplexity: 'https://www.perplexity.ai/search?q=%s',
-  Brave: 'https://search.brave.com/search?q=%s',
-}
+export { ENGINES } from './engines'
 
 // A source view is a browser document, never a site origin. Keep the
 // outer scheme when saving a tab, including across restart. Do not let it
@@ -223,8 +215,9 @@ export function searchProvider(profile: Profile) {
     if (!site || site.inactive || !searchOrigin(site.template)) return
     return { name: site.name, template: site.template, site: site.id }
   }
-  if (!Object.hasOwn(ENGINES, profile.engine)) return
-  return { name: profile.engine, template: ENGINES[profile.engine], site: undefined }
+  const row = engineRow(profile, profile.engine)
+  if (!row) return
+  return { name: row.name, template: row.template, site: undefined }
 }
 
 // A path may take several segments (for example owner/repository). Escape

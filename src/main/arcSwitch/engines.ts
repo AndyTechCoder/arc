@@ -1,10 +1,57 @@
 import type { Dict } from '../../shared/arcFormat'
 import { fixedKeyword, siteSearches } from '../../shared/search'
-import type { SiteSearch } from '../../shared/types'
+import { builtins, ENGINES, engineRows } from '../../shared/engines'
+import { webURL } from '../../shared/webURL'
+import type { SearchEngine, SiteSearch } from '../../shared/types'
 import { fixedAddress } from '../../shared/urls'
 import { uid } from '../../shared/workspace'
 import { searchTemplate } from '../openSearch'
 import { label } from './files'
+
+// An edited built-in keeps its prepopulate ID and usually has
+// safe_for_autoreplace=0. Only recognize an installed engine by its
+// actual HTTPS results page. Never trust an ID to supply the recipient.
+// A different page at a familiar host goes through custom search review.
+export function installedEngine(raw: unknown, prepopulate?: unknown): SearchEngine | undefined {
+  if (typeof raw !== 'string' || raw.length > 4096 || /[\p{Cc}\p{Bidi_Control}\\]/u.test(raw)) return
+  const stock = typeof prepopulate === 'number' && prepopulate > 0
+  if (stock && raw.startsWith('{google:baseURL}search?') && /[?&]q=\{searchTerms\}(?:&|$)/.test(raw))
+    return 'Google'
+  const value = raw.replace('{searchTerms}', '%s')
+  const url = webURL(stock ? value.replace('{google:pathWildcard}', '') : value)
+  if (!url || url.protocol !== 'https:' || url.port || url.hash) return
+  const host = url.hostname.replace(/^www\./, '')
+  for (const key of builtins) {
+    const original = new URL(ENGINES[key])
+    const [param] = original.searchParams.keys()
+    if (
+      host !== original.hostname.replace(/^www\./, '') ||
+      url.pathname !== original.pathname ||
+      url.searchParams.get(param) !== '%s'
+    )
+      continue
+    if (stock || url.searchParams.size === 1) return key
+  }
+  return
+}
+
+export type EditedEngine = { engine: SearchEngine; name: string; keyword: string }
+
+// Chromium can exchange two built-in keywords, including via a third
+// temporary keyword. Resolve the saved set together. If a collision
+// leaves an engine untouched, its original keyword is reserved again.
+export function compatibleEngineEdits(edits: EditedEngine[]) {
+  if (!edits.length) return edits
+  const stock = engineRows({})
+  let candidates = edits
+  for (;;) {
+    const changed = new Set(candidates.map((a) => a.engine))
+    const reserved = new Set(stock.filter((a) => !changed.has(a.engine)).map((a) => a.keyword))
+    const next = candidates.filter((a) => !reserved.has(a.keyword))
+    if (next.length === candidates.length) return candidates
+    candidates = next
+  }
+}
 
 // Only an explicit keyword can open a fixed destination. The Profile's
 // default provider still needs a term slot and a stable HTTPS origin.
@@ -34,6 +81,7 @@ export function includeDefaultSearch(
   entries: SiteSearch[],
   candidate: ReturnType<typeof customSearch>,
   hasSearchList: boolean,
+  aliases: EditedEngine[],
 ) {
   if (!candidate || entries.some((s) => s.template === candidate.template)) return
   // Preferences can contain a default that Web Data does not list. Keep it
@@ -41,6 +89,7 @@ export function includeDefaultSearch(
   const occupied = new Set(
     (hasSearchList ? entries : [...entries, ...siteSearches()]).map((s) => s.keyword),
   )
+  for (const edit of aliases) occupied.add(edit.keyword)
   let keyword = candidate.keyword
   for (let n = 2; occupied.has(keyword); n++) keyword = candidate.keyword.slice(0, 72) + '-' + n
   entries.push({

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { X } from 'lucide-react'
+import { pulseDialog } from './dialogPulse'
 import type { Visit } from '../../shared/visits'
 import { addTab, pageFor } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
@@ -80,12 +81,7 @@ export function ConfirmVisits({
     box.current?.querySelector('button')?.focus()
   }, [])
   return (
-    <div
-      className="wh-shade"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) close()
-      }}
-    >
+    <div className="wh-shade" onPointerDown={(e) => pulseDialog(e, box.current)}>
       <div
         className="wh-confirm"
         role="dialog"

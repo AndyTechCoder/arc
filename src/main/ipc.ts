@@ -41,7 +41,7 @@ import { graphicsControls } from './graphics'
 import { cookieControls } from './thirdPartyCookies'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
-import { fixedShortcut, offersSuggestions, suggestionText } from '../shared/search'
+import { availableSite, fixedShortcut, offersSuggestions, suggestionText } from '../shared/search'
 import { activeSiteChoices, refreshActiveSites } from './backgroundCPU'
 import { fontFamilies } from './pageFonts'
 import { browserInfo } from './browserInfo'
@@ -697,10 +697,10 @@ export function serveIPC(
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
     siteSearchHistory: async (ctx, { profileId, id, template }) => {
       if (ctx.options.mode === 'incognito') return []
-      const available = () =>
-        ctx.store.data.profiles
-          .find((p) => p.id === profileId)
-          ?.searches.some((s) => s.id === id && !s.inactive && s.template === template)
+      const available = () => {
+        const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
+        return profile && availableSite(profile, id, template)
+      }
       if (!available()) return []
       const keywordOrigin = searchOrigin(template)
       if (!keywordOrigin) return []

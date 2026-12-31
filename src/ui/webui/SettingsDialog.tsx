@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { pulseDialog } from './dialogPulse'
 
 // Chromium's settings dialogs are modal inside one page. Placing these
 // on the shell document's top layer would also block the sidebar, Peek
@@ -81,6 +82,7 @@ export function SettingsDialog({ title, className, children, close, anchor }: Pr
   return createPortal(
     <div
       className="ws-shade"
+      onPointerDown={anchor ? undefined : (e) => pulseDialog(e, panel.current)}
       onMouseDown={
         anchor
           ? (e) => {

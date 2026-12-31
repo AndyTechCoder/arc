@@ -183,7 +183,8 @@ export interface Space {
   }
 }
 
-export type SearchEngine = 'Google' | 'DuckDuckGo' | 'Bing' | 'Ecosia' | 'Kagi' | 'Perplexity' | 'Brave'
+export type SearchEngine =
+  'Google' | 'DuckDuckGo' | 'Bing' | 'Ecosia' | 'Kagi' | 'Perplexity' | 'Brave' | 'Yahoo'
 export interface ExtensionSearch {
   id: ID
   extensionName: string
@@ -237,6 +238,7 @@ export interface Profile {
   badgingDisabledHosts?: string[]
   archiveHours: number
   engine: SearchEngine
+  engineAliases?: Partial<Record<SearchEngine, { name: string; keyword: string } | null>>
   defaultSearchId?: ID
   // Keep the user's own choice underneath an approved extension override.
   extensionSearch?: ExtensionSearch

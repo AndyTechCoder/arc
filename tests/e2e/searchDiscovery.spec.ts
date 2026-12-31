@@ -1,5 +1,5 @@
 import { test, expect, mod, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { searchAction } from './searchActions'
 import { addStudioProfile } from './studio'
 
 const address = 'https://www.library.test/'
@@ -219,7 +219,7 @@ test('deleting a discovery suppresses it across relaunch until its history is cl
   await expect.poll(offers).toHaveLength(1)
   await d.open('arc://settings/searchEngines')
   const web = d.page.locator('.web-settings')
-  await pick(d, web.getByRole('button', { name: more }), ['Delete'], false, 'left')
+  await searchAction(web.getByRole('button', { name: more }), 'Delete')
   await web.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect.poll(offers).toHaveLength(0)
   await d.restart()
@@ -233,7 +233,7 @@ test('deleting a discovery suppresses it across relaunch until its history is cl
   await homepage(address + '?view=recent')
   await expect.poll(offers).toHaveLength(2)
   await d.open('arc://settings/searchEngines')
-  await pick(d, d.page.getByRole('button', { name: more }), ['Make default'], false, 'left')
+  await searchAction(d.page.getByRole('button', { name: more }), 'Make default')
   await expect(d.page.getByText('Book catalog (Default)')).toBeVisible()
   const profile = (await d.snapshot()).profiles[0]
   expect(profile.searches.find((s) => s.id === profile.defaultSearchId)).toMatchObject({

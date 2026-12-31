@@ -1,5 +1,5 @@
 import { test, expect, mod, primary, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { searchAction } from './searchActions'
 import { optInMax } from './max'
 
 async function create(d: Desktop, template = d.url + '?q=%s') {
@@ -54,7 +54,7 @@ test('a fixed keyword opens its address on Return and never takes Tab or extra w
   const p = d.page
   const destination = d.url + 'next'
   const { web, button } = await create(d, destination)
-  await pick(d, button, ['Deactivate'], false, 'left')
+  await searchAction(button, 'Deactivate')
   const activate = web.getByRole('button', { name: 'Activate Garden tours (tour)' })
   await expect(activate).toBeVisible()
   await p.keyboard.press(mod + '+t')
@@ -125,7 +125,7 @@ test('custom search defaults survive relaunch in both settings windows and stop 
     .getByRole('switch', { name: 'Include search engine suggestions' })
   if (!(await suggest.isChecked())) await suggest.click()
   const { web, button } = await create(d)
-  await pick(d, button, ['Make default'], false, 'left')
+  await searchAction(button, 'Make default')
   await expect(web.getByText('Garden tours (Default)')).toBeVisible()
   const profile = (await d.snapshot()).profiles[0]
   const id = profile.searches.find((s) => s.keyword === 'tour')!.id
@@ -196,7 +196,7 @@ test('inactive shortcuts disappear from the Command Bar until activated and may 
 }, info) => {
   await d.skip()
   const { web, button } = await create(d)
-  await pick(d, button, ['Deactivate'], false, 'left')
+  await searchAction(button, 'Deactivate')
   await expect(web.getByRole('heading', { name: 'Inactive shortcuts' })).toBeVisible()
   const activate = web.getByRole('button', { name: 'Activate Garden tours (tour)' })
   await activate.scrollIntoViewIfNeeded()
@@ -213,7 +213,7 @@ test('inactive shortcuts disappear from the Command Bar until activated and may 
   await field.fill('tour')
   await expect(p.locator('.site-hint')).toContainText('Garden tours')
   await field.press('Escape')
-  await pick(d, button, ['Delete'], false, 'left')
+  await searchAction(button, 'Delete')
   await web.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(button).toHaveCount(0)
   expect((await d.snapshot()).profiles[0].searches.some((s) => s.keyword === 'tour')).toBe(false)
@@ -225,7 +225,7 @@ test('Instant Links respects a custom provider without requesting fallback resul
   await d.skip()
   await optInMax(d, 'Instant Links')
   const { button } = await create(d)
-  await pick(d, button, ['Make default'], false, 'left')
+  await searchAction(button, 'Make default')
   const data = await d.snapshot()
   const profileId = data.profiles[0].id
   const spaceId = data.spaces[0].id
@@ -361,7 +361,7 @@ test('changing a Site Search in another window keeps its draft private and avail
   await expect(other.locator('.result.selected')).toContainText('private draft')
   await d.page.bringToFront()
   await expect(field).toHaveValue('private draft')
-  await pick(d, button, ['Deactivate'], false, 'left')
+  await searchAction(button, 'Deactivate')
   await expect(web.getByRole('button', { name: 'Activate Garden tours (tour)' })).toBeVisible()
   await other.bringToFront()
   const notice = other.locator('.command [role="status"]')
@@ -424,7 +424,7 @@ test('the Command Bar offers and forgets earlier searches against the active def
 }, info) => {
   await d.skip()
   const { web, button } = await create(d)
-  await pick(d, button, ['Make default'], false, 'left')
+  await searchAction(button, 'Make default')
   await expect(web.getByText('Garden tours (Default)')).toBeVisible()
   const profileId = (await d.snapshot()).profiles[0].id
   const base = d.url + '?q='
@@ -498,7 +498,7 @@ test('a submitted search comes back with a clock and the shortcut removes only t
 }) => {
   await d.skip()
   const { web, button } = await create(d)
-  await pick(d, button, ['Make default'], false, 'left')
+  await searchAction(button, 'Make default')
   await expect(web.getByText('Garden tours (Default)')).toBeVisible()
   const p = d.page
   const field = p.locator('.command input')

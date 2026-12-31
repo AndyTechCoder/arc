@@ -700,7 +700,9 @@ export function pageMenu(
         label: caption('Copy Image Address'),
         click: () => copyPageLink(ctx, guest, p.srcURL),
       })
-      if (engine?.site === undefined && engine?.name === 'Google')
+      // The display name is editable. Lens receives the image address
+      // only for Google's built-in engine and its label names Google.
+      if (engine && engine.site === undefined && profile.engine === 'Google')
         items.push({
           label: caption('Search $1 for Image', 'Google'),
           click: open(

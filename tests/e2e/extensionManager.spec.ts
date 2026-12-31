@@ -218,6 +218,8 @@ test('Pack extension uses native file choices, creates separate CRX and PEM file
   const pack = box.getByRole('button', { name: 'Pack extension' })
   await expect(pack).toBeDisabled()
   await d.snap(info.outputPath('extensions-pack.png'))
+  await p.locator('.wh-shade').click({ position: { x: 8, y: 8 } })
+  await expect(box).toBeVisible()
   await box.getByRole('button', { name: 'Browse Extension root directory' }).click()
   await expect(box.getByLabel('Extension root directory', { exact: true })).toHaveValue(dir)
   await expect(p.evaluate((root) => window.arc.request('packExtension', { root }), dir)).rejects.toThrow(

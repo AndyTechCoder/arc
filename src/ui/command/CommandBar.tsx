@@ -21,7 +21,7 @@ import type { SiteSearch } from '../../shared/types'
 import { asAddress } from '../../shared/urls'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { siteCompletion } from '../../shared/siteHistory'
-import { chatSite, completeAddress, editableAddress, matchSite } from '../../shared/search'
+import { chatSite, completeAddress, editableAddress, matchProfileSite } from '../../shared/search'
 import { webURL } from '../../shared/webURL'
 import { current, dismiss, get, isMac, pageAddress, request, useUI, update } from '../store'
 import { DeveloperInfo } from '../common/ConnectionIcon'
@@ -235,7 +235,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const preview = match >= 0 && top && !moving ? resultPreview(top) : undefined
   const shortcut =
     !scope && !moving && !preview && beforeComposition === undefined
-      ? matchSite(profile.searches, text, permitted)
+      ? matchProfileSite(profile, text, permitted)
       : undefined
   // A Profile's exact Site Search always owns its shortcut. Unlike a
   // site, an extension must never capture a prefix or the next word.

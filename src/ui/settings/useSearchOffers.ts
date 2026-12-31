@@ -5,14 +5,12 @@ import { notifyError, request } from '../store'
 
 // These rows are browsing data until the user chooses Activate. Read them
 // only while a shortcut list is open, including changes in other windows.
-export function useSearchOffers(profile: Profile, enabled = true) {
-  const profileId = enabled ? profile.id : undefined
+export function useSearchOffers({ id: profileId, searches, engineAliases }: Profile) {
   const [last, setLast] = useState<{ profileId: string; sites: SiteSearch[] }>()
   useEffect(() => {
-    if (!profileId) return
     let generation = 0
     function refresh(id: string) {
-      if (!profileId || id !== profileId) return
+      if (id !== profileId) return
       const mine = ++generation
       void request('searchOffers', { profileId })
         .then((sites) => {
@@ -30,11 +28,14 @@ export function useSearchOffers(profile: Profile, enabled = true) {
     }
   }, [profileId])
   const offers = useMemo(
-    () => (last && last.profileId === profileId ? unclaimedSearches(profile.searches, last.sites) : []),
-    [profileId, profile.searches, last],
+    () =>
+      last && last.profileId === profileId
+        ? unclaimedSearches({ searches, engineAliases }, last.sites)
+        : [],
+    [profileId, searches, engineAliases, last],
   )
   function review(site: SiteSearch, op: 'activate' | 'dismiss') {
-    return request('reviewSearchOffer', { profileId: profile.id, id: site.id, op }).catch(notifyError)
+    return request('reviewSearchOffer', { profileId, id: site.id, op }).catch(notifyError)
   }
   return { offers, review }
 }

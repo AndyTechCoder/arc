@@ -150,6 +150,8 @@ test('range selection can be canceled, deleted and restored as a visible set of 
   const dialog = web.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await d.snap(info.outputPath('history-delete.png'))
+  await p.locator('.wh-shade').click({ position: { x: 8, y: 8 } })
+  await expect(dialog).toBeVisible()
   await p.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(web.getByRole('status')).toHaveText('4 selected')

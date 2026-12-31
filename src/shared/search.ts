@@ -1,3 +1,4 @@
+import { engineRows, engineRow } from './engines'
 import { internationalHost, searchText } from './searchTerms'
 import { pinQuery } from './folderSearch'
 import { fileHint } from './localFile'
@@ -45,11 +46,14 @@ const engines = [
 // A large Switch may have thousands of custom destinations. Build the
 // exclusion set once per list, including any renamed provider that
 // already uses a site's suggested results host.
-export function unclaimedSearches(saved: SiteSearch[], offers: SiteSearch[]) {
+export function unclaimedSearches(
+  profile: Pick<Profile, 'searches' | 'engineAliases'>,
+  offers: SiteSearch[],
+) {
   if (!offers.length) return offers
   const keys = new Set<string>()
   const ids = new Set<string>()
-  for (const item of saved) {
+  for (const item of [...profile.searches, ...engineRows(profile)]) {
     ids.add(item.id)
     keys.add(item.keyword.toLowerCase())
     keys.add(hostOf(item.template))
@@ -93,13 +97,34 @@ export function fixedShortcut(list: SiteSearch[], query: string) {
   return url ? { url, title: site.name } : undefined
 }
 
+// The list of seeded Sites and its prefix order are independent of
+// the installed engines. A stock engine claims its complete keyword.
+// An explicitly edited shortcut can also complete from a prefix.
+export function matchProfileSite(profile: Profile, query: string, chat = false) {
+  const ordinary = matchSite(profile.searches, query, chat)
+  if (!query || /\s/.test(query)) return ordinary
+  const key = query.toLowerCase().replace(/^www\./, '')
+  if (!key || ordinary?.keyword === key || fixedShortcut(profile.searches, query)) return ordinary
+  if (!profile.engineAliases && !key.includes('.')) return ordinary
+  const providers = engineRows(profile)
+  const exact = providers.find((site) => site.keyword === key)
+  if (exact) return exact
+  if (ordinary) return ordinary
+  return providers.find((site) => profile.engineAliases?.[site.engine] && site.keyword.startsWith(key))
+}
+
+export function availableSite(profile: Profile, id: string, template: string) {
+  return (
+    profile.searches.some((s) => !s.inactive && s.id === id && s.template === template) ||
+    (id.startsWith('builtin-engine-') &&
+      engineRows(profile).some((s) => s.id === id && s.template === template))
+  )
+}
+
 // A Site Search draft belongs to the provider the user chose. A second
 // window can disable the shortcut or change its address mid-composition.
 export function currentSite(profile: Profile, site: SiteSearch) {
-  return (
-    site === chatSite ||
-    profile.searches.some((s) => !s.inactive && s.id === site.id && s.template === site.template)
-  )
+  return site === chatSite || availableSite(profile, site.id, site.template)
 }
 
 export function matchSite(list: SiteSearch[], query: string, chat = false) {
@@ -231,7 +256,10 @@ export function validateSearch(profile: Profile, draft: SiteSearch) {
   if (keyword.length > 80) return 'Use a shortcut with 80 characters or fewer.'
   if (template.length > SEARCH_TEMPLATE_LIMIT)
     return 'Use a URL with ' + SEARCH_TEMPLATE_LIMIT + ' characters or fewer.'
-  if (profile.searches.some((s) => s.keyword === keyword && s.id !== result.id))
+  if (
+    profile.searches.some((s) => s.keyword === keyword && s.id !== result.id) ||
+    engineRows(profile).some((row) => profile.engineAliases?.[row.engine] && row.keyword === keyword)
+  )
     return 'That shortcut is already in use.'
   if (template.includes('%s')) {
     if (!webURL(template.replaceAll('%s', 'test')))
@@ -262,6 +290,7 @@ export function chooseEngine(profile: Profile, value: string, expectedTemplate?:
   // A controlled selection is replaced in the main process after review.
   if (profile.extensionSearch) return false
   if (Object.hasOwn(ENGINES, value)) {
+    if (!engineRow(profile, value as SearchEngine)) return false
     profile.engine = value as SearchEngine
     delete profile.defaultSearchId
     return true

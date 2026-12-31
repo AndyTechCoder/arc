@@ -672,7 +672,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       downloadHints,
       where.locale,
     )
-    includeDefaultSearch(tables.searches, profile.defaultSearch, tables.hasSearchList)
+    includeDefaultSearch(
+      tables.searches,
+      profile.defaultSearch,
+      tables.hasSearchList,
+      tables.engineAliases,
+    )
     // One cached URL may belong to any combination of the optional
     // categories. Send counts by combination to the review, never the URLs.
     const iconGroups = new Map<string, { sources: SwitchCategory[]; count: number }>()
@@ -743,7 +748,10 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       spaces: spaces.map(spaceSummary),
       counts: {
         notes: documents.notes.size,
-        profile: profile.count + Math.max(tables.hasSearchList ? 1 : 0, tables.searches.length),
+        profile:
+          profile.count +
+          tables.engineAliases.length +
+          Math.max(tables.hasSearchList ? 1 : 0, tables.searches.length),
         bookmarks: bookmarks ? bookmarkItemCount(bookmarks.pinned) : 0,
         ...(readingList.length && { readingList: readingList.length }),
         commands: choices.length,

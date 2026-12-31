@@ -9,10 +9,13 @@ import { shortcutTemplate, customSearch } from '../../src/main/arcSwitch/engines
 import { searchTemplate } from '../../src/main/openSearch'
 import { separateWorkspace } from '../../src/shared/standalone'
 import { resetBrowserSettings } from '../../src/shared/browsingData'
+import { editEngine, removeEngine, engineRow } from '../../src/shared/engines'
 import { matches } from '../../src/shared/ranking'
 import {
   chooseEngine,
   defaultChoice,
+  availableSite,
+  matchProfileSite,
   matchSite,
   offersSuggestions,
   removeSearch,
@@ -322,4 +325,41 @@ test('Switch resolves standard OpenSearch fields without changing the shortcut r
     assert.equal(searchTemplate(entry, 'en'), undefined, entry)
     assert.equal(shortcutTemplate(entry, 'b', 'en'), undefined, entry)
   }
+})
+test('a renamed engine keeps its original endpoint and an independent shortcut in each Profile', () => {
+  const data = createWorkspace()
+  const p = data.profiles[0]
+  const google = engineRow(p, 'Google')!
+  assert.equal(matchProfileSite(p, 'goog'), undefined)
+  assert.equal(matchProfileSite(p, 'google.com')?.id, google.id)
+  assert.ok(
+    editEngine(p, google, {
+      ...google,
+      name: 'Mountain',
+      keyword: 'MTN',
+      template: 'https://somewhere.test/?q=%s',
+    }),
+  )
+  assert.equal(matchProfileSite(p, 'mt')?.name, 'Mountain')
+  assert.equal(matchProfileSite(p, 'google.com'), undefined)
+  assert.equal(searchProvider(p)?.name, 'Mountain')
+  assert.equal(navigateTo('a tree', p), 'https://www.google.com/search?q=a%20tree')
+  assert.equal(matchProfileSite(p, 'mtn')?.template, google.template)
+  assert.equal(editEngine(p, google, { ...google, name: 'stale' }), false)
+  const chosen = engineRow(p, 'Google')!
+  assert.equal(editEngine(p, chosen, { ...chosen, keyword: 'github.com' }), false)
+  assert.equal(editEngine(p, chosen, { ...chosen, keyword: 'bing.com' }), false)
+  assert.equal(typeof validateSearch(p, { ...site, keyword: 'mtn' }), 'string')
+  assert.equal(removeEngine(p, chosen), false)
+  assert.ok(chooseEngine(p, 'Bing'))
+  const privateCopy = separateWorkspace(data, 'incognito', p.id).profiles[0]
+  assert.equal(matchProfileSite(privateCopy, 'mt')?.name, 'Mountain')
+  assert.ok(removeEngine(p, chosen))
+  assert.equal(matchProfileSite(p, 'mtn'), undefined)
+  assert.equal(chooseEngine(p, 'Google'), false)
+  assert.equal(availableSite(p, chosen.id, chosen.template), false)
+  resetBrowserSettings(p)
+  assert.equal(p.engineAliases, undefined)
+  assert.equal(searchProvider(p)?.name, 'Google')
+  assert.equal(matchProfileSite(privateCopy, 'mt')?.name, 'Mountain')
 })
