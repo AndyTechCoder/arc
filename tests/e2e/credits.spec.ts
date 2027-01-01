@@ -147,3 +147,44 @@ test('Find and Print in the application menu belong to the active information do
   await d.open('arc://settings')
   await expect.poll(supported).toEqual([false, false, false, false, false])
 })
+
+test('keyboard focus in a split targets Find and Print to that document', async ({ desktop: d }) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://acknowledgements')
+  const thanks = p.frameLocator('iframe[title="Acknowledgements"]')
+  const left = thanks.locator('h2').first()
+  await expect(left).toBeVisible()
+  await p.evaluate(() => window.arc.request('command', { id: 'splitRight' }))
+  await d.enter('arc://credits')
+  const credits = p.frameLocator('iframe[title="Credits"]')
+  const right = credits.locator('.product').first().getByRole('button')
+  await expect(right).toBeVisible()
+  const active = p.locator('.page-frame.active iframe[data-notices]')
+  await expect(p.locator('.page-frame.split.visible iframe[data-notices]')).toHaveCount(2)
+  await p.locator('.page-frame.split.visible iframe[data-notices]').evaluateAll((frames) => {
+    for (const frame of frames as HTMLIFrameElement[]) {
+      frame.contentWindow!.print = () => {
+        frame.dataset.printed = 'yes'
+      }
+    }
+  })
+  await left.click()
+  await expect(active).toHaveAttribute('title', 'Acknowledgements')
+  await left.evaluate((el) => el.ownerDocument.getSelection()!.selectAllChildren(el))
+  // Keyboard navigation can enter a document without any pointer event.
+  await right.focus()
+  await expect(right).toBeFocused()
+  await expect(active).toHaveAttribute('title', 'Credits')
+  await menu(d, 'print')
+  await expect(active).toHaveAttribute('data-printed', 'yes')
+  await expect(p.locator('iframe[title="Acknowledgements"]')).not.toHaveAttribute('data-printed', 'yes')
+  const label = credits.locator('.product .title').first()
+  await label.evaluate((el) => el.ownerDocument.getSelection()!.selectAllChildren(el))
+  await menu(d, 'findSelection')
+  await expect(p.locator('.page-frame.active .find input')).toHaveValue((await label.innerText()).trim())
+  await expect(p.locator('.page-frame:not(.active) .find')).toHaveCount(0)
+  await left.click()
+  await expect(active).toHaveAttribute('title', 'Acknowledgements')
+  await expect(p.getByRole('search', { name: 'Find in page' })).toHaveCount(0)
+})

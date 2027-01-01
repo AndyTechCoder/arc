@@ -5718,3 +5718,9 @@ On [the Mac runner](https://github.com/AndyTechCoder/arc/actions/runs/5307936423
 Credits, Acknowledgements, Version and Arc URLs use the same local [document viewer](../src/ui/webui/Notices.tsx). Edit → Find now offers Use Selection to Find, Jump to Selection, Find Next and Find Previous there. File → Print targets the active document, including when a second page is visible. The menu and Command Bar use the [same list of actions](../src/shared/pageCommands.ts). Other settings screens keep their own search.
 
 [The desktop check](../tests/e2e/credits.spec.ts) selects the last heading on Acknowledgements, reveals it and finds it once. It then searches for “Copyright”, wraps the match index in both directions and checks which window receives the print request without opening the system dialog. The five actions become unavailable after switching to Settings.
+
+### 0.224.0 · Keyboard focus in a document split
+
+Moving focus to a license control or link inside a built-in document now activates its pane. These events stay inside the frame, so [the viewer](../src/ui/webui/Notices.tsx) listens in the document itself. A click in the other document transfers control back.
+
+The [two-document check](../tests/e2e/credits.spec.ts) leaves a selection on Acknowledgements and focuses a disclosure on Credits. The application previously still had Acknowledgements selected. The check verifies that Print reaches only Credits, Find opens there with the right heading and returning to the other pane dismisses Find.
