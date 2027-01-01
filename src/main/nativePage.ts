@@ -182,6 +182,11 @@ class NativePage {
       this.script = ''
       this.notify('did-navigate', { url, httpResponseCode, isMainFrame: true })
     })
+    g.on('did-frame-navigate', (_, _url, _code, _status, isMainFrame) => {
+      // A child can append to the tab's joint history without changing
+      // the main document. Only forward the new tab state.
+      if (!isMainFrame) this.notify('did-frame-navigate', { isMainFrame })
+    })
     g.on('did-navigate-in-page', (_, url, isMainFrame) =>
       this.notify('did-navigate-in-page', { url, isMainFrame }),
     )

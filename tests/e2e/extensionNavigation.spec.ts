@@ -543,6 +543,7 @@ async function navigationTrip(d: Desktop, path: string) {
   await next('commit', path, 'typed', 'from_address_bar')
   const id = (await entries())[0].tabId
   return {
+    panel,
     next,
     back: () => panel.evaluate((id) => chrome.tabs.goBack(id), id),
     forward: () => panel.evaluate((id) => chrome.tabs.goForward(id), id),
@@ -703,4 +704,64 @@ test('webNavigation carries a client redirect through page state changes until a
   await next('history', 'more#hash', 'link', 'forward_back')
   await back()
   await next('fragment', 'more', 'link', 'client_redirect', 'forward_back')
+})
+
+test('webNavigation distinguishes new child history entries from replacements, Back and Forward', async ({
+  desktop: d,
+}) => {
+  const { panel, next, back, forward } = await navigationTrip(d, 'parent')
+  let index = 0
+  async function child(
+    path: string,
+    type: 'auto_subframe' | 'manual_subframe',
+    kind = 'commit',
+    ...transitionQualifiers: string[]
+  ) {
+    await expect
+      .poll(
+        async () =>
+          (await visits(panel)).filter(
+            (e) => e.frameId > 0 && ['commit', 'fragment', 'history'].includes(e.kind),
+          )[index],
+      )
+      .toMatchObject({ kind, url: d.url + path, transitionType: type, transitionQualifiers })
+    index++
+  }
+  await d.guest(`new Promise(resolve => {
+   window.article = document.createElement('iframe')
+   article.src = '/child'
+   article.onload = () => resolve(true)
+   document.body.append(article)
+ })`)
+  await child('child', 'auto_subframe')
+  await d.guest("article.contentDocument.querySelector('#link').click();true")
+  await child('next', 'manual_subframe')
+  await d.guest("article.contentWindow.location.replace('/other');true")
+  await child('other', 'auto_subframe')
+  await d.guest("article.contentWindow.history.pushState({},'','/page2');true")
+  await child('page2', 'manual_subframe', 'history')
+  await d.guest("article.contentWindow.history.replaceState({},'','/page3');true")
+  await child('page3', 'auto_subframe', 'history')
+  await d.guest("article.contentWindow.location.hash='story';true")
+  await child('page3#story', 'manual_subframe', 'fragment')
+  await back()
+  await child('page3', 'auto_subframe', 'fragment')
+  await back()
+  await child('other', 'auto_subframe', 'history')
+  await forward()
+  await child('page3', 'auto_subframe', 'history')
+  await forward()
+  await child('page3#story', 'auto_subframe', 'fragment')
+  await back()
+  await child('page3', 'auto_subframe', 'fragment')
+  // Replacing the forward branch adds an entry even when the length
+  // of the tab history stays the same.
+  await d.guest("article.contentWindow.location.href='/redirect';true")
+  await child('next', 'manual_subframe', 'commit', 'server_redirect')
+  await d.guest('article.contentWindow.location.reload();true')
+  await child('next', 'auto_subframe')
+  await d.guest("location.assign('/top');true")
+  await next('commit', 'top', 'link')
+  await back()
+  await next('commit', 'parent', 'typed', 'forward_back', 'from_address_bar')
 })

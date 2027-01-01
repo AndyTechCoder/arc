@@ -122,11 +122,12 @@ export function bindExtensionNavigation(ses: Session) {
     url: webURL(tab.getURL())?.href,
   })
   const started = new WeakMap<WebContents, NavigationIntent>()
-  function transition(tab: WebContents, frame: WebFrameMain, committed: boolean) {
+  function transition(tab: WebContents, frame: WebFrameMain, committed: boolean, url: string) {
     const redirected = !!(committed && redirects.get(tab)?.delete(numberOf(frame)))
     if (frame.parent)
       return {
-        transitionType: 'auto_subframe',
+        transitionType:
+          liveKinds.get(tab)?.child(position(tab), numberOf(frame), url) ?? 'auto_subframe',
         transitionQualifiers: redirected ? ['server_redirect'] : [],
       }
     const kind = started.get(tab)
@@ -192,8 +193,9 @@ export function bindExtensionNavigation(ses: Session) {
         name = 'webNavigation.onReferenceFragmentUpdated'
       page.url = url
     }
-    const changes = committed || inPage ? transition(tab, frame, committed) : undefined
-    if (!inspectable(frame)) return
+    if (frame.parent && !inspectable(frame)) return
+    const changes = committed || inPage ? transition(tab, frame, committed, page.url) : undefined
+    if (!frame.parent && !inspectable(frame)) return
     if (name === 'webNavigation.onDOMContentLoaded') {
       if (page.ready) return
       page.ready = true

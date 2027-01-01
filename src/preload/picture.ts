@@ -78,15 +78,7 @@ window.addEventListener('DOMContentLoaded', () => {
     )
       frame = requestAnimationFrame(refresh)
   }
-  let benchStarted = false
   ipcRenderer.on('arc:picture-state', (_, value: VideoPanel) => {
-    if (!benchStarted) {
-      benchStarted = true
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        ipcRenderer.send('bench:ready')
-        document.body.dataset.bench = 'paint'
-      }))
-    }
     state = value
     document.body.classList.toggle('native-origin', !!state.chromiumOrigin)
     at = performance.now()

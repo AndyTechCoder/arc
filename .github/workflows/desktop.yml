@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure presentation on the same Mac with and without preparation and test Energy Saver
+      - name: Verify frame history in the toolbar and extension navigation events through Back and Forward
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test pipSpeed5474.spec.ts media.spec.ts -g 'measure video and control|prepared controls|prepared Picture|AppKit video controls pinch|AppKit video controls stay' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionNavigation.spec.ts historyMenu.spec.ts -g 'webNavigation (distinguishes|reports the child|remembers typed|follows same|carries a client)|Back and Forward (follow|menus)|Back and Forward after' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

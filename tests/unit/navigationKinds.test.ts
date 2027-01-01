@@ -211,3 +211,24 @@ test('a session restores the whole saved stack as reloads and does not invent an
   assert.deepEqual(trail.update(position(0, 'first'), page), result('reload'))
   assert.deepEqual(trail.update(position(1, 'fourth'), page), result('link'))
 })
+
+test('a joint history slot keeps the enclosing address kind across child changes', () => {
+  const trail = blank()
+  const url = position(0, 'first')
+  trail.update(url, { committed: true, intent: 'typed' })
+  const initial = trail.visit(url.url)
+  assert.equal(trail.child(url, 8, 'https://frame.test/one'), 'auto_subframe')
+  assert.equal(trail.child(position(1, 'first'), 8, 'https://frame.test/two'), 'manual_subframe')
+  assert.equal(trail.child(position(1, 'first'), 8, 'https://frame.test/other'), 'auto_subframe')
+  assert.equal(trail.child(position(0, 'first', 2), 8, 'https://frame.test/one'), 'auto_subframe')
+  assert.equal(trail.child(position(1, 'first'), 8, 'https://frame.test/other'), 'auto_subframe')
+  assert.equal(trail.child(position(0, 'first', 2), 8, 'https://frame.test/one'), 'auto_subframe')
+  assert.equal(trail.child(position(1, 'first'), 12, 'https://frame.test/other'), 'manual_subframe')
+  assert.deepEqual(trail.visit(url.url), initial)
+  assert.equal(trail.visit('https://frame.test/other'), undefined)
+  trail.update(position(2, 'second'), { committed: true })
+  assert.deepEqual(
+    trail.update(position(1, 'first', 3), { committed: true }),
+    result('typed', 'forward_back', 'from_address_bar'),
+  )
+})

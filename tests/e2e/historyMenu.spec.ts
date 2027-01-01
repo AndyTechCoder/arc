@@ -254,3 +254,43 @@ test('holding sidebar arrows moves only the ink and wash, and navigation occurs 
     await p.mouse.up()
   }
 })
+
+for (const stateOnly of [true, false]) {
+  const way = stateOnly ? 'a child’s history.pushState' : 'a link inside a frame'
+  test('Back and Forward follow ' + way + ' without replacing the main page', async ({ desktop: d }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const p = d.page
+    const back = p.getByRole('button', { name: 'Back', exact: true }).first()
+    const forward = p.getByRole('button', { name: 'Forward', exact: true }).first()
+    await expect(back).toBeDisabled()
+    await expect(forward).toBeDisabled()
+    await d.guest(`new Promise(resolve=>{
+      window.article=document.createElement('iframe')
+      article.src='/child'
+      article.onload=()=>resolve(true)
+      document.body.append(article)
+    })`)
+    const path = () => d.guest('article.contentWindow.location.pathname')
+    await expect(back).toBeDisabled()
+    await d.guest(
+      stateOnly
+        ? "article.contentWindow.history.pushState({},'','/next');true"
+        : "article.contentDocument.querySelector('#link').click();true",
+    )
+    await expect.poll(path).toBe('/next')
+    await expect(back).toBeEnabled()
+    await expect(forward).toBeDisabled()
+    await back.click()
+    await expect.poll(path).toBe('/child')
+    await expect(back).toBeDisabled()
+    await expect(forward).toBeEnabled()
+    await forward.click()
+    await expect.poll(path).toBe('/next')
+    await expect(back).toBeEnabled()
+    await expect(forward).toBeDisabled()
+    await expect(p.locator('.side-row.tab.current')).toContainText('Hotel de Russie')
+    expect(await d.guest('location.href')).toBe(d.url)
+  })
+}
