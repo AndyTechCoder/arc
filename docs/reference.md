@@ -5656,3 +5656,9 @@ The [button](../src/ui/sidebar/sidebar.css) uses the same Core Animation corner 
 [Arc’s tab row measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#tab-row-button-hover-17-dec-2026) give the speaker a 24 pt hover fill with a 100 ms ease-out in each direction. The [speaker](../src/ui/sidebar/nowPlaying.css) now uses the same background as the close and sharing controls. The glyph still occupies 17.5 pt and changes color separately.
 
 I compared the top edge of the button during local playback against the six-point Core Animation sample used for the close button. The old Retina fill reached 255 at column 12 where the sample measured 216. The [corner test](../tests/e2e/corners.spec.ts) checks eight columns on all six controls. [Playback tests](../tests/e2e/media.spec.ts) measure the glyphs in both states and check that muting does not move the title.
+
+### 0.214.0 · Resuming a pin at a section of an article
+
+With Website icons selected, [Switch](../src/main/arcSwitch/source.ts) looks for an icon at the exact address of a possible return visit. If only the article has a usable picture, the section can borrow it. The path, query and Profile must still match. This uses the same lookup as a saved sidebar page and keeps the icon for the original pin independent. The preview counts the additional address with Browsing history.
+
+In a fresh Chrome for Testing 159.0.8154.107 Profile the eight addresses in my local test had exact icon mappings, including links inside the document and a change made with `pushState`. The [incomplete database test](../tests/unit/arcSwitch.test.ts) omits one section, then adds it with its own image. The [desktop check](../tests/e2e/arcSwitch.spec.ts) resumes a Favorite at `fr#roses` with the picture for `fr`, goes forward and back, relaunches at the same section and resets to the saved page.

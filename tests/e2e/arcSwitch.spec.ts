@@ -3671,7 +3671,16 @@ test('Switch can resume a reviewed Favorite, keep its forward page, and reset to
 }, info) => {
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
-  addPinVisits(root, d.url, d.url + 'fr', d.url + 'feed')
+  const section = d.url + 'fr#roses'
+  addPinVisits(root, d.url, section, d.url + 'feed')
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  try {
+    db.prepare('INSERT INTO icon_mapping VALUES(?,2)').run(d.url)
+    db.prepare('INSERT INTO icon_mapping VALUES(?,1)').run(d.url + 'fr')
+  } finally {
+    db.close()
+  }
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
@@ -3683,11 +3692,11 @@ test('Switch can resume a reviewed Favorite, keep its forward page, and reset to
   const navigation = dialog.getByRole('checkbox', { name: /Back and Forward/ })
   const pin = dialog.getByRole('checkbox', { name: /My Journal/ })
   await expect(navigation).toContainText('1 of 2')
-  await expect(dialog.getByText(d.url + 'fr', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByText(section, { exact: true })).toHaveCount(0)
   await review.click()
   await expect(pin).toHaveAttribute('aria-checked', 'false')
   await expect(pin).toContainText('Saved ' + d.url)
-  await expect(pin).toContainText('Resume at ' + d.url + 'fr')
+  await expect(pin).toContainText('Resume at ' + section)
   await expect(pin).toContainText('Back 1 · Forward 1')
   await pin.click()
   await expect(navigation).toContainText('2 of 2')
@@ -3715,7 +3724,7 @@ test('Switch can resume a reviewed Favorite, keep its forward page, and reset to
   await expect.poll(favorite).toMatchObject({
     name: 'My Journal',
     sleeping: true,
-    pages: [{ url: d.url + 'fr', home: { url: d.url } }],
+    pages: [{ url: section, favicon: historyIcon, home: { url: d.url, favicon: saved } }],
   })
   await d.page.locator('.favorite').first().click()
   await d.ready('Jardin de Paris')
@@ -3727,6 +3736,7 @@ test('Switch can resume a reviewed Favorite, keep its forward page, and reset to
   await d.ready('Jardin de Paris')
   await d.restart()
   await d.ready('Jardin de Paris')
+  expect(await d.guest('location.hash')).toBe('#roses')
   await d.page.evaluate(() => window.arc.request('command', { id: 'reset' }))
   await d.ready('Hotel de Russie')
   await expect

@@ -3466,6 +3466,54 @@ test('resuming a named split pane leaves the saved icon, its neighbour and the o
   }
 })
 
+test('a resumed pin can use the icon for its article without mixing sections, queries or Profiles', (t) => {
+  const { root, read, hash } = fixture(t)
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const article = url + 'reading?chapter=1'
+  const section = article + '#where-I-stopped'
+  addPinVisits(root, url + 'f', section, url + 'later')
+  function map(page: string, id: number) {
+    const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+    try {
+      db.prepare('INSERT INTO icon_mapping VALUES(?,?)').run(page, id)
+    } finally {
+      db.close()
+    }
+  }
+  map(url + 'reading', 2)
+  map(article + '#other', 2)
+  function inspect(expected: string | undefined) {
+    const before = hash()
+    const plan = read()
+    const [profile, other] = plan.profiles
+    const match = profile.pinVisits.get('favorite')!
+    assert.equal(match.stack.entries[match.stack.index].url, section)
+    assert.equal(profile.tables.icons.get(section), expected)
+    assert.equal(other.tables.icons.has(section), false)
+    const visits = [...profile.history!.rows(profile.tables.icons)]
+    assert.equal(visits.find((visit) => visit.url === section)?.favicon, expected)
+    for (const icons of [true, false]) {
+      const copy = prepareSwitch(plan, {
+        ticket: plan.preview.ticket,
+        profiles: [profile.id],
+        categories: icons ? ['navigation', 'history', 'icons'] : ['navigation', 'history'],
+        resumePins: { [profile.id]: [match.id] },
+        reopen: false,
+      })
+      const favorite = tabById(copy.data, copy.data.profiles[0].favorites[0])!.pages[0]
+      assert.equal(favorite.home?.favicon, icons ? saved : undefined)
+      assert.equal(favorite.url, section)
+      assert.equal(favorite.favicon, icons ? expected : undefined)
+    }
+    assert.deepEqual(hash(), before)
+  }
+  inspect(undefined)
+  map(article, 1)
+  inspect(historyIcon)
+  map(section, 2)
+  inspect(saved)
+})
+
 test('a visit inside a pin requires a unique earlier home on a single origin and exact tab binding', (t) => {
   const { root, read } = fixture(t)
   const { path, first, second, third } = addPinVisits(root)

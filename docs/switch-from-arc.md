@@ -158,6 +158,8 @@ A link can take you through several addresses before the page opens. **Back and 
 
 **Review pages visited from pins** appears under **Back and Forward** when a Favorite or pinned tab has a different last page on the same origin. For example, a pin saved to the front page of a journal may have a later visit to one article. Expand the list for that Profile. Compare **Saved** with **Resume at**, and check the Space, folder or split pane and the visit date. Check just the pages you want. The list shows up to eight at a time.
 
+With **Website icons** selected, a resumed article can keep a different icon from the pin’s saved page. If a link to a section has no usable icon, Switch looks for one at the article address without the `#section` ending.
+
 ![Two visits in an imported Profile. My Journal will resume at the reading page and Article 1 will open its saved address.](screenshots/switch-pin-visits-many.png)
 
 Leave a page unchecked to start at the saved address. Checking it keeps the original address for **Reset Tab to Original URL** and starts from the reviewed page instead. Opening it can contact the site, including when you select **Reopen active tabs**. Unchecking **Browsing history** or **Back and Forward** clears these choices. Removing a Profile clears its choices too.
