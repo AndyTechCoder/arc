@@ -443,7 +443,7 @@ export interface TabChange {
   group?: import('./extensionGroups').GroupEdit
 }
 
-export type SearchSuggestion = string | { url: string; title?: string }
+export type SearchSuggestion = string | { url: string; title?: string } | { calculator: string }
 export type CommandBookmark = Bookmark & { id: string }
 export interface CommandPages {
   history: HistoryEntry[]

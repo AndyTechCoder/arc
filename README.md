@@ -80,6 +80,8 @@ Use ↑ and ↓ to preview up to fifteen regular search matches. Press ⇧⌘C o
 
 To make a shortcut, open `arc://settings/searchEngines` and click **Add**. Use `https://github.com/%s` with the shortcut `gh`, then type `gh`, press Tab and enter `AndyTechCoder/arc`. For a direct shortcut, save `https://github.com/AndyTechCoder/arc` with the shortcut `repo`. Type `repo` and press Return. Adding words after `repo` runs an ordinary search.
 
+Type `3 × (5 + 2)` in the Command Bar. Choose the calculator row to copy `21`. With Google as the default and **Include search engine suggestions** on, try `5 miles to km`. If Google returns a conversion, choose **Copy** beside it to copy the value and units. Return on the search row still opens the search.
+
 For the default search engine, a clock marks earlier searches in this Profile. The text you typed stays first among searches. Select a previous query to search again or press ⌥⌘Delete on it to remove that suggestion. This works even with online suggestions off.
 
 At `arc://settings/searchEngines`, click the pencil to rename a built-in engine or give it a shortcut. For example, give DuckDuckGo the shortcut `dd`, type `dd` in the Command Bar, then press Tab to search there. The results address stays fixed. Use **More actions** to change the default or remove a different engine from the Profile.

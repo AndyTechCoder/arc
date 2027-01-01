@@ -5858,3 +5858,9 @@ At 2×, Share starts 18 pixels above its button center and ends 17 below. The ha
 I compared Developer Mode, Off and Secure against the [light panel](https://github.com/crabrowser/cra/issues/1215) and [dark panel](https://github.com/crabrowser/cra/issues/723), using 384 combinations of weight and character spacing on Apple Silicon. In the 2× sample Developer Mode spans 216 pixels, up from 208, and Off spans 37 pixels. Both match the horizontal bounds in the two examples. Secure starts one pixel later and ends at the same position. The lock sits 10 pt from the left edge of the button.
 
 [The desktop check](../tests/e2e/siteDetails.spec.ts) opens the panel with two long Boost names and three settings. It checks which names can expand, the ellipsis on Automatic Picture-In-Picture and the location of the button that opens the Boost editor.
+
+### 0.248.0 · Calculator answers from search suggestions
+
+Arc 1.178.2 names the `chromiumSearchCalculatorAnswer` result. [Chromium’s parser](https://github.com/chromium/chromium/blob/156.0.8078.159/components/omnibox/browser/search_suggestion_parser.cc#L1115-L1131) recognizes the explicit `CALCULATOR` type and removes a leading equals sign. For `5 miles to km`, Google’s suggestion endpoint returned the same conversion in two response formats. Its Chromium format included the result type. [The reader](../src/main/searchSuggestions.ts) uses that format for the existing optional Google request and checks the echoed query.
+
+A [desktop test](../tests/e2e/searchProvider.spec.ts) supplies a local reply, edits the query, checks that local arithmetic wins and selects the conversion with the keyboard. The typed search stays selected when the reply arrives. Copying the value leaves the page open. The [parser tests](../tests/unit/searchSuggestions.test.ts) also cover malformed values and a reply for a different query.

@@ -124,3 +124,98 @@ test('an offline, expired or oversized provider response leaves local suggestion
     'result',
   ])
 })
+
+test('only an explicit calculator answer for the requested query becomes a copyable result', async () => {
+  const expression = '5 miles to km'
+  const value = '8.04672 kilometers'
+  const answer = { calculator: value }
+  const reply = (terms: string[], input = expression) => [
+    input,
+    terms,
+    [],
+    [],
+    { 'google:suggesttype': terms.map(() => 'CALCULATOR') },
+  ]
+  const body = reply(['= ' + value, '99.0 meters'])
+  assert.deepEqual(readSuggestions('Google', body, expression), [answer])
+  assert.deepEqual(readSuggestions('Google', body, expression + 'h'), [])
+  assert.deepEqual(readSuggestions('Google', body), [])
+  assert.deepEqual(readSuggestions('Bing', body, expression), body[1])
+  assert.deepEqual(readSuggestions('Google', [expression, ['= ' + value]], expression), ['= ' + value])
+  for (const valid of [
+    '1.41421356',
+    '204.444444 degrees Celsius',
+    '−5.296 mi/h',
+    '1.23e-6',
+    '0,85 kg',
+    '3.33333333 m / s',
+  ]) {
+    assert.deepEqual(readSuggestions('Google', reply([valid]), expression), [{ calculator: valid }])
+  }
+  for (const invalid of [
+    '=',
+    '',
+    '= 1 + 1',
+    '12\nmalformed',
+    '9.5 http://example.com',
+    '1\u202e2',
+    '1\u200b2',
+    '1 (hidden)',
+    '1.2.3',
+    '12 / example.com',
+    '1 kg;',
+    '4'.repeat(65),
+  ]) {
+    assert.deepEqual(readSuggestions('Google', reply([invalid]), expression), [], invalid)
+  }
+  const session = {
+    async fetch(url: string) {
+      const target = new URL(url)
+      assert.equal(target.searchParams.get('client'), 'chrome')
+      assert.equal(target.searchParams.get('q'), expression)
+      return Response.json(body)
+    },
+  } as unknown as Session
+  assert.deepEqual(await fetchSuggestions(session, 'Google', expression, new AbortController().signal), [
+    answer,
+  ])
+})
+
+test('a late calculator answer keeps Return on the search and yields to a local result', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  profile.engine = 'Google'
+  const args = {
+    data,
+    space: data.spaces[0],
+    input: '5 miles to km',
+    recent: [],
+    mode: 'new' as const,
+    actionsOnly: false,
+    history: [],
+    suggestions: [{ calculator: '8.04672 kilometers' }, '5 miles to kmh'],
+  }
+  const rows = matches(args)
+  const first = matches({ ...args, suggestions: [] })[0]
+  assert.equal(first.kind, 'search')
+  assert.deepEqual(rows[0], first)
+  assert.deepEqual(rows[1], {
+    kind: 'answer',
+    value: '8.04672 kilometers',
+    title: '8.04672 kilometers',
+    subtitle: 'Google Calculator',
+    trailing: 'Copy',
+  })
+  assert.equal(rows[2].title, '5 miles to kmh')
+  const local = matches({ ...args, input: '3 * 3' })
+  assert.equal(local[0].kind, 'answer')
+  assert.deepEqual(
+    local.filter((row) => row.kind === 'answer').map((row) => row.title),
+    ['9'],
+  )
+  profile.engine = 'Bing'
+  assert.equal(
+    matches(args).some((row) => row.kind === 'answer'),
+    false,
+  )
+})
