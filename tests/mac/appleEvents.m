@@ -505,34 +505,32 @@ static napi_value pageMagnify(napi_env env, napi_callback_info info) {
   napi_value args[3], result;
   size_t argc = 3;
   double x, y;
-  bool smart;
+  int32_t step;
   NSWindow *target = NSThread.isMainThread ? NSApp.keyWindow : nil;
   napi_get_boolean(env, false, &result);
   if (!target.isVisible || napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok ||
       argc != 3 || napi_get_value_double(env, args[0], &x) != napi_ok ||
       napi_get_value_double(env, args[1], &y) != napi_ok ||
-      napi_get_value_bool(env, args[2], &smart) != napi_ok)
+      napi_get_value_int32(env, args[2], &step) != napi_ok || step < -1 || step > 12)
     return result;
   NSView *view = target.contentView;
   NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
   NSView *hit = [view hitTest:[view.superview convertPoint:point fromView:nil]];
   if (!hit || hit.window != target) return result;
   @try {
-    for (int step=0; step < (smart ? 1 : 7); step++) {
-      ArcTestVideoGesture *e = [ArcTestVideoGesture new];
-      e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
-        modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-        windowNumber:target.windowNumber context:nil subtype:0 data1:0 data2:0];
-      e.window = target;
-      if (smart) {
-        e.type = NSEventTypeSmartMagnify;
-        [hit smartMagnifyWithEvent:(NSEvent *)e];
-      } else {
-        e.type = NSEventTypeMagnify;
-        e.phase = step == 0 ? NSEventPhaseBegan : step == 6 ? NSEventPhaseEnded : NSEventPhaseChanged;
-        e.magnification = step == 0 || step == 6 ? 0 : .12;
-        [hit magnifyWithEvent:(NSEvent *)e];
-      }
+    ArcTestVideoGesture *e = [ArcTestVideoGesture new];
+    e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
+      modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+      windowNumber:target.windowNumber context:nil subtype:0 data1:0 data2:0];
+    e.window = target;
+    if (step == -1) {
+      e.type = NSEventTypeSmartMagnify;
+      [hit smartMagnifyWithEvent:(NSEvent *)e];
+    } else {
+      e.type = NSEventTypeMagnify;
+      e.phase = step == 0 ? NSEventPhaseBegan : step == 12 ? NSEventPhaseEnded : NSEventPhaseChanged;
+      e.magnification = step == 0 || step == 12 ? 0 : .1;
+      [hit magnifyWithEvent:(NSEvent *)e];
     }
   } @catch (NSException *exception) {
     napi_throw_error(env, NULL, exception.reason.UTF8String);

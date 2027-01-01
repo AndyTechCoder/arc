@@ -13,6 +13,27 @@ function reportPosition() {
 document.addEventListener('scrollend', reportPosition)
 window.addEventListener('pagehide', reportPosition)
 
+// Reading can continue at a new address without another scroll event.
+// Wait for synchronous routing (including a scroll to the top) to settle.
+// Back and Forward have their own Chromium scroll restoration.
+let scheduled = false
+window.navigation?.addEventListener('currententrychange', (event) => {
+  if (
+    scheduled ||
+    !event.isTrusted ||
+    // A site may save its own state on every scroll tick. Replacing
+    // state at the same address needs no extra position report.
+    (event.navigationType !== 'push' &&
+      (event.navigationType !== 'replace' || event.from.url === location.href))
+  )
+    return
+  scheduled = true
+  queueMicrotask(() => {
+    scheduled = false
+    reportPosition()
+  })
+})
+
 // A slow image can delay did-finish-load well past the first usable
 // frame. Treat an earlier gesture as a veto too. Don't read its contents.
 // The first interaction removes all of these passive listeners.

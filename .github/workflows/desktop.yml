@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Back and Forward at the history limit and native Mac page gestures
+      - name: Check Mac reading positions on relaunch and replay the pinch a frame at a time
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionNavigation.spec.ts pageTouch5505.spec.ts pageZoom.spec.ts -g 'AppKit Smart Zoom|AppKit trackpad pinch|pinching magnifies|Actual Size clears|a duplicate|history limit|a typed fragment|separate link|replacing Forward' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test scrollHistory.spec.ts pageTouch5505.spec.ts -g 'AppKit Smart Zoom|AppKit trackpad pinch|changes the address without|a same-document branch|separate reading positions|a new link to the same' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -28,19 +28,28 @@ for (const smart of [true, false]) {
       x: Math.floor(frame.x + frame.width * 0.45),
       y: Math.floor(frame.y + frame.height * 0.32),
     }
-    const gesture = () =>
+    const gesture = (step = -1) =>
       d.app.evaluate(
-        (_electron, { path, x, y, smart }) => {
+        (_electron, { path, x, y, step }) => {
           const req = process.getBuiltinModule('node:module')!.createRequire(path)
-          return req(path).pageMagnify(x, y, smart)
+          return req(path).pageMagnify(x, y, step)
         },
-        { path, ...point, smart },
+        { path, ...point, step },
       )
     const scale = () => d.guest<number>('visualViewport.scale')
     await expect.poll(scale).toBe(1)
     await p.mouse.move(point.x, point.y)
-    console.log('GESTURE', name, await gesture())
-    await p.waitForTimeout(660)
+    if (smart) expect(await gesture()).toBeTruthy()
+    else {
+      const samples = []
+      for (let step = 0; step <= 12; step++) {
+        expect(await gesture(step)).toBeTruthy()
+        await p.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+        samples.push(await scale())
+      }
+      console.log('SAMPLES', JSON.stringify(samples))
+    }
+    await p.waitForTimeout(400)
     console.log(
       'VISUAL',
       name,
