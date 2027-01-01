@@ -96,9 +96,25 @@ test('a full-screen Incognito window keeps the empty card and floating sidebar d
     const toolbar = p.locator('.empty-toolbar')
     const address = toolbar.getByRole('button', { name: 'Search or Enter URL…' })
     await expect(address).toBeVisible()
-    const screen = await p.evaluate(() => ({ x: 0, y: 0, width: innerWidth, height: innerHeight }))
-    await expect.poll(() => p.locator('.empty-lift').boundingBox()).toEqual(screen)
-    expect(await toolbar.boundingBox()).toEqual({ ...screen, height: 33 })
+    // Bare Xvfb can send a second configure event during the slide.
+    // Compare the card, toolbar and viewport in a single layout sample.
+    await expect
+      .poll(() =>
+        p.evaluate(() => {
+          const page = document.querySelector('.empty-lift')?.getBoundingClientRect()
+          const bar = document.querySelector('.empty-toolbar')?.getBoundingClientRect()
+          return {
+            page: page && [page.left, page.top, innerWidth - page.right, innerHeight - page.bottom],
+            toolbar: bar && [bar.left, bar.top, innerWidth - bar.right, bar.height],
+          }
+        }),
+      )
+      .toEqual({ page: [0, 0, 0, 0], toolbar: [0, 0, 0, 33] })
+    if (process.env.ARC_TEST_WINDOW_MANAGER === '1') {
+      await expect
+        .poll(() => p.evaluate(() => [innerWidth, innerHeight]))
+        .toEqual(await p.evaluate(() => [screen.width, screen.height]))
+    }
     await d.snap(info.outputPath('private-hidden.png'), p)
     await address.click()
     await expect(bar).toBeFocused()
