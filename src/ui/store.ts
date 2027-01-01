@@ -1,7 +1,7 @@
 import type { MovedRows } from '../shared/extensionMove'
 import type { LinkKeys } from '../shared/linkPreview'
 import { isLibraryPage } from '../shared/libraryPages'
-import { recentTabs, switcherTab } from '../shared/switcher'
+import { recentTabs, rememberRecent, switcherTab } from '../shared/switcher'
 import { maxEnabled } from '../shared/max'
 import { recordSwitch, type TabActivity } from '../shared/tabActivity'
 import { retireNavigation } from '../shared/downloadNavigation'
@@ -193,6 +193,9 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   selected: Record<ID, ID | null>
   selectedPanes: Record<ID, ID>
   mru: ID[]
+  // Recent Tabs starts fresh in each window. Unlike the Command Bar's
+  // mru list, it never inherits an ordering from the saved workspace.
+  recentOrder: ID[]
   // Background opens and duplicates that haven't had focus in this window yet.
   pendingTabs: ID[]
   tabActivity: TabActivity[]
@@ -507,6 +510,11 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   if (id) s.mru = [id, ...s.mru.filter((i) => i !== id)].slice(0, 80)
 }
 
+export function queueBackgroundTabs(s: BrowserState, ids: ID[]) {
+  s.pendingTabs = [...ids, ...s.pendingTabs].slice(0, 80)
+  s.recentOrder = rememberRecent(s.recentOrder, ids)
+}
+
 export function guestState(page: Page, profileId: ID): GuestState {
   return {
     profileId,
@@ -783,6 +791,7 @@ function reconciled(next: BrowserState, local = false) {
       if (tab && tab.pages.length > 1) s.selectedPanes[s.spaceId] = tab.activePage
       else delete s.selectedPanes[s.spaceId]
     }
+    if (switched && tab) s.recentOrder = rememberRecent(s.recentOrder, [tab.id])
     if (switched) {
       // A Favorite has no single parent Space. Keep the last place each
       // live pane appeared in this window, even past the recent-tab limit.
@@ -1038,6 +1047,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.awake = {}
       s.inactivePages = {}
       s.mru = []
+      s.recentOrder = []
       s.pendingTabs = []
       s.tabActivity = []
       s.previousTabs = []
@@ -1109,6 +1119,7 @@ export function init(boot: Bootstrap) {
     previousTabs: [],
     tabActivity: [],
     pendingTabs: [],
+    recentOrder: id ? [id] : [],
     mru: [
       ...(id ? [id] : []),
       ...Object.values(data.items)

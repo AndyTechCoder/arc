@@ -74,6 +74,7 @@ import {
 import {
   cancelInstant,
   current,
+  queueBackgroundTabs,
   promotionSpace,
   get,
   followsSpace,
@@ -812,7 +813,7 @@ export function openURL(
       if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
       addedId = added.id
       if (options.background) {
-        s.pendingTabs = [added.id, ...s.pendingTabs].slice(0, 80)
+        queueBackgroundTabs(s, [added.id])
         if (!s.layout.sidebarHidden && s.spaceId === target.id && dest.zone !== 'favorites')
           s.sidebarReveal = { spaceId: target.id, id: added.id }
         wake(s, created, target.profileId)
@@ -1525,6 +1526,7 @@ function closeConfirmed(
         if (next) selectTab(s.data, next, spaceId, openerPage)
       }
       s.mru = s.mru.filter((id) => !affected.has(id))
+      s.recentOrder = s.recentOrder.filter((id) => !affected.has(id))
       if (s.pendingTabs.length) s.pendingTabs = s.pendingTabs.filter((id) => !affected.has(id))
     },
   )
@@ -1612,6 +1614,7 @@ export function finishDownloadNavigation(pageId: ID, guestId: number) {
     if (s.sidebarReveal?.id === id) s.sidebarReveal = undefined
     if (s.toast?.action === 'focus:' + id) s.toast = undefined
     s.mru = s.mru.filter((item) => item !== id)
+    s.recentOrder = s.recentOrder.filter((item) => item !== id)
   })
   if (get().awake[pageId]) return
   if (opening && fallback !== undefined && !get().data.items[opening.id])

@@ -3082,7 +3082,7 @@ Clicking a row in Arc activates the tab at mouse-down. A keyboard selection can 
 
 For Spaces with at least 512 top-level entries, the [visit times](../src/shared/tabTimes.ts) of already open tabs travel in the same revision as the selection. A bounded table holds at most 128 times. The next distinct visit folds the batch into the original tab records. Opening a sleeping page, clearing an unread dot and changing the selected split pane still update the tab directly.
 
-Recent Tabs, folder previews, Memory Saver, automatic archiving and the tab selected after closing a page all read the newest time. [Incremental saves](../src/main/sidebarChunks.ts), quit, backups and the switch from Arc write ordinary `lastActive` values. [Revision and recovery tests](../tests/unit/tabTimes.test.ts) exercise conflicting windows, malformed changes, an interrupted save, an overflowing batch and a deletion through sync. [The desktop test](../tests/e2e/largeSidebar.spec.ts) switches between two windows, closes the second, checks the file and reopens it.
+Folder previews, Memory Saver, automatic archiving and the tab selected after closing a page all read the newest time. [Incremental saves](../src/main/sidebarChunks.ts), quit, backups and the switch from Arc write ordinary `lastActive` values. [Revision and recovery tests](../tests/unit/tabTimes.test.ts) exercise conflicting windows, malformed changes, an interrupted save, an overflowing batch and a deletion through sync. [The desktop test](../tests/e2e/largeSidebar.spec.ts) switches between two windows, closes the second, checks the file and reopens it.
 
 [Sidebar order](../src/shared/sidebarOrder.ts) stays reusable only when the committed changes preserve the folder tree, Profile associations, group headings and pane identities. Each window can resume its own partially prepared search when the selection changes. Titles, addresses and renamed tabs use the latest revision. Moving a row or changing its Profile starts a new index.
 
@@ -5788,3 +5788,9 @@ The [2,400-Boost fixture](../tests/e2e/boostLibrary.spec.ts) scrolls to the last
 In [the Arc comparison](https://github.com/crabrowser/cra/issues/1817) the icons span x = 16…31 and 137…152 on a 261 px crop. The separator is at x = 129, from y = 12 through 27. Its 15% white fill runs level with both icons. The first implementation let the rounded chip clip its upper and lower pixels, reducing the last one to 10%.
 
 The [pixel test](../tests/e2e/splitLayout.spec.ts) samples every separator and the surrounding pixels in inactive two-, three- and four-pane rows. The title now starts at x = 44 in the first pane and 165 in the second at standard density. The GitHub fallback fills its 16 pt box like the Favorite. The active row retains its existing pane widths and close controls.
+
+### 0.236.0 · Recent Tabs in two windows
+
+[The Arc comparison](https://github.com/crabrowser/cra/issues/1910) describes two windows keeping independent recent tab lists. [Recent Tabs](../src/shared/switcher.ts) now orders foreground visits and background opens in each window as they happen. Both windows can still use the same sidebar. A change to a tab’s shared visit time no longer moves either window’s cards.
+
+[The window test](../tests/e2e/switcher.spec.ts) visits Hotel de Russie in the second window. Control-Tab in the first still returns to Italian Gardens. Switching back to the second preserves the draft and returns to a postcard. [Ordering tests](../tests/unit/switcher.test.ts) also cover duplicates, background links and previously saved tabs.

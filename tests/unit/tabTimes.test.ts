@@ -62,11 +62,12 @@ test('open tab clicks commit selection and time together without replacing the i
   assert.deepEqual(applyPatches(applyPatches(data, patches), changes), second)
   assert.deepEqual(
     recentTabs(second, undefined, {
-      mru: [c, a, b],
+      // A different window saw A most recently. B's shared timestamp
+      // affects the next sidebar selection, never this window's cards.
+      recentOrder: [a, c, b],
       pendingTabs: [],
-      previousTabs: [a, c, b].map((id) => ({ id })),
     }),
-    [b, a, c],
+    [a, c, b],
   )
   const after = produce(second, (d) => {
     closeItem(d, b, spaceId)
