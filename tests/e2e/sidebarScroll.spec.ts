@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, primary, type Desktop } from './browser'
+import type { Locator } from '@playwright/test'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
 import { THEMES } from '../../src/shared/themes'
 import { nativeCaptureAvailable } from './windowCapture'
@@ -483,7 +484,6 @@ test('a held tab opens on the plain press and bounces to 99.2 percent while modi
   await d.ready('Hotel de Russie')
   await p.mouse.up()
   await expect(first).toHaveCSS('scale', 'none')
-  const mod = primary === 'meta' ? 'Meta' : 'Control'
   await p.keyboard.down(mod)
   await p.mouse.move(98, 426)
   await p.mouse.down()
@@ -772,6 +772,62 @@ test('the floating window controls travel with the sidebar and light up as a gro
   await expect.poll(buttons).toEqual(quiet)
 })
 
+async function pauseSlide(root: Locator, at: number) {
+  await root.evaluate((el, time) => {
+    const side = el.querySelector('.sidebar')!,
+      pane = el.querySelector('.panes')!
+    const watch = new MutationObserver(() => {
+      const slide = side
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')
+      if (!slide) return
+      watch.disconnect()
+      for (const a of [...side.getAnimations(), ...pane.getAnimations()]) {
+        if (a instanceof CSSTransition) {
+          a.pause()
+          a.currentTime = time
+        }
+      }
+    })
+    watch.observe(el, { attributes: true, attributeFilter: ['class'] })
+  }, at)
+}
+
+test('grabbing the divider during Show Sidebar follows its painted edge instead of the final width', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const root = p.locator('.app')
+  const side = p.locator('.sidebar')
+  await p.mouse.move(640, 349)
+  await p.keyboard.press(mod + '+s')
+  await expect(root).toHaveClass(/sidebar-hidden/)
+  await expect(side).toHaveCSS('visibility', 'hidden')
+  await pauseSlide(root, 1000 / 60)
+  await p.keyboard.press(mod + '+s')
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  await expect(root).toHaveClass(/sidebar-toggling/)
+  await grip.hover()
+  const bounds = (await grip.boundingBox())!
+  expect(bounds.x).toBeLessThan(112)
+  await p.mouse.down()
+  expect((await grip.boundingBox())!.x).toBeCloseTo(bounds.x, 0)
+  await p.mouse.move(38, bounds.y + bounds.height / 2, { steps: 5 })
+  await p.mouse.up()
+  await expect(root).toHaveClass(/sidebar-hidden/)
+  await expect(root).not.toHaveClass(/sidebar-toggling/)
+  await pauseSlide(root, 1000 / 60)
+  await p.keyboard.press(mod + '+s')
+  await expect(grip).toHaveAttribute('aria-valuenow', '228')
+  // A press that ends without any motion resumes the remaining slide.
+  await grip.click()
+  await expect(root).not.toHaveClass(/sidebar-toggling/)
+  await expect(side).toHaveCSS('transform', 'none')
+  expect((await side.boundingBox())!.x).toBe(0)
+})
+
 test('Toggle Sidebar carries all three window controls with the header in both directions', async ({
   desktop: d,
 }, info) => {
@@ -794,24 +850,7 @@ test('Toggle Sidebar carries all three window controls with the header in both d
   for (const hide of [true, false]) {
     // Pause both CSS transitions before even a slow runner can miss the
     // short opening sample. Still use the normal page keyboard shortcut.
-    await root.evaluate((el) => {
-      const side = el.querySelector('.sidebar')!,
-        pane = el.querySelector('.panes')!
-      const watch = new MutationObserver(() => {
-        const slide = side
-          .getAnimations()
-          .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')
-        if (!slide) return
-        watch.disconnect()
-        for (const a of [...side.getAnimations(), ...pane.getAnimations()]) {
-          if (a instanceof CSSTransition) {
-            a.pause()
-            a.currentTime = 0.01
-          }
-        }
-      })
-      watch.observe(el, { attributes: true, attributeFilter: ['class'] })
-    })
+    await pauseSlide(root, 0.01)
     await d.guestKey('S', [primary])
     await expect
       .poll(() => side.evaluate((el) => el.getAnimations().some((a) => a.playState === 'paused')))

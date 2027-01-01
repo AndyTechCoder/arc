@@ -10,8 +10,11 @@ export function sidebarDrag(
   velocity: number,
   windowWidth: number,
   canSnap = true,
+  // The stored width can extend past half of a smaller window. A
+  // pointer drag can also start partway through the reveal animation.
+  visibleStart = Math.min(start, Math.floor(windowWidth / 2)),
 ) {
-  const raw = Math.round(start + translation)
+  const raw = Math.round(visibleStart + translation)
   const hidden = raw < MIN_WIDTH / 2
   const snap = canSnap && Math.abs(raw - DEFAULT_WIDTH) < 14 && Math.abs(velocity) < 50
   // If the edge is dragged all the way shut the previous docked width is

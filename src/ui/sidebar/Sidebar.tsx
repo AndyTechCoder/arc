@@ -1383,23 +1383,82 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
   )
 }
 
-function resize(e: PointerEvent) {
+function SidebarDivider({ width }: { width: number }) {
+  const [max, setMax] = useState(() => Math.min(innerWidth / 2, MAX_WIDTH))
+  useEffect(() => {
+    const updateLimit = () => setMax(Math.min(innerWidth / 2, MAX_WIDTH))
+    window.addEventListener('resize', updateLimit)
+    updateLimit()
+    return () => window.removeEventListener('resize', updateLimit)
+  }, [])
+  return (
+    <div
+      className="sidebar-resize"
+      role="separator"
+      aria-label="Resize Sidebar"
+      aria-orientation="vertical"
+      aria-valuemin={MIN_WIDTH}
+      aria-valuemax={max}
+      aria-valuenow={Math.min(max, width)}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        update((d) => {
+          const width = sidebarDrag(
+            d.layout.sidebarWidth,
+            (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1),
+            0,
+            innerWidth,
+            false,
+          ).width
+          d.layout.sidebarWidth = width
+        })
+      }}
+      onPointerDown={resize}
+      onDoubleClick={() =>
+        update((d) => {
+          d.layout.sidebarWidth = DEFAULT_WIDTH
+        })
+      }
+    />
+  )
+}
+
+function resize(e: PointerEvent<HTMLDivElement>) {
   if (e.button !== 0) return
   e.preventDefault()
   const start = get().layout.sidebarWidth
+  // Read the painted edge before resizing-sidebar cancels transitions.
+  const edge = e.currentTarget.parentElement!.getBoundingClientRect().right
   const pointer = e.clientX
+  const id = e.pointerId
+  e.currentTarget.setPointerCapture(id)
+  // Hold a reveal under the pointer. A click without travel should
+  // let the rest of the reveal play when the button is released.
+  const slide = e.currentTarget.closest('.sidebar-toggling')
+  const held = slide
+    ? [...slide.querySelectorAll(':scope > :is(.sidebar, .panes, .empty-lift)')]
+        .flatMap((el) => el.getAnimations())
+        .filter((a) => a instanceof CSSTransition)
+    : []
+  for (const a of held) a.pause()
   let last = e.timeStamp
   let x = pointer
-  let snapped = start === DEFAULT_WIDTH
-  let canSnap = start > DEFAULT_WIDTH
-  document.body.classList.add('resizing-sidebar')
+  let snapped = Math.round(edge) === DEFAULT_WIDTH
+  let canSnap = edge > DEFAULT_WIDTH
+  if (!held.length) document.body.classList.add('resizing-sidebar')
   function move(ev: globalThis.PointerEvent) {
-    if (ev.clientX === x) return
+    if (ev.pointerId !== id || ev.clientX === x) return
+    if (held.length) {
+      held.length = 0
+      document.body.classList.add('resizing-sidebar')
+    }
     const speed = (1000 * (ev.clientX - x)) / Math.max(1, ev.timeStamp - last)
     last = ev.timeStamp
     x = ev.clientX
-    if (start + x - pointer >= DEFAULT_WIDTH) canSnap = true
-    const next = sidebarDrag(start, x - pointer, speed, innerWidth, canSnap)
+    if (edge + x - pointer >= DEFAULT_WIDTH) canSnap = true
+    const next = sidebarDrag(start, x - pointer, speed, innerWidth, canSnap, edge)
     const near = !next.hidden && next.width === DEFAULT_WIDTH && canSnap && Math.abs(speed) < 50
     if (near && !snapped) pulse('snap')
     snapped = near
@@ -1409,7 +1468,12 @@ function resize(e: PointerEvent) {
       d.edge = false
     })
   }
-  function up() {
+  function up(event: globalThis.PointerEvent | FocusEvent) {
+    if ('pointerId' in event) {
+      if (event.pointerId !== id) return
+      if (event.type === 'pointerup') move(event)
+    }
+    for (const a of held) if (a.playState === 'paused') a.play()
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', up)
@@ -1500,36 +1564,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
       {!drafting && <BuildBanner />}
       {drafting ? <div className="sidebar-footer" /> : <Dock journey={journey} />}
       {journey?.kind === 'end' && s.options.mode === 'browser' && <NewSpaceEdge />}
-      <div
-        className="sidebar-resize"
-        role="separator"
-        aria-label="Resize Sidebar"
-        aria-orientation="vertical"
-        aria-valuemin={MIN_WIDTH}
-        aria-valuemax={Math.min(innerWidth / 2, MAX_WIDTH)}
-        aria-valuenow={Math.min(innerWidth / 2, s.layout.sidebarWidth)}
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-          e.preventDefault()
-          update((d) => {
-            const width = sidebarDrag(
-              d.layout.sidebarWidth,
-              (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1),
-              0,
-              innerWidth,
-              false,
-            ).width
-            d.layout.sidebarWidth = width
-          })
-        }}
-        onPointerDown={resize}
-        onDoubleClick={() =>
-          update((d) => {
-            d.layout.sidebarWidth = DEFAULT_WIDTH
-          })
-        }
-      />
+      <SidebarDivider width={s.layout.sidebarWidth} />
     </aside>
   )
 }

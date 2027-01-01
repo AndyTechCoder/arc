@@ -337,6 +337,7 @@ export class Desktop {
     const p = this.page
     const divider = p.getByRole('separator', { name: 'Resize Sidebar' })
     // Wait for the settled hit area if a keyboard shortcut just revealed it.
+    await expect(p.locator('.app')).not.toHaveClass(/sidebar-toggling/)
     await divider.hover()
     const box = (await divider.boundingBox())!
     await p.mouse.down()
