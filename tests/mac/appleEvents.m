@@ -477,9 +477,9 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 // Geometry only, in the fixture's own process. Page and window titles
 // never enter the diagnostics.
 // A magnify event has no public NSEvent constructor. Wrap a local event
-// for the fixture's own player and supply the trackpad fields AppKit reads.
-// Send each event through the application monitor, never to the desktop.
-@interface ArcTestVideoGesture : NSObject
+// for the fixture's own windows and supply the trackpad fields AppKit reads.
+// Player events go through the application monitor, never to the desktop.
+@interface ArcTestGesture : NSObject
 @property(nonatomic, strong) NSEvent *base;
 @property(nonatomic, weak) NSWindow *window;
 @property(nonatomic) NSEventType type;
@@ -488,7 +488,7 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 @property(nonatomic) CGFloat magnification;
 @property(nonatomic) CGFloat scrollingDeltaX;
 @end
-@implementation ArcTestVideoGesture
+@implementation ArcTestGesture
 - (NSPoint)locationInWindow { return self.base.locationInWindow; }
 - (NSEventModifierFlags)modifierFlags { return 0; }
 - (NSInteger)windowNumber { return self.window.windowNumber; }
@@ -499,8 +499,8 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 - (id)forwardingTargetForSelector:(SEL)selector { return self.base; }
 @end
 
-// Deliver the AppKit gesture to the view under the point, just as
-// NSWindow does. No global pointer or events from other apps are used.
+// Deliver the AppKit gesture to the view under the point. Keep the
+// fixture inside its own window, without posting any desktop events.
 static napi_value pageMagnify(napi_env env, napi_callback_info info) {
   napi_value args[3], result;
   size_t argc = 3;
@@ -518,7 +518,7 @@ static napi_value pageMagnify(napi_env env, napi_callback_info info) {
   NSView *hit = [view hitTest:[view.superview convertPoint:point fromView:nil]];
   if (!hit || hit.window != target) return result;
   @try {
-    ArcTestVideoGesture *e = [ArcTestVideoGesture new];
+    ArcTestGesture *e = [ArcTestGesture new];
     e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
       modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
       windowNumber:target.windowNumber context:nil subtype:0 data1:0 data2:0];
@@ -634,7 +634,7 @@ static napi_value documentPinch(napi_env env, napi_callback_info info) {
   @try {
     const NSPoint point = NSMakePoint(NSWidth(target.frame)*.5, (NSHeight(target.frame)-32)*.5);
     for (int step=0; step<=25; step++) {
-      ArcTestVideoGesture *e = [ArcTestVideoGesture new];
+      ArcTestGesture *e = [ArcTestGesture new];
       e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
         modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
         windowNumber:number context:nil subtype:0 data1:0 data2:0];
@@ -671,7 +671,7 @@ static napi_value videoPinch(napi_env env, napi_callback_info info) {
     for (int step=0; step<6; step++) {
       NSWindow *target = step == 2 || !child.isVisible ? video : child;
       NSPoint point = NSMakePoint(NSWidth(target.frame)*.4, NSHeight(target.frame)*.7);
-      ArcTestVideoGesture *e = [ArcTestVideoGesture new];
+      ArcTestGesture *e = [ArcTestGesture new];
       e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
         modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
         windowNumber:target.windowNumber context:nil subtype:0 data1:0 data2:0];

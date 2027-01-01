@@ -91,10 +91,16 @@ export function startNavigation(
     if (guest.isDestroyed() || ctx.window.isDestroyed() || !ownsPage(ctx, launch)) return
     const current = guest.getURL()
     if (!webURL(current)) return
-    const index = history.getActiveIndex()
+    // Chromium selects the destination of Back/Forward before pagehide
+    // reports the old document's final offset. Two different documents
+    // can share an address, so match that report to the committed slot.
+    const index =
+      position && guest.isLoadingMainFrame() ? positions.committedIndex : history.getActiveIndex()
+    if (index < 0) return
     const entries = replayableEntries(guest, index, history.getAllEntries())
     if (entries[index]?.url !== current) return
-    const offsets = positions.update(entries, index, position)
+    const evicted = liveKinds.get(guest)?.takeEviction()
+    const offsets = positions.update(entries, index, position, evicted)
     try {
       library.saveNavigation(profileId, pageId, current, { index, entries, ...offsets })
     } catch {

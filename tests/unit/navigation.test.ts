@@ -79,3 +79,22 @@ test('new navigations truncate Forward and retain the right offsets when Chromiu
   assert.deepEqual(positions.update(next.slice(0, 2), 1), { scroll: undefined, offsets: { 0: pos(20) } })
   assert.equal(positions.resume(), undefined)
 })
+
+test('evicting identical addresses shifts every saved paragraph only once', () => {
+  const entries = [doc(1), doc(1), doc(1)]
+  const positions = new ReadingPositions({
+    entries,
+    index: 2,
+    scroll: pos(987),
+    offsets: { 0: pos(10), 1: pos(544) },
+  })
+  positions.update(entries, 2)
+  const offsets = { 0: pos(544), 1: pos(987) }
+  assert.deepEqual(positions.update(entries, 2, undefined, true), { scroll: undefined, offsets })
+  assert.equal(positions.resume(), undefined)
+  assert.deepEqual(positions.update(entries, 2, pos(410)), { scroll: pos(410), offsets })
+  assert.deepEqual(positions.update(entries, 1), {
+    scroll: pos(987),
+    offsets: { 0: pos(544), 2: pos(410) },
+  })
+})

@@ -248,3 +248,28 @@ test('a same-document branch at the old Forward address keeps the current paragr
   await expect.poll(() => d.guest('location.pathname')).toBe('/section-two')
   await at(d, 370)
 })
+
+for (const full of [false, true]) {
+  const size = full ? 'full' : 'two-entry'
+  test(`Back after relaunch keeps the prior scroll when a ${size} stack contains the same URL`, async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open(d.url + 'postcard')
+    await d.ready(title)
+    if (full) {
+      await d.guest("for (let i=0;i<52;i++) history.pushState({i}, '', location.href); true")
+      await expect.poll(() => d.guest('history.length')).toBe(50)
+    }
+    await scroll(d, 544)
+    await d.guest("history.pushState({}, '', location.href);true")
+    await scroll(d, 987)
+    await d.restart()
+    await d.ready(title)
+    await at(d, 987)
+    await step(d, 'Back', title)
+    await at(d, 544)
+    await step(d, 'Forward', title)
+    await at(d, 987)
+  })
+}

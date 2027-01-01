@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, mod, primary } from './browser'
+import { buildFixture } from './macFixture'
 import { pick, applicationAction } from './nativeMenu'
 
 test('a zoom change shows only the percentage at the page corner and a click dismisses it without resetting the page', async ({
@@ -350,3 +351,80 @@ test('Actual Size in Peek and Little Arc resets only their own magnification', a
   d.page = main
   expect(await scale()).toBeCloseTo(original, 2)
 })
+
+for (const smart of [true, false]) {
+  const name = smart ? 'Smart Zoom' : 'trackpad pinch'
+  test(`AppKit ${name} targets the paragraph under the pointer without scaling the sidebar`, async ({
+    desktop: d,
+  }, info) => {
+    test.skip(
+      process.platform !== 'darwin' || process.env.ARC_NATIVE_PAGES === '0',
+      'AppKit page gestures',
+    )
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const p = d.page
+    const session = await p.context().newCDPSession(p)
+    await session.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+    const side = await p.locator('.sidebar').first().boundingBox()
+    const frame = await p.locator('.page-frame.active webview').boundingBox()
+    if (!frame) throw Error('missing page frame')
+    const initial = await d.guest<number[]>(`(()=>{
+      document.documentElement.innerHTML =
+        '<head><title>Two taps</title></head><body style="margin:0;min-height:1800px">' +
+        '<article style="margin:6vh 0 0 31vw;width:28vw;font:16px/1.5 Georgia">' +
+        '<h1>The olive tree</h1>' +
+        'The olive trees on this terrace grow along the stone wall above the sea. '.repeat(24) +
+        '</article></body>'
+      return [innerWidth,innerHeight,devicePixelRatio]
+    })()`)
+    const path = buildFixture(d)
+    const point = {
+      x: Math.floor(frame.x + frame.width * 0.45),
+      y: Math.floor(frame.y + frame.height * 0.32),
+    }
+    const gesture = (step = -1) =>
+      d.app.evaluate(
+        (_electron, { path, x, y, step }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(path)
+          return req(path).pageMagnify(x, y, step)
+        },
+        { path, ...point, step },
+      )
+    const scale = () => d.guest<number>('visualViewport.scale')
+    await expect.poll(scale).toBe(1)
+    await p.mouse.move(point.x, point.y)
+    if (smart) {
+      expect(await gesture()).toBeTruthy()
+      // The tap fits the narrow column to the visual viewport. Both
+      // coordinates are relative to the unchanged layout viewport.
+      await expect
+        .poll(() =>
+          d.guest<boolean>(`(()=>{
+          const text = document.querySelector('article').getBoundingClientRect()
+          const {width,offsetLeft} = visualViewport
+          return Math.abs(width-text.width) < 16 && Math.abs(offsetLeft-text.left) < 10
+        })()`),
+        )
+        .toBe(true)
+    } else {
+      // AppKit sends a stream of deltas. Chromium can coalesce a single
+      // burst before it crosses its touchpad zoom threshold.
+      for (let step = 0; step <= 12; step++) {
+        expect(await gesture(step)).toBeTruthy()
+        await p.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+      }
+    }
+    await expect.poll(scale).toBeGreaterThan(1.15)
+    await d.snap(info.outputPath(smart ? 'page-smart-zoom.png' : 'page-mac-pinch.png'))
+    expect(await d.guest('[innerWidth,innerHeight,devicePixelRatio]')).toEqual(initial)
+    expect(await p.locator('.sidebar').first().boundingBox()).toEqual(side)
+    expect(await p.evaluate(() => visualViewport!.scale)).toBe(1)
+    expect((await d.snapshot()).profiles[0].sites[new URL(d.url).origin]?.zoom).toBeUndefined()
+    if (smart) expect(await gesture()).toBeTruthy()
+    else await d.guestKey('0', [primary])
+    await expect.poll(scale).toBeCloseTo(1, 2)
+    await session.detach()
+  })
+}
