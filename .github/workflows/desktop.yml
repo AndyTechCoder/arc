@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check link and emphasis alignment and changing translation permissions on the Mac
+      - name: Check link hints and saved reading positions over same-address Mac navigations
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/tsx tests/stress/languageModels.ts "$RUNNER_TEMP/arc-translation-files" && ARC_TEST_MODELS="$RUNNER_TEMP/arc-translation-files" /usr/bin/caffeinate -d node_modules/.bin/playwright test translation.spec.ts -g 'reads through emphasis|late sentence result|honors opt-outs|real local language pack translates|component inside an embedded|translation follows a jump|an offline German article|arrives entirely' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test linkPreview.spec.ts scrollHistory.spec.ts preloading.spec.ts historySearch.spec.ts -g 'saving page state|site saving its scroll state|links stay visible when the other split|Back after relaunch keeps the prior scroll|preview avoids the pointer|hover shows the compact|preloading warms|rewriting the state' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

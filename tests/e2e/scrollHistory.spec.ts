@@ -273,3 +273,53 @@ for (const full of [false, true]) {
     await at(d, 987)
   })
 }
+
+test('saving page state at the same address skips full history reads until the title or stack changes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'postcard')
+  await d.ready(title)
+  const view = d.page.locator('.page-frame.active webview')
+  const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  await d.guest("for (let i=0;i<52;i++) history.pushState({i}, '', location.href); true")
+  await expect.poll(() => d.guest('history.length')).toBe(50)
+  await scroll(d, 544)
+  const read = () =>
+    d.app.evaluate(({ webContents }, id) => {
+      const history = webContents.fromId(id)!.navigationHistory as Electron.NavigationHistory & {
+        reads?: number
+      }
+      if (history.reads === undefined) {
+        history.reads = 0
+        const all = history.getAllEntries.bind(history)
+        history.getAllEntries = () => {
+          history.reads!++
+          return all()
+        }
+      }
+      return history.reads
+    }, id)
+  const save = async () => {
+    await d.guest("for(let i=0;i<20;i++)history.replaceState({draft:i},'',location.href);true")
+    expect(await d.guest('history.state.draft')).toBe(19)
+  }
+  await save()
+  const before = await read()
+  await save()
+  expect(await read()).toBe(before)
+  await d.guest("document.title='Later edition';history.replaceState({}, '',location.href);true")
+  await expect.poll(read).toBeGreaterThan(before)
+  const later = await read()
+  await save()
+  expect(await read()).toBe(later)
+  await d.guest("history.pushState({}, '', location.href);true")
+  await expect.poll(read).toBeGreaterThan(later)
+  await scroll(d, 987)
+  await d.restart()
+  await d.ready(title)
+  await at(d, 987)
+  await step(d, 'Back', title)
+  await at(d, 544)
+  expect(await d.guest('history.state')).toBeNull()
+})
