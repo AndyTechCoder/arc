@@ -3808,6 +3808,56 @@ test('Switch keeps pin choices across review pages and clears them when their Pr
   await expect(review).toContainText('0 of 10')
 })
 
+test('Switch counts links between visits only for the selected Profile and finishes at the end of the last batch', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Linked History')
+  writeArcFolder(root, 1024)
+  const file = new DatabaseSync(join(root, 'User Data', 'Default', 'History'))
+  try {
+    file.exec(`
+      ALTER TABLE visits ADD COLUMN from_visit INTEGER;
+      UPDATE visits SET from_visit=1 WHERE id=5;
+      UPDATE visits SET from_visit=5 WHERE id=6;
+      UPDATE visits SET from_visit=6 WHERE id>13;`)
+  } finally {
+    file.close()
+  }
+  await folderPicker(d, root)
+  const { result, samples } = await d.page.evaluate(async () => {
+    const chosen = await window.arc.request('switchArc', { op: 'choose' })
+    if (chosen.stage !== 'chosen') throw Error('Missing fixture')
+    const { ticket } = chosen
+    const review = await window.arc.request('switchArc', { op: 'inspect', ticket })
+    if (review.stage !== 'review') throw Error('Missing preview')
+    const profile = review.preview.profiles.find((p) => p.directory === 'Default')!
+    const samples: { step: number; total: number; label: string }[] = []
+    const off = window.arc.on('switchProgress', (p) => {
+      if (p.ticket === ticket && p.stage === 'copying') samples.push(p)
+    })
+    try {
+      const result = await window.arc.request('switchArc', {
+        op: 'apply',
+        choice: { ticket, profiles: [profile.id], categories: ['history'], reopen: false },
+      })
+      return { result, samples }
+    } finally {
+      off()
+    }
+  })
+  expect(result).toMatchObject({ stage: 'done', report: { counts: { history: 1028 } } })
+  expect(samples[0].label).toContain('Copying visits')
+  const firstLink = samples.find((p) => p.label.includes('Connecting visits'))!
+  expect(firstLink.step).toBeGreaterThan(1028)
+  expect(firstLink.step).toBeLessThan(2054)
+  expect(samples.at(-1)).toMatchObject({ step: 2054, total: 2054 })
+  for (const [i, p] of samples.entries()) {
+    expect(p.total).toBe(2054)
+    if (i > 0) expect(p.step).toBeGreaterThan(samples[i - 1].step)
+  }
+})
+
 test('Stop during a large switch waits for rollback before an immediate second picker can import', async ({
   desktop: d,
 }) => {

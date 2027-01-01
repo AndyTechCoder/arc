@@ -29,7 +29,7 @@ export class VisitLog {
   private referral: StatementSync
   constructor(
     private db: DatabaseSync,
-    private changed: (profile: ID, removed: boolean) => void,
+    private changed: (profile: ID, removed: boolean, metadata?: Bookmark) => void,
   ) {
     db.exec('PRAGMA foreign_keys=ON')
     if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='visitLog'").get()) {
@@ -134,6 +134,7 @@ export class VisitLog {
     referral?: VisitReferral,
   ) {
     if (!webURL(page.url)) return
+    const kind = visitCode(transition)
     this.transaction(() => {
       if (count) {
         this.db
@@ -164,7 +165,6 @@ export class VisitLog {
             ON CONFLICT(profile,url,visited) DO UPDATE SET weight=weight+1`,
             )
             .run(profile, page.url, now)
-        const kind = visitCode(transition)
         // The log groups visits within one millisecond. Keep the first
         // specific kind, including across title and favicon updates.
         if (kind) {
@@ -191,7 +191,11 @@ export class VisitLog {
       }
       this.days.update(profile, page.url, page.title, count, now)
     })
-    this.changed(profile, false)
+    // A title or favicon update cannot change the ranking. A successful
+    // link with no referring visit neither starts nor extends a segment.
+    // In both cases only a displayed title could change the response.
+    const metadataOnly = !count || (!kind && !failed && !referral)
+    this.changed(profile, false, metadataOnly ? page : undefined)
     // Only committed, counted navigations emit a visit. Retitling a page,
     // resuming a tab and importing an old library don't replay activity.
     const notify = count && this.listeners.get(profile)

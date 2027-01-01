@@ -406,7 +406,9 @@ export class LibraryDB {
     prepareSearch(this.db)
     prepareActions(this.db)
     this.offers = new SearchOffers(this.db)
-    this.visits = new VisitLog(this.db, (id, removed) => this.topReader?.changed(id, removed))
+    this.visits = new VisitLog(this.db, (id, removed, metadata) =>
+      this.topReader?.changed(id, removed, metadata),
+    )
     this.bookmarks = new BookmarkStore(this.db)
     this.readingList = new ReadingLists(this.db)
     const largeShelf =

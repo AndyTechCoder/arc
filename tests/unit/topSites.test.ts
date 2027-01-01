@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { redirectVisit } from '../../src/shared/redirectVisit'
 import { LibraryDB } from '../../src/main/storage'
+import { localHistoryDay } from '../../src/shared/historyImport'
 import { historyPriorities } from '../../src/shared/historyPriority'
 
 const profile = 'Personal'
@@ -233,4 +234,53 @@ test('redirects, error pages, new direct visits and synced visits do not promote
   assert.deepEqual(await db.queryTopSites(profile), [other, page])
   db.removeHistory(profile, other.url)
   assert.deepEqual(await db.queryTopSites(profile), [page])
+})
+
+test('a clock change at midnight leaves the first hour of the 90-day Top Sites window eligible', async (t) => {
+  const prior = process.env.TZ
+  try {
+    process.env.TZ = 'America/Santiago'
+    // The local clock jumped from 23:59 on Sep 7 to 01:00 on Sep 8.
+    const now = new Date(2024, 8, 8, 12).getTime()
+    t.mock.timers.enable({ apis: ['Date'], now })
+    const start = new Date(2024, 5, 11, 0, 0).getTime()
+    const db = new LibraryDB()
+    t.after(() => db.close())
+    db.visit(profile, page, true, start, 'typed')
+    db.visit(profile, { url: 'https://outside.test/', title: 'Earlier' }, true, start - 1, 'typed')
+    assert.deepEqual(await db.queryTopSites(profile), [page])
+  } finally {
+    if (prior === undefined) delete process.env.TZ
+    else process.env.TZ = prior
+  }
+})
+
+test('History uses local dates across both daylight saving changes and fractional offsets', () => {
+  const prior = process.env.TZ
+  try {
+    for (const zone of [
+      'America/Los_Angeles',
+      'Australia/Lord_Howe',
+      'Asia/Kathmandu',
+      'Europe/Lisbon',
+    ]) {
+      process.env.TZ = zone
+      for (const date of [
+        [2024, 2, 10],
+        [2024, 3, 7],
+        [2024, 9, 6],
+        [2024, 10, 3],
+      ] as const) {
+        const [year, month, dateOfMonth] = date
+        const local = (hour: number, minute: number) =>
+          localHistoryDay(new Date(year, month, dateOfMonth, hour, minute).getTime())
+        assert.equal(local(0, 0), local(23, 59), zone)
+        assert.equal(local(0, 0), local(0, -1) + 1, zone)
+        assert.equal(local(0, 0) + 1, local(24, 0), zone)
+      }
+    }
+  } finally {
+    if (prior === undefined) delete process.env.TZ
+    else process.env.TZ = prior
+  }
 })

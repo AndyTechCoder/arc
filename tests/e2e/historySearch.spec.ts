@@ -531,3 +531,62 @@ test('forgetting an address before a ranking reaches the Command Bar discards th
   expect(await before).toEqual([])
   expect(await read()).toEqual([keep.url])
 })
+
+test('a Command Bar ranking survives page icons and unrelated title changes but refreshes for a bookmark', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const scans = await d.app.evaluateHandle(() => {
+    const { Worker } = process.getBuiltinModule('node:worker_threads')!
+    const post = Worker.prototype.postMessage
+    let requests = 0
+    Worker.prototype.postMessage = function (payload: { args?: { op?: string } }, ...rest) {
+      if (payload?.args?.op === 'topSites') requests++
+      return post.call(this, payload, ...rest)
+    }
+    return {
+      count: () => requests,
+      restore: () => {
+        Worker.prototype.postMessage = post
+      },
+    }
+  })
+  try {
+    const before = await d.page.evaluate(async (profileId) => {
+      const page = { url: 'https://guide.test/regular', title: 'Arboretum Guide' }
+      const extra = { url: 'https://guide.test/extra', title: 'Nursery' }
+      const rank = () => window.arc.request('commandSites', profileId)
+      await window.arc.request('visit', { profileId, page, count: true, transition: 'typed' })
+      const first = await rank()
+      await window.arc.request('visit', { profileId, page: extra, count: true, transition: 'link' })
+      const afterLink = await rank()
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 16
+      const favicon = canvas.toDataURL()
+      for (let i = 0; i < 16; i++) {
+        await window.arc.request('visit', { profileId, page: { ...page, favicon }, count: false })
+        await window.arc.request('visit', {
+          profileId,
+          page: { ...extra, title: 'Nursery ' + i },
+          count: false,
+        })
+        await rank()
+      }
+      return { first, afterLink, last: await rank() }
+    }, profileId)
+    const addresses = ['https://guide.test/regular']
+    expect(before).toEqual({ first: addresses, afterLink: addresses, last: addresses })
+    expect(await scans.evaluate((s) => s.count())).toBe(1)
+    const next = await d.page.evaluate(async (profileId) => {
+      const page = { url: 'https://guide.test/book', title: 'Arboretum Book' }
+      await window.arc.request('visit', { profileId, page, count: true, transition: 'auto_bookmark' })
+      return window.arc.request('commandSites', profileId)
+    }, profileId)
+    expect(next).toContain('https://guide.test/book')
+    expect(await scans.evaluate((s) => s.count())).toBe(2)
+  } finally {
+    await scans.evaluate((s) => s.restore())
+    await scans.dispose()
+  }
+})

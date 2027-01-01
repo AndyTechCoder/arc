@@ -1,9 +1,15 @@
-import type { ID } from '../shared/types'
+import type { Bookmark, ID } from '../shared/types'
 import type { HistoryReader } from './historyReader'
 import type { TopSitesAnswer } from './topSites'
 
 const lifetime = 30000
 const limit = 4
+
+interface Ranking {
+  sites: Promise<TopSitesAnswer>
+  until: number
+  displayed?: TopSitesAnswer
+}
 
 // Share the worker between Profiles but never the result. Counting changes
 // on the entire SQLite connection also counted window positions, downloads
@@ -11,12 +17,18 @@ const limit = 4
 export class TopSitesReader {
   private worker?: HistoryReader
   private idle?: NodeJS.Timeout
-  private readonly cache = new Map<ID, { sites: Promise<TopSitesAnswer>; until: number }>()
+  private readonly cache = new Map<ID, Ranking>()
   private readonly pending = new Set<{ profile: ID; forgotten: boolean }>()
 
   constructor(private open: () => HistoryReader) {}
 
-  changed(profile: ID, removed: boolean) {
+  changed(profile: ID, removed: boolean, metadata?: Bookmark) {
+    // A pending read has no known destinations yet. Invalidate it as
+    // usual, and never let this shortcut hide a removal.
+    if (!removed && metadata) {
+      const shown = this.cache.get(profile)?.displayed
+      if (shown && !shown.some((row) => row.url === metadata.url && row.title !== metadata.title)) return
+    }
     this.cache.delete(profile)
     // An earlier snapshot may have left the cache after an intervening
     // write or a Profile switch. Never release it after a deletion.
@@ -45,7 +57,12 @@ export class TopSitesReader {
     this.pending.add(read)
     const sites: Promise<TopSitesAnswer> = reading
       .then(
-        (rows) => (read.forgotten ? [] : rows),
+        (rows) => {
+          if (read.forgotten) return []
+          const entry = this.cache.get(profile)
+          if (entry?.sites === sites) entry.displayed = rows
+          return rows
+        },
         (error) => {
           // Closing the window or deleting this history invalidated the
           // result before the worker stopped. Match the late success path.

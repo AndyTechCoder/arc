@@ -490,6 +490,7 @@ test('History connects only accepted earlier visits, across URL batches, within 
     { url: rome, time: base + 40, fromURL: rome, fromTime: base + 20 },
     { url: garden, time: base + 109, fromURL: rome, fromTime: base + 40 },
   ])
+  assert.equal(data.preview.links, pairs.length)
   assert.deepEqual([...data.referrals()].flat(), pairs)
   assert.deepEqual(readFileSync(path), before)
   const db = new LibraryDB()
@@ -527,4 +528,64 @@ test('History connects only accepted earlier visits, across URL batches, within 
   assert.equal((await list('a', rome))[0].referringVisitId, '0')
   assert.equal((await list('a', rome))[1].referringVisitId, '0')
   assert.equal((await list('b', rome))[0].referringVisitId, bStart.visitId)
+})
+
+test('History keeps interleaved visits and sparse referring IDs across chunks and millisecond ties', (t) => {
+  const { dir } = fixture(t)
+  const path = join(dir, 'Long History')
+  const file = new DatabaseSync(path)
+  const page = (i: number) => i % 3
+  const url = (i: number) => 'https://reader.example/' + page(i)
+  // Large gaps and decreasing timestamps inside each group of 64. Source
+  // IDs never fit into a 32-bit array and are unrelated to the local order.
+  const key = (i: number) => 6_000_000_001 + i * 7
+  const stamp = (i: number) => base + Math.floor(i / 64) * 100 + (63 - (i % 64))
+  const count = 12_345
+  const expected = new Map<string, number[]>()
+  const links = []
+  try {
+    file.exec(`
+      CREATE TABLE urls(id INTEGER PRIMARY KEY, url TEXT, title TEXT, hidden INTEGER);
+      CREATE TABLE visits(id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER,
+        transition INTEGER, from_visit INTEGER);
+      BEGIN;`)
+    const enter = file.prepare('INSERT INTO visits VALUES(?,?,?,?,?)')
+    const add = file.prepare('INSERT INTO urls VALUES(?,?,?,0)')
+    for (let i = 0; i < 3; i++) add.run(i, url(i), 'Page ' + i)
+    for (let i = 0; i < count; i++) {
+      const target = i % 7 === 0 ? i - 1 : i % 5 === 0 ? Math.floor(i / 2) : i - 257
+      const from = i % 17 === 0 ? key(i) - 1 : key(target)
+      enter.run(key(i), page(i), chromiumTime(stamp(i)), i % 2, from)
+      // Repeated visits to the same address in the same millisecond
+      // retain the first occurrence and do not claim a new referral.
+      if (i % 31 === 0) enter.run(key(i) + 1, page(i), chromiumTime(stamp(i)) + 999n, 8, from)
+      if (i === 8193) enter.run(key(i) + 2, page(1), chromiumTime(stamp(1)), 8, from)
+      if (!expected.has(url(i))) expected.set(url(i), [])
+      expected.get(url(i))!.push(i)
+      if (i % 17 !== 0 && target >= 0 && target < i && stamp(target) < stamp(i))
+        links.push({ url: url(i), time: stamp(i), fromURL: url(target), fromTime: stamp(target) })
+    }
+    file.exec('COMMIT')
+  } finally {
+    file.close()
+  }
+  const data = readHistorySource(path)
+  assert.equal(data.preview.visits, count)
+  assert.equal(data.preview.pages, 3)
+  assert.equal(data.visitTitle(url(0), stamp(0)), 'Page 0')
+  assert.equal(data.visitTitle(url(1), stamp(12343)), 'Page 1')
+  assert.equal(data.visitTitle(url(1), stamp(0)), undefined)
+  assert.equal(data.visitTitle(url(2), stamp(count + 2)), undefined)
+  const order = [...expected.values()].flat()
+  const icons = new Map([...expected.keys()].map((address) => [address, 'icon']))
+  const rows = [...data.rows(icons)]
+  assert.equal(rows.filter((r) => r.favicon).length, 3)
+  assert.deepEqual(
+    rows.map((r) => [r.url, r.time, r.transition]),
+    order.map((i) => [url(i), stamp(i), i % 2 ? 'typed' : undefined]),
+  )
+  const batches = [...data.referrals()]
+  assert.ok(batches.every((b) => b.length > 0 && b.length <= 192))
+  assert.equal(data.preview.links, links.length)
+  assert.deepEqual(batches.flat(), links)
 })

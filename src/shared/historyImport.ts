@@ -1,7 +1,14 @@
 import type { ID } from './types'
 
+// Use the offset at each visit. The current offset can put an earlier
+// visit on the wrong side of midnight across a clock change.
+export function localHistoryDay(time: number) {
+  return Math.floor((time - new Date(time).getTimezoneOffset() * 60_000) / 86_400_000)
+}
+
 export interface HistoryPreview {
   visits: number
+  links?: number
   pages: number
   first: number
   last: number
@@ -10,6 +17,7 @@ export interface HistoryPreview {
 export interface HistoryProgress {
   ticket: ID
   processed: number
+  linksChecked?: number
   added: number
 }
 

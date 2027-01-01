@@ -297,3 +297,56 @@ test('clearing imported history closes an open suggestion review before tabs can
   await expect(d.page.locator('.history-choice')).toHaveCount(0)
   expect((await d.snapshot()).profiles[0].favorites).toEqual([])
 })
+test('History import includes the remaining links in the progress bar after it checks the last visit', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const path = join(d.profile, 'Links between visits')
+  createHistoryFile(path, 8192)
+  const file = new DatabaseSync(path)
+  try {
+    file.exec(`
+      ALTER TABLE visits ADD COLUMN from_visit INTEGER;
+      UPDATE visits SET from_visit=6 WHERE id>13;`)
+  } finally {
+    file.close()
+  }
+  const dialog = await open(d)
+  await source(d, path)
+  await dialog.getByRole('button', { name: 'Choose History File…' }).click()
+  await expect(dialog.getByText('8,196 visits to 2 pages')).toBeVisible()
+  const samples = d.page.evaluate(
+    () =>
+      new Promise<{ value: number; max: number; description: string | null }>((resolve) => {
+        const capture = new MutationObserver(() => {
+          const bar = document.querySelector<HTMLProgressElement>(
+            'progress[aria-label="History import"]',
+          )
+          if (!bar || bar.value < 8196) return
+          capture.disconnect()
+          resolve({ value: bar.value, max: bar.max, description: bar.getAttribute('aria-valuetext') })
+        })
+        capture.observe(document.body, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['value'],
+        })
+      }),
+  )
+  await dialog.getByRole('button', { name: 'Import History', exact: true }).click()
+  const bar = await samples
+  expect(bar.max).toBe(16388)
+  expect(bar.value).toBeGreaterThanOrEqual(8196)
+  expect(bar.value).toBeLessThan(bar.max)
+  expect(bar.description).toContain('of 8,192 links between visits')
+  // The mutation is visible to the DOM before Chromium paints the bar.
+  await d.page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  await d.snap(info.outputPath('history-import-connections.png'))
+  await expect(d.page.getByRole('dialog', { name: 'History Import Result' })).toContainText(
+    'Added 8,196 visits',
+    { timeout: 30000 },
+  )
+})

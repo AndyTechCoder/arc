@@ -9,12 +9,12 @@ import {
   type SiteScore,
 } from '../shared/historyImport'
 import { scoreLifetime } from './visitScores'
-import { HistoryReferrals } from './historyReferrals'
+import { HistoryTimeline, type PageVisits } from './historyTimeline'
 
 const maxFile = 1024 ** 3
-const maxVisits = 1_000_000
-const maxText = 64 * 1024 ** 2
-const maxScanned = 2_000_000
+const maxVisits = 2_000_000
+const maxText = 128 * 1024 ** 2
+const maxScanned = 4_000_000
 
 // Never return a SQL message or an absolute path through the bridge.
 export class HistoryFileError extends Error {}
@@ -91,6 +91,7 @@ const query = (responses: boolean, credit: boolean, locality: boolean, referrals
 const typedBit = 1 << 8
 const indirectBit = 1 << 9
 const remoteBit = 1 << 10
+const failedBit = 1 << 11
 function sourceKind(flags: unknown, credit: unknown) {
   const transition = typeof flags === 'number' ? flags : 0
   const core = transition & 255
@@ -104,14 +105,6 @@ function sourceKind(flags: unknown, credit: unknown) {
       : !forwardBack && ((core === 1 && !redirect) || core === 10)
   const indirect = redirect || ((core === 1 || core === 2) && forwardBack)
   return core | (counted ? typedBit : 0) | (indirect ? indirectBit : 0)
-}
-
-type Page = {
-  url: string
-  title: string
-  times: number | Map<number, number>
-  initial: number
-  failed?: Set<number>
 }
 
 // INTEGER PRIMARY KEY must be the row identifier, not one column of
@@ -158,8 +151,8 @@ export function readHistorySource(
     allowExtension: false,
     enableDoubleQuotedStringLiterals: false,
   })
-  const pages = new Map<string, Page>()
-  const referrals = new HistoryReferrals()
+  const pages = new Map<string, PageVisits>()
+  const timeline = new HistoryTimeline()
   const latest = new Map<string, { url: string; time: number; score: SiteScore }>()
   let bytes = 0,
     visits = 0,
@@ -216,7 +209,7 @@ export function readHistorySource(
       .prepare(sql)
       .iterate()) {
       if (++scanned > maxScanned)
-        throw new HistoryFileError('This file has more than two million entries.')
+        throw new HistoryFileError('This file has more than four million matching entries.')
       if (
         typeof address !== 'string' ||
         !address ||
@@ -231,25 +224,16 @@ export function readHistorySource(
       const site = webURL(address)
       if (!site || site.href.length > 16384) continue
       const url = site.href
-      const existing = pages.get(url)
+      let page = pages.get(url)
       const kind = sourceKind(flags, credit) | (remote === 1 ? remoteBit : 0)
-      if (!existing) {
+      if (!page) {
         const clean = typeof title === 'string' ? title.replace(/[\x00-\x1f\x7f]/g, ' ').trim() : ''
         bytes += (url.length + clean.length) * 2
-        pages.set(url, { url, title: clean || site.hostname, times: stamp, initial: kind })
-      } else if (typeof existing.times === 'number') {
-        if (existing.times === stamp) continue
-        existing.times = new Map([
-          [existing.times, existing.initial],
-          [stamp, kind],
-        ])
-      } else {
-        if (existing.times.has(stamp)) continue
-        existing.times.set(stamp, kind)
+        page = { url, title: clean || site.hostname, first: 0, last: 0 }
+        pages.set(url, page)
       }
-      if (hasReferrals) referrals.add(entry, previous, existing?.url ?? url, stamp)
-      if (failed === 1) (pages.get(url)!.failed ??= new Set()).add(stamp)
-      else if (scores?.size && stamp >= now - scoreLifetime) {
+      if (!timeline.add(page, stamp, kind | (failed === 1 ? failedBit : 0), entry, previous)) continue
+      if (failed !== 1 && scores?.size && stamp >= now - scoreLifetime) {
         const score = scores.get(site.origin)
         if (score && stamp <= score.asOf && (latest.get(site.origin)?.time ?? 0) < stamp)
           latest.set(site.origin, { url, time: stamp, score })
@@ -257,7 +241,7 @@ export function readHistorySource(
       visits++
       if (visits > maxVisits || bytes > maxText)
         throw new HistoryFileError(
-          'This Profile exceeds the limit of one million visits or 64 MB of titles and addresses.',
+          'This Profile exceeds the limit of two million visits or 128 MiB of titles and addresses.',
         )
       first = Math.min(first, stamp)
       last = Math.max(last, stamp)
@@ -265,19 +249,26 @@ export function readHistorySource(
   } finally {
     db.close()
   }
-  referrals.finish()
-  const preview: HistoryPreview = { visits, pages: pages.size, first: visits ? first : 0, last }
+  timeline.finish()
+  const preview: HistoryPreview = {
+    visits,
+    pages: pages.size,
+    first: visits ? first : 0,
+    last,
+    ...(timeline.referralCount && { links: timeline.referralCount }),
+  }
   // Bind an aggregate only to its newest successful visit. No matching
   // visit means there is no record to transfer, even for an open tab.
   const signals = new Map([...latest.values()].map(({ url, time, score }) => [url, { time, score }]))
   latest.clear()
   function* rows(icons?: ReadonlyMap<string, string>): Generator<ImportedVisit> {
-    for (const [url, { title, times, initial, failed }] of pages) {
+    for (const [url, page] of pages) {
+      const title = page.title
       // Only the first row for a URL needs to carry the local icon.
       // Avoid repeating a large image for every visit to a busy page.
       const signal = signals.get(url)
       let favicon = icons?.get(url)
-      function row(time: number, kind: number): ImportedVisit {
+      for (const { time, flags: kind } of timeline.visits(page)) {
         const transition = visitKind(kind & 255)
         const credited = !!(kind & typedBit)
         const input: ImportedVisit = { url, title, time }
@@ -285,29 +276,22 @@ export function readHistorySource(
         if (credited !== (transition === 'typed')) input.typedCredit = credited
         if (kind & indirectBit) input.indirect = true
         if (kind & remoteBit) input.remote = true
-        if (failed?.has(time)) input.failed = true
+        if (kind & failedBit) input.failed = true
         if (favicon) input.favicon = favicon
         if (transition && transition !== 'link') input.transition = transition
-        return input
+        yield input
+        favicon = undefined
       }
-      if (typeof times === 'number') yield row(times, initial)
-      else
-        for (const [time, kind] of times) {
-          yield row(time, kind)
-          favicon = undefined
-        }
     }
   }
   function visitTitle(url: string, time: number) {
     const page = pages.get(url)
-    if (!page) return
-    const { times, title } = page
-    return (typeof times === 'number' ? times === time : times.has(time)) ? title : undefined
+    return page && timeline.includes(page, time) ? page.title : undefined
   }
   return {
     preview,
     rows,
-    referrals: () => referrals.batches(),
+    referrals: () => timeline.referrals(),
     hasPage: (url: string) => pages.has(url),
     visitTitle,
   }

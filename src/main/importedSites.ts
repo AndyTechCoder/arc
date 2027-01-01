@@ -1,11 +1,7 @@
-import type { ImportedVisit } from '../shared/historyImport'
+import { localHistoryDay, type ImportedVisit } from '../shared/historyImport'
 import { historySite } from '../shared/historySite'
 
 const day = 86_400_000
-function localDate(time: number) {
-  const date = new Date(time)
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / day
-}
 
 interface Candidate {
   url: string
@@ -19,7 +15,7 @@ interface Candidate {
 // local day once, plus one bonus if the visitor typed or bookmarked it.
 // The two bit masks keep memory independent of the number of visits.
 export function importedSites(now = Date.now()) {
-  const today = localDate(now)
+  const today = localHistoryDay(now)
   const sites = new Map<string, Candidate>()
   let previous: string | undefined
   let site: ReturnType<typeof historySite>
@@ -29,7 +25,7 @@ export function importedSites(now = Date.now()) {
     const eligible = transition === 'typed' || transition === 'auto_bookmark'
     if (transition && !eligible && transition !== 'link') return
     const direct = eligible && !indirect
-    const age = today - localDate(time)
+    const age = today - localHistoryDay(time)
     if (!Number.isInteger(age) || age < 0 || age >= 30) return
     // The History reader yields all visits to one page together.
     if (url !== previous) {

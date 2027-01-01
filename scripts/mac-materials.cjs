@@ -66,19 +66,20 @@ if (
       app.focus({ steal: true })
       for (const mode of ['light', 'dark']) {
         nativeTheme.themeSource = mode
-        for (const shade of ['#000000', '#FFFFFF']) {
+        for (const shade of ['#000000', '#FFFFFF', '#808080', '#205DB1']) {
           sheet.hide()
           back.focus()
           back.setBackgroundColor(shade)
           await back.loadURL(blank + '<style>body{background:' + encodeURIComponent(shade) + '}</style>')
           await wait(470)
           const reference = capture()
-          if (reference.some((value) => Math.abs(value - (shade === '#000000' ? 0 : 255)) > 6))
+          const target = [1, 3, 5].map(i => parseInt(shade.slice(i, i + 2), 16))
+          if (reference.some((value, i) => Math.abs(value - target[i]) > 6))
             throw Error('Calibration window is obscured')
           const sample = { mode, shade, reference }
           sheet.show()
           sheet.focus()
-          for (const type of ['under-window', 'hud', 'sidebar', 'window']) {
+          for (const type of ['under-window', 'hud', 'sidebar', 'window', 'content', 'under-page', 'titlebar', 'menu', 'selection', 'popover', 'sheet', 'fullscreen-ui', 'tooltip', 'header']) {
             sheet.setVibrancy(type)
             await wait(520)
             sample[type] = capture()

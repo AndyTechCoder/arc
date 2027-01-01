@@ -20,6 +20,7 @@ class HistoryJob {
   private selected?: (preview: HistorySelection) => void
   private finished?: (result: HistoryImported) => void
   private count?: number
+  private links = 0
   private lastProgress = 0
   private progress: HistoryProgress
   profileId?: ID
@@ -81,6 +82,7 @@ class HistoryJob {
     if ('error' in message) return this.end(true, message.error)
     if ('preview' in message) {
       this.count = message.preview.visits
+      this.links = message.preview.links ?? 0
       this.selected?.(message.preview)
       this.selected = undefined
       if (!this.count) return this.cancel()
@@ -97,10 +99,20 @@ class HistoryJob {
         this.progress.processed += message.rows.length
       } else {
         if (this.progress.processed !== this.count) return this.end(true, failed)
-        if ('done' in message) return this.end(false, undefined, message.suggestedSites)
+        const checked = this.progress.linksChecked ?? 0
+        if ('done' in message) {
+          if (checked !== this.links) return this.end(true, failed)
+          return this.end(false, undefined, message.suggestedSites)
+        }
+        if (!message.referrals.length || checked + message.referrals.length > this.links)
+          return this.end(true, failed)
         this.ctx.library.visits.mergeReferrals(id, message.referrals)
+        this.progress.linksChecked = checked + message.referrals.length
       }
-      if (performance.now() - this.lastProgress > 100) {
+      // Announce the switch from visits to the links between them even
+      // when the final batch arrived inside the normal throttle window.
+      const lastVisit = 'rows' in message && this.progress.processed === this.count
+      if (lastVisit || performance.now() - this.lastProgress > 100) {
         send(this.ctx, 'historyImportProgress', this.progress)
         this.lastProgress = performance.now()
         this.expire(120_000)

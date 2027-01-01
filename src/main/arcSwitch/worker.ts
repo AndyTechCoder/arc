@@ -43,7 +43,7 @@ export type SwitchMessage =
   | { unchanged: string }
   | { review: string; result: SwitchReviewResult | { stage: 'error'; message: string } }
   | { error: string }
-  | { bundle: StagedSwitch }
+  | { bundle: StagedSwitch; links: number }
   | { rows: ImportedVisit[]; profile: string }
   | { referrals: VisitReferral[]; profile: string }
   | { picture: string; bytes: Uint8Array }
@@ -69,7 +69,10 @@ function* sequence(
   const bundle = prepareSwitch(plan, choice)
   const pictures = stageBoards(bundle, boards, choice.easels)
   stageSwitchNotes(bundle, choice, notes)
-  yield { bundle }
+  const links = choice.categories.includes('history')
+    ? profiles.reduce((sum, p) => sum + (p.history?.preview.links ?? 0), 0)
+    : 0
+  yield { bundle, links }
   for (const [picture, bytes] of pictures) yield { picture, bytes }
   if (choice.categories.includes('history')) {
     for (const p of profiles) {

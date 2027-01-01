@@ -13,6 +13,28 @@ const count = (amount: number, noun: string) =>
   amount.toLocaleString() + ' ' + noun + (amount === 1 ? '' : 's')
 const failure = 'Couldn’t import this file. Choose the History database in a browser Profile.'
 
+function ImportStatus({ preview, progress }: { preview: HistoryPreview; progress: HistoryProgress }) {
+  const links = preview.links ?? 0
+  const checked = progress.linksChecked ?? 0
+  const connecting = progress.processed === preview.visits && links > 0
+  const status = connecting
+    ? 'Checked ' + checked.toLocaleString() + ' of ' + count(links, 'link') + ' between visits.'
+    : 'Checked ' + progress.processed.toLocaleString() + ' of ' + count(preview.visits, 'visit') + '.'
+  return (
+    <>
+      <progress
+        aria-label="History import"
+        aria-valuetext={status}
+        max={preview.visits + links}
+        value={progress.processed + checked}
+      />
+      <p className="import-tip" role="status">
+        {status} Stopping keeps the visits already imported.
+      </p>
+    </>
+  )
+}
+
 export function HistoryImport({ back }: { back: () => void }) {
   const s = useUI()
   const [profileId, profile] = useState(current(s).profile.id)
@@ -146,17 +168,7 @@ export function HistoryImport({ back }: { back: () => void }) {
           </div>
           {progress ? (
             <>
-              <progress aria-label="Visits checked" max={preview.visits} value={progress.processed} />
-              <p className="import-tip" role="status">
-                {progress.processed === preview.visits
-                  ? 'Connecting visits in History.'
-                  : 'Checked ' +
-                    progress.processed.toLocaleString() +
-                    ' of ' +
-                    count(preview.visits, 'visit') +
-                    '.'}{' '}
-                Stopping keeps the visits already imported.
-              </p>
+              <ImportStatus preview={preview} progress={progress} />
               <div className="actions">
                 <button
                   className="secondary"

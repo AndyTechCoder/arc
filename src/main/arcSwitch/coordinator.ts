@@ -126,6 +126,7 @@ class Job {
   private copied = 0
   private total = 0
   private lastUpdate = 0
+  private lastCopyLabel = ''
   constructor(
     readonly ctx: WindowContext,
     readonly location: Location,
@@ -383,6 +384,7 @@ class Job {
         this.tx = new SwitchTransaction(app.getPath('userData'), store, library, message.bundle)
         this.total =
           (message.bundle.report.counts.history ?? 0) +
+          message.links +
           message.bundle.data.media.length +
           (message.bundle.boardAssets?.length ?? 0)
         this.next()
@@ -459,6 +461,7 @@ class Job {
           this.tx.bundle.report.profiles.find((p) => p.id === message.profile)?.name
       } else if ('referrals' in message) {
         this.tx.stageReferrals(message.profile, message.referrals)
+        this.copied += message.referrals.length
         await library.afterHistoryBatch()
         if (!this.live()) return
         label =
@@ -477,7 +480,12 @@ class Job {
         this.copied++
         label = board ? 'Saving Easel pictures' : 'Saving Captures to your Library'
       } else throw new Error()
-      if (performance.now() - this.lastUpdate > 80) {
+      if (
+        label !== this.lastCopyLabel ||
+        this.copied === this.total ||
+        performance.now() - this.lastUpdate > 80
+      ) {
+        this.lastCopyLabel = label
         this.progress({ stage: 'copying', label, step: this.copied, total: this.total })
         this.lastUpdate = performance.now()
         this.expire()

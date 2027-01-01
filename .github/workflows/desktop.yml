@@ -407,12 +407,17 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check extension site access, Profile exclusions and the fresh package review
+      - name: Check History links, time zone and Command Bar ranking refreshes
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts sheets.spec.ts -g 'Switch keeps an enabled extension|a local store page shows|Switch reconciles split extension entries|Review in order stops|Switch restores the right extension details|Switch restores Extensions preferences' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts extensionHistory.spec.ts historyImport.spec.ts historySearch.spec.ts -g 'Switch counts links|remaining links in the progress bar|approved extension history preserves|Stop during a large switch|most visited sites have|changes its rank|breaks close history ties|before a ranking reaches|a Command Bar ranking survives|known site order|reviewing frequent sites' --retries=0 --output=test-detail
+      - name: Measure native window transmission on this desktop
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: /usr/bin/caffeinate -d node_modules/.bin/electron scripts/mac-materials.cjs
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -149,3 +149,62 @@ test('quitting during a Top Sites lookup discards the cancelled request without 
   reader.close()
   assert.deepEqual(await Promise.all([first, second]), [[], []])
 })
+
+test('unranked page activity and a favicon refresh reuse the ten displayed addresses', async (t) => {
+  let visible = page
+  const { db, calls } = library(t, async () => [visible])
+  const unrelated = { url: 'https://elsewhere.test/', title: 'Another page' }
+  const icon = 'data:image/png;base64,AA=='
+  assert.deepEqual(await db.commandSites(profile), [page.url])
+  db.visit(profile, unrelated, true, current - 19, 'link')
+  db.visit(profile, { ...unrelated, title: 'Updated' }, false, current - 18)
+  db.visit(profile, { ...page, favicon: icon }, false, current - 17)
+  db.visit(profile, page, true, current - 16, 'link')
+  assert.deepEqual(await db.queryTopSites(profile), [page])
+  assert.equal(calls(), 1)
+
+  // A changed title still has to reach chrome.topSites. A direct visit
+  // or a link from an earlier page can change the order as well.
+  visible = { ...page, title: 'New title' }
+  db.visit(profile, visible, false, current - 15)
+  assert.deepEqual(await db.queryTopSites(profile), [visible])
+  assert.equal(calls(), 2)
+  db.visit(profile, unrelated, true, current - 14, 'link', false, undefined, {
+    url: unrelated.url,
+    time: current - 14,
+    fromURL: page.url,
+    fromTime: current - 20,
+  })
+  await db.commandSites(profile)
+  assert.equal(calls(), 3)
+  db.visit(profile, page, true, current - 13, 'typed')
+  await db.commandSites(profile)
+  assert.equal(calls(), 4)
+  // A failed load in a shared millisecond can suppress that visit.
+  db.visit(profile, page, true, current - 13, 'link', true)
+  await db.commandSites(profile)
+  assert.equal(calls(), 5)
+})
+
+test('an earlier ranking cannot decide which title updates a newer result may ignore', async (t) => {
+  const finish: ((answer: TopSitesAnswer) => void)[] = []
+  const { db, calls } = library(t, () => new Promise((resolve) => finish.push(resolve)))
+  const earlier = db.queryTopSites(profile)
+  const entry = { url: 'https://another.test/', title: 'Second' }
+  db.visit(profile, entry, false, current - 18)
+  const later = db.queryTopSites(profile)
+  assert.equal(calls(), 2)
+  finish[1]([entry])
+  assert.deepEqual(await later, [entry])
+  finish[0]([page])
+  assert.deepEqual(await earlier, [page])
+  db.visit(profile, { ...page, title: 'Retitled' }, false, current - 17)
+  assert.deepEqual(await db.queryTopSites(profile), [entry])
+  assert.equal(calls(), 2)
+  const changed = { ...entry, title: 'Third' }
+  db.visit(profile, changed, false, current - 16)
+  const refresh = db.queryTopSites(profile)
+  assert.equal(calls(), 3)
+  finish[2]([changed])
+  assert.deepEqual(await refresh, [changed])
+})

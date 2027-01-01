@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { localHistoryDay } from '../shared/historyImport'
 import { webURL } from '../shared/webURL'
 
 export type TopSitesRequest = { profile: string; op: 'topSites' }
@@ -15,8 +16,10 @@ function segment(text: unknown) {
 
 function firstVisitDay(now: number) {
   const first = new Date(now)
-  first.setHours(0, 0, 0, 0)
-  return first.setDate(first.getDate() - 89)
+  // A local clock can jump from 23:59 straight to 01:00 today. Set the
+  // date before midnight so that missing hour stays on the correct day.
+  first.setDate(first.getDate() - 89)
+  return first.setHours(0, 0, 0, 0)
 }
 
 // Opening the Command Bar in a Profile with no recent typed or bookmark
@@ -34,6 +37,10 @@ const prepared = new WeakSet<DatabaseSync>()
 export function topSites(db: DatabaseSync, profile: string, now = Date.now()): TopSitesAnswer {
   if (!prepared.has(db)) {
     db.function('arc_site_segment', { deterministic: true }, segment)
+    // Avoid formatting and parsing a local date string for every visit.
+    db.function('arc_site_day', { deterministic: true }, (time) =>
+      typeof time === 'number' ? localHistoryDay(time) : null,
+    )
     prepared.add(db)
   }
   // A typed address or bookmark starts a segment. Follow only recorded
@@ -72,12 +79,12 @@ export function topSites(db: DatabaseSync, profile: string, now = Date.now()): T
          AND NOT EXISTS (SELECT 1 FROM remoteVisits r
            WHERE r.profile=v.profile AND r.url=v.url AND r.visited=v.visited)
     ), daily AS (
-      SELECT site, julianday(date(visited/1000,'unixepoch','localtime')) AS day,
+      SELECT site, arc_site_day(visited) AS day,
              count(*) AS hits, max(started) AS latest, entry AS url
         FROM paths GROUP BY site, day
     ), ranked AS (
       SELECT max(latest) AS recent, url,
-             sum((1.0+ln(hits)) * (1.0 + 14.0 / (7.0 + julianday(date($now/1000,'unixepoch','localtime')) - day))) AS score
+             sum((1.0+ln(hits)) * (1.0 + 14.0 / (7.0 + $today - day))) AS score
         FROM daily WHERE site IS NOT NULL GROUP BY site
        ORDER BY score DESC, recent DESC, url LIMIT 10
     )
@@ -86,7 +93,7 @@ export function topSites(db: DatabaseSync, profile: string, now = Date.now()): T
      ORDER BY ranked.score DESC, ranked.recent DESC, ranked.url
   `,
     )
-    .all({ $profile: profile, $start: firstVisitDay(now), $now: now })
+    .all({ $profile: profile, $start: firstVisitDay(now), $now: now, $today: localHistoryDay(now) })
   return rows.map(({ url, title }) => ({
     url: String(url),
     title: typeof title === 'string' && title ? title.slice(0, 4096) : String(url),

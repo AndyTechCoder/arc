@@ -22,10 +22,11 @@ const scenarios = {
   standard: { visits: 150000, pins: 3500, archived: 20000, downloads: 1300, distinct: 0 },
   distinct: { visits: 500000, pins: 2000, archived: 2000, downloads: 1900, distinct: 450000 },
   limits: { visits: 1000000, pins: 29990, archived: 120000, downloads: 8800, distinct: 0 },
+  history: { visits: 2000000, pins: 3500, archived: 20000, downloads: 1300, distinct: 1200000 },
 } as const
 async function main() {
   const scenario = process.argv[2] ?? 'standard'
-  if (!Object.hasOwn(scenarios, scenario)) throw Error('Choose standard, distinct or limits.')
+  if (!Object.hasOwn(scenarios, scenario)) throw Error('Choose standard, distinct, limits or history.')
   const {
     visits: nvis,
     pins: npins,

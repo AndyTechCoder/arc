@@ -438,7 +438,7 @@ test('approved extension history preserves referring visits and locality after i
     await window.arc.request('chooseHistory', ticket)
     return window.arc.request('importHistory', { ticket, profileId })
   }, profileId)
-  expect(count).toMatchObject({ stopped: false, processed: 516, added: 516 })
+  expect(count).toMatchObject({ stopped: false, processed: 516, added: 516, linksChecked: 514 })
   await d.restart()
   const { id, options } = await reviewer(d, profileId)
   expect(await denied(options)).toBe(true)
