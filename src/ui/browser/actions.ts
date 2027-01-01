@@ -511,7 +511,7 @@ function runForTab(id: string, tab: Tab) {
   const page = activePage(tab)
   switch (id) {
     case 'pin':
-      pin(tab)
+      pin(tab, spaceId, true)
       break
     case 'favorite': {
       if (s.options.mode !== 'browser') return

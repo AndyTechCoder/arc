@@ -6,7 +6,7 @@ import { resultKey, type Result } from '../../shared/ranking'
 import { asAddress, isShareURL, linkDestination, navigateTo, searchURL } from '../../shared/urls'
 import { currentSite } from '../../shared/search'
 import { typedLink } from '../../shared/typedLink'
-import type { SiteSearch } from '../../shared/types'
+import type { Position, SiteSearch } from '../../shared/types'
 import { current, get, liveViews, notifyError, present, request, toast, update } from '../store'
 import { copyText, execute, openDesktopLink } from '../browser/actions'
 import {
@@ -15,6 +15,7 @@ import {
   focusTab,
   joinTabs,
   moveTo,
+  pinNotice,
   openURL,
   openDocument,
   promote,
@@ -208,16 +209,17 @@ export function runResult(
         })
       } else if (state.little || state.peek)
         void promote(spaceId, undefined, result.kind === 'folder' ? result.id : undefined)
-      else if (tab)
-        moveTo(
-          [tab.id],
-          {
-            spaceId,
-            zone: result.kind === 'move' ? (result.zone ?? (page?.home ? 'pinned' : 'today')) : 'pinned',
-            folderId: result.kind === 'folder' ? result.id : undefined,
-          },
-          true,
-        )
+      else if (tab) {
+        const dest: Position = {
+          spaceId,
+          zone: result.kind === 'move' ? (result.zone ?? (page?.home ? 'pinned' : 'today')) : 'pinned',
+          folderId: result.kind === 'folder' ? result.id : undefined,
+        }
+        const named = bar.mode !== 'move' && (result.kind === 'folder' || result.zone)
+        void moveTo([tab.id], dest, true).then((moved) => {
+          if (moved && named) pinNotice(tab.id, dest)
+        })
+      }
       break
     }
     case 'tab':

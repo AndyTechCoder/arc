@@ -5812,3 +5812,9 @@ The optional type samples now include the two-pane title from [the Split View co
 [The stale page report](https://github.com/crabrowser/cra/issues/1533) covers a browser restoring a saved history list without checking a fresh cached response. I reproduced it with an article, a pin without Back entries and an inactive Today tab selected after relaunch. [Initial navigation](../src/main/navigationGuest.ts) now gives the selected entry the same validation as Reload before its request leaves. A saved page without a stack can use a conditional GET. [The startup inventory](../src/main/storage.ts) supplies one ID per pane on the first open. No new history, form data or URL index goes on disk.
 
 [The HTTP tests](../tests/e2e/scrollHistory.spec.ts) change a document between launches and check the version sent back to the server. An unchanged response uses HTTP 304. With caching disabled the server receives one request for the selected article and none for either neighbor. Back and Forward retain the 482 px reading position. A visit from another page can still use the cache. A live handoff between windows skips this path.
+
+### 0.240.0 · Pin confirmations
+
+The Mac app’s messages for pinning and unpinning include the Space name inside curly double quotes. The [shortcut and folder comparison](https://github.com/crabrowser/cra/issues/1503) distinguishes a pin in a Space from a move into a folder. [The command](../src/ui/browser/navigation.ts) checks the result after the move, including after a Profile confirmation. A nested target such as Work / Design / Release shows **Pinned to “Release”**.
+
+[Window checks](../tests/e2e/commandSpaces.spec.ts) cover the menu, keyboard, Command Bar, a nested folder, Peek and canceling a Profile change. The input on the live page still has the draft after all three ways to toggle the pin. [Dragging the tab into a folder](../tests/e2e/splitDrop.spec.ts) remains quiet.
