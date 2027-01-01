@@ -24,7 +24,7 @@ function selectInput() {
 export async function findSelection() {
   const { page } = current()
   if (!page) return
-  const result = await guestAction('selection', page)
+  const result = await guestAction('findSelection', page)
   if (current().page?.id !== page.id || typeof result !== 'string' || !result) return
   findInPage(undefined, result.replace(/[\r\n]+/g, ' ').slice(0, 2048))
   selectInput()

@@ -51,15 +51,17 @@ export function quoteURL(address: string, quote: string) {
 // Chromium can expose a mouse selection inside a web component as a
 // caret before its host. Follow just that boundary into open roots.
 // Keep both functions self-contained for the guest's isolated world.
-export function pageSelection() {
-  let selection = document.getSelection()
+export function pageSelection(doc: Document = document) {
+  const view = doc.defaultView
+  if (!view) return
+  let selection = doc.getSelection()
   let root: ShadowRoot | undefined
   while (selection?.rangeCount) {
     const range = selection.getRangeAt(0)
     if (root && range.startContainer.getRootNode() !== root) return
     if (!range.collapsed) return range
     const host = range.startContainer.childNodes[range.startOffset]
-    if (!(host instanceof Element) || !host.shadowRoot) return
+    if (!(host instanceof view.Element) || !host.shadowRoot) return
     root = host.shadowRoot
     // Blink's per-root selection preserves the real endpoints and
     // does not expose a range in a closed root to its parent.
@@ -68,28 +70,31 @@ export function pageSelection() {
   return undefined
 }
 
-export function quoteSelection(range: Range | undefined) {
+export function quoteSelection(range: Range | undefined, doc: Document = document) {
+  const view = doc.defaultView
+  if (!view) return ''
   if (!range) return ''
   const fields = 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role=textbox]'
   const editable = (node: Node | null) => {
     while (node) {
-      if (node instanceof ShadowRoot && node.mode !== 'open') return true
-      if (node instanceof Element && node.matches(fields)) return true
-      const slot = node instanceof Element || node instanceof Text ? node.assignedSlot : null
-      node = slot ?? (node instanceof ShadowRoot ? node.host : node.parentNode)
+      if (node instanceof view.ShadowRoot && node.mode !== 'open') return true
+      if (node instanceof view.Element && node.matches(fields)) return true
+      const slot = node instanceof view.Element || node instanceof view.Text ? node.assignedSlot : null
+      node = slot ?? (node instanceof view.ShadowRoot ? node.host : node.parentNode)
     }
     return false
   }
-  let field = document.activeElement
+  let field = doc.activeElement
   while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement
+  if (field instanceof view.HTMLIFrameElement || field instanceof view.HTMLFrameElement) return ''
   if (editable(field) || editable(range.startContainer) || editable(range.endContainer)) return ''
   const container = range.commonAncestorContainer
-  if (container instanceof Element || container instanceof ShadowRoot) {
+  if (container instanceof view.Element || container instanceof view.ShadowRoot) {
     for (const field of container.querySelectorAll(fields)) {
       if (range.intersectsNode(field)) return ''
     }
   }
-  return document.getSelection()?.toString().trim().slice(0, 8000) ?? ''
+  return doc.getSelection()?.toString().trim().slice(0, 8000) ?? ''
 }
 
 export function quoteHTML(text: string, title: string, url: string) {

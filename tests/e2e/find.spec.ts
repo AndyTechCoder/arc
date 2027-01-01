@@ -345,3 +345,61 @@ test('Jump and Find use a word double-clicked inside nested open web components'
   await expect(field(d)).toHaveValue('Cypress')
   await expect(count(d)).toHaveText('1/1')
 })
+
+test('Jump and Find follow the focused article through nested frames without borrowing a neighboring selection', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = await d.guest(`(() => {
+    document.body.innerHTML='<header>Old note</header><iframe></iframe><main style="width:430px;height:316px;overflow:auto;margin-top:1400px"><iframe style="display:block;width:374px;height:972px;margin:705px 0 640px;border:6px solid"></iframe></main><footer style="height:1300px"></footer>'
+    const [neighbor,article]=document.querySelectorAll('iframe')
+    neighbor.contentDocument.body.innerHTML='<p style="margin-top:999px">Another note</p>'
+    const box=document.querySelector('main')
+    article.contentDocument.body.innerHTML='<iframe style="margin:774px 0 5px;width:280px;height:152px"></iframe>'
+    const inset=article.contentDocument.querySelector('iframe')
+    inset.contentDocument.body.innerHTML='<p style="margin-top:780px">Piazza Navona</p><p style="margin-top:630px">Roma</p>'
+    for(const frame of [neighbor,article,inset]){
+      frame.contentWindow.focus()
+      const label=frame.contentDocument.querySelector('p')
+      if(label)frame.contentWindow.getSelection().selectAllChildren(label)
+    }
+    const label=inset.contentDocument.querySelector('p')
+    window.articlePosition=()=>{
+      const r=label.getBoundingClientRect(), c=inset.getBoundingClientRect(), a=article.getBoundingClientRect(), b=box.getBoundingClientRect()
+      const line=c.top+inset.clientTop+r.top, y=a.top+article.clientTop+line
+      return {focused:document.activeElement===article && article.contentDocument.activeElement===inset,
+        visible:r.top>=0&&r.bottom<=inset.clientHeight&&line>=0&&line+r.height<=article.clientHeight&&y>=Math.max(0,b.top)&&y+r.height<=Math.min(b.bottom,innerHeight),
+        neighbor:neighbor.contentWindow.scrollY, selection:inset.contentWindow.getSelection().toString().trim()}
+    }
+    return articlePosition()
+  })()`)
+  expect(before).toMatchObject({
+    focused: true,
+    visible: false,
+    neighbor: 0,
+    selection: 'Piazza Navona',
+  })
+  const text = (op: 'selection' | 'findSelection') =>
+    d.page
+      .locator('.page-frame.active webview')
+      .first()
+      .evaluate(
+        (v: Electron.WebviewTag, op) => window.arc.request('guest', { id: v.getWebContentsId(), op }),
+        op,
+      )
+  // The quote link would belong to the outer page. Neither operation
+  // should return a selection from an invisible article.
+  expect(await text('selection')).toBe('')
+  await d.guest("document.querySelector('main iframe').style.opacity='0'")
+  expect(await text('findSelection')).toBe('')
+  await d.guest("document.querySelector('main iframe').style.opacity='1'")
+  await menu(d, 'jumpSelection')
+  await expect
+    .poll(() => d.guest('articlePosition()'))
+    .toMatchObject({ focused: true, visible: true, neighbor: 0, selection: 'Piazza Navona' })
+  await menu(d, 'findSelection')
+  await expect(field(d)).toHaveValue('Piazza Navona')
+  await expect(count(d)).toHaveText('1/1')
+})

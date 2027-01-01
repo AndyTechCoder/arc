@@ -5700,3 +5700,9 @@ When a mouse selects a word inside an open shadow root, Chromium can report the 
 [The Find test](../tests/e2e/find.spec.ts) sends two clicks to a word inside two web components, scrolls the word out of view, then checks Jump to Selection and Use Selection to Find. [The Shared Quotes test](../tests/e2e/quotes.spec.ts) compares ordinary text with a nested editable paragraph, a component with the textbox role, a slotted draft and a closed root.
 
 The [Mac route run](https://github.com/AndyTechCoder/arc/actions/runs/53078300287) also measured the 0.218.0 sheet. With 1,000 rules and 64 Spaces it took 53 ms to the first layout read and 2–9 ms per input. With 1,000 Spaces the readings were 261 ms and 6–53 ms. Both included the last row in the scroll range.
+
+### 0.221.0 · Selection in an embedded article
+
+[Jump to Selection](../src/shared/jumpSelection.ts) now follows a line through the focused frame and its parents. A frame can be taller than the window, so the parent uses the coordinates of the visible line inside it. Use Selection to Find can read the same selection. Both commands follow only the active chain of visible frames with a browser-accessible document. An inaccessible or invisible frame stops the command. Shared Quotes stays with the top-level page.
+
+The [nested article test](../tests/e2e/find.spec.ts) puts a second selection in a neighboring frame. It checks that Jump reveals the text through two embedded documents and the scrolling parent, the neighbor stays put, the text is unavailable while the frame is transparent and Find uses the expected phrase.

@@ -149,6 +149,7 @@ export type GuestOp =
   | 'save'
   | 'history'
   | 'selection'
+  | 'findSelection'
   | 'jumpSelection'
   | 'source'
   | 'loadSource'
