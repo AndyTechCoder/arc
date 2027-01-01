@@ -499,6 +499,49 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 - (id)forwardingTargetForSelector:(SEL)selector { return self.base; }
 @end
 
+// Deliver the AppKit gesture to the view under the point, just as
+// NSWindow does. No global pointer or events from other apps are used.
+static napi_value pageMagnify(napi_env env, napi_callback_info info) {
+  napi_value args[3], result;
+  size_t argc = 3;
+  double x, y;
+  bool smart;
+  NSWindow *target = NSThread.isMainThread ? NSApp.keyWindow : nil;
+  napi_get_boolean(env, false, &result);
+  if (!target.isVisible || napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok ||
+      argc != 3 || napi_get_value_double(env, args[0], &x) != napi_ok ||
+      napi_get_value_double(env, args[1], &y) != napi_ok ||
+      napi_get_value_bool(env, args[2], &smart) != napi_ok)
+    return result;
+  NSView *view = target.contentView;
+  NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
+  NSView *hit = [view hitTest:[view.superview convertPoint:point fromView:nil]];
+  if (!hit || hit.window != target) return result;
+  @try {
+    for (int step=0; step < (smart ? 1 : 7); step++) {
+      ArcTestVideoGesture *e = [ArcTestVideoGesture new];
+      e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
+        modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:target.windowNumber context:nil subtype:0 data1:0 data2:0];
+      e.window = target;
+      if (smart) {
+        e.type = NSEventTypeSmartMagnify;
+        [hit smartMagnifyWithEvent:(NSEvent *)e];
+      } else {
+        e.type = NSEventTypeMagnify;
+        e.phase = step == 0 ? NSEventPhaseBegan : step == 6 ? NSEventPhaseEnded : NSEventPhaseChanged;
+        e.magnification = step == 0 || step == 6 ? 0 : .12;
+        [hit magnifyWithEvent:(NSEvent *)e];
+      }
+    }
+  } @catch (NSException *exception) {
+    napi_throw_error(env, NULL, exception.reason.UTF8String);
+    return NULL;
+  }
+  napi_create_string_utf8(env, NSStringFromClass(hit.class).UTF8String, NAPI_AUTO_LENGTH, &result);
+  return result;
+}
+
 // Resolve the exact video window paired with the fixture's renderer.
 // In single-window mode the backing NSPanel is ordered out, with only
 // the compositor and mouse target in the movie's content hierarchy.
@@ -1298,6 +1341,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "lateVideoFade", NAPI_AUTO_LENGTH, lateVideoFade, NULL, &fn);
   napi_set_named_property(env, exports, "lateVideoFade", fn);
+  napi_create_function(env, "pageMagnify", NAPI_AUTO_LENGTH, pageMagnify, NULL, &fn);
+  napi_set_named_property(env, exports, "pageMagnify", fn);
   napi_create_function(env, "documentPinch", NAPI_AUTO_LENGTH, documentPinch, NULL, &fn);
   napi_set_named_property(env, exports, "documentPinch", fn);
   napi_create_function(env, "videoPinch", NAPI_AUTO_LENGTH, videoPinch, NULL, &fn);

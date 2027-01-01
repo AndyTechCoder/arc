@@ -130,12 +130,12 @@ export function bindExtensionNavigation(ses: Session) {
           liveKinds.get(tab)?.child(position(tab), numberOf(frame), url) ?? 'auto_subframe',
         transitionQualifiers: redirected ? ['server_redirect'] : [],
       }
-    const kind = started.get(tab)
+    const start = started.get(tab)
     started.delete(tab)
     return liveKinds.get(tab)?.update(position(tab), {
       committed,
       redirected,
-      intent: kind,
+      ...start,
       urlAt: (index) => tab.navigationHistory.getEntryAtIndex(index)?.url,
     })
   }
@@ -218,13 +218,15 @@ export function bindExtensionNavigation(ses: Session) {
     if (live(tab.mainFrame)) pageFor(tab.mainFrame)
     liveKinds.set(tab, new NavigationKinds(position(tab)))
     let cause: NavigationIntent | undefined
-    tab.ipc.on('arc:navigation-cause', (event, value: unknown) => {
+    tab.ipc.on('arc:navigation-cause', (event, value: unknown, append: unknown) => {
       if (!tracked(tab) || event.senderFrame !== tab.mainFrame || !inspectable(tab.mainFrame)) return
-      cause =
+      const intent =
         value === 'form_submit' || value === 'client_redirect' || value === 'link' ? value : undefined
+      cause = intent || append === true ? { intent, push: append === true } : undefined
     })
     whenMainNavigation(tab, ({ url }) => {
-      const intent = takeAddressIntent(tab, url) ?? cause
+      const address = takeAddressIntent(tab, url)
+      const intent = address ? { intent: address } : cause
       cause = undefined
       if (intent) started.set(tab, intent)
       else started.delete(tab)

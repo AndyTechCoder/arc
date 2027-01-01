@@ -765,3 +765,64 @@ test('webNavigation distinguishes new child history entries from replacements, B
   await back()
   await next('commit', 'parent', 'typed', 'forward_back', 'from_address_bar')
 })
+
+for (const method of ['pushState', 'assign'] as const) {
+  test(`webNavigation distinguishes a duplicate ${method} from Forward to the same address`, async ({
+    desktop: d,
+  }) => {
+    const { next, back, forward } = await navigationTrip(d, 'start')
+    const kind = method === 'pushState' ? 'history' : 'commit'
+    const open = async () => {
+      await d.guest(
+        method === 'pushState'
+          ? "history.pushState({}, '', '/path'); true"
+          : "location.assign('/path'); true",
+      )
+      await next(kind, 'path', 'link')
+      if (method === 'assign') await d.ready('A postcard from Rome')
+    }
+    const returnHome = async () => {
+      await back()
+      await next(kind, 'start', 'typed', 'forward_back', 'from_address_bar')
+      if (method === 'assign') await d.ready('A postcard from Rome')
+    }
+    await open()
+    await returnHome()
+    await open()
+    await returnHome()
+    await forward()
+    await next(kind, 'path', 'link', 'forward_back')
+  })
+}
+
+test('webNavigation keeps the typed slot between duplicate page states at the history limit', async ({
+  desktop: d,
+}) => {
+  const { panel, enter } = await navigationTrip(d, 'start')
+  const last = async () =>
+    (await visits(panel)).filter((e) => e.frameId === 0 && ['commit', 'history'].includes(e.kind)).at(-1)
+  await d.guest("for (let i=0;i<52;i++) history.pushState({}, '', '/path'+i); true")
+  await expect.poll(last).toMatchObject({ url: d.url + 'path51' })
+  expect(await d.guest('history.length')).toBe(50)
+  await enter('typed')
+  await expect
+    .poll(last)
+    .toMatchObject({ kind: 'commit', url: d.url + 'typed', transitionType: 'typed' })
+  await d.ready('A postcard from Rome')
+  const check = async (script: string, type: string, ...qualifiers: string[]) => {
+    const count = (await visits(panel)).filter((e) => e.kind === 'history').length
+    await d.guest(script + ';true')
+    await expect
+      .poll(async () => (await visits(panel)).filter((e) => e.kind === 'history')[count])
+      .toMatchObject({
+        url: d.url + 'typed',
+        transitionType: type,
+        transitionQualifiers: qualifiers,
+      })
+  }
+  await check("history.pushState({}, '', location.href)", 'link')
+  await check("history.pushState({}, '', location.href)", 'link')
+  await check('history.back()', 'link', 'forward_back')
+  await check('history.back()', 'typed', 'forward_back', 'from_address_bar')
+  await check('history.forward()', 'link', 'forward_back')
+})

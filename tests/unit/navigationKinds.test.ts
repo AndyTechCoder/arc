@@ -232,3 +232,31 @@ test('a joint history slot keeps the enclosing address kind across child changes
     result('typed', 'forward_back', 'from_address_bar'),
   )
 })
+
+test('a fresh push at a duplicate forward address starts its own entry', () => {
+  for (const committed of [false, true]) {
+    const trail = blank()
+    const first = position(0, 'start')
+    const second = position(1, 'other')
+    trail.update(first, { committed: true, intent: 'typed' })
+    trail.update(second, { committed: true, intent: 'generated' })
+    trail.update({ ...first, count: 2 }, { committed: true })
+    assert.deepEqual(trail.update(second, { committed, push: true }), result('link'))
+    assert.deepEqual(trail.visit(second.url), { transition: 'link', attribution: undefined })
+    trail.update({ ...first, count: 2 }, { committed })
+    assert.deepEqual(trail.update(second, { committed }), result('link', 'forward_back'))
+  }
+})
+
+test('pushing identical addresses at capacity shifts their visit types one slot at a time', () => {
+  const trail = blank()
+  const at = (index: number, count?: number) => position(index, 'repeat', count)
+  const page = { committed: true }
+  trail.update(at(0), { ...page, intent: 'keyword' })
+  trail.update(at(1), { ...page, intent: 'generated' })
+  trail.update(at(2), { ...page, intent: 'typed' })
+  assert.deepEqual(trail.update(at(2), { committed: false, push: true }), result('link'))
+  assert.deepEqual(trail.update(at(1, 3), page), result('typed', 'forward_back', 'from_address_bar'))
+  assert.deepEqual(trail.update(at(0, 3), page), result('generated', 'forward_back', 'from_address_bar'))
+  assert.deepEqual(trail.update(at(2), page), result('link', 'forward_back'))
+})

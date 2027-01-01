@@ -78,23 +78,7 @@ window.addEventListener('DOMContentLoaded', () => {
     )
       frame = requestAnimationFrame(refresh)
   }
-  let readyBench=false
-  window.addEventListener('load',async()=>{
-    try {
-      const info=await process.getProcessMemoryInfo()
-      document.body.dataset.cost=JSON.stringify(info)
-    } catch (error) {
-      document.body.dataset.cost=String(error)
-    }
-  })
   ipcRenderer.on('arc:picture-state', (_, value: VideoPanel) => {
-    if (!readyBench) {
-      readyBench = true
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        ipcRenderer.send('bench:ready')
-        document.body.dataset.bench = 'paint'
-      }))
-    }
     state = value
     document.body.classList.toggle('native-origin', !!state.chromiumOrigin)
     at = performance.now()

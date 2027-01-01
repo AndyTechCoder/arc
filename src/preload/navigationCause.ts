@@ -2,8 +2,8 @@ import { ipcRenderer } from 'electron'
 
 // Navigation API events identify the control that actually initiated a
 // navigation, even after script changes or a programmatic form submit.
-// Only send an action label. Do not copy addresses, targets, form data
-// or the contents of the clicked control to the browser process.
+// Only send the action and whether it appends an entry. Do not copy
+// addresses, targets, form data or control contents to the browser.
 function action(event: NavigateEvent) {
   if (
     event.downloadRequest !== null ||
@@ -30,8 +30,10 @@ if (window === window.top && /^https?:$/.test(location.protocol) && window.navig
     if (!event.isTrusted) return
     const { signal } = event
     const cause = !event.defaultPrevented && action(event)
-    if (cause || latest) ipcRenderer.send('arc:navigation-cause', cause || null)
-    latest = cause ? signal : undefined
+    const push =
+      !event.defaultPrevented && event.downloadRequest === null && event.navigationType === 'push'
+    if (cause || push || latest) ipcRenderer.send('arc:navigation-cause', cause || null, push)
+    latest = cause || push ? signal : undefined
     if (latest)
       latest.addEventListener(
         'abort',

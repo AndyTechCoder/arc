@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure standby resources and verify an inactive window releases the player
+      - name: Verify Back and Forward at the history limit and native Mac page gestures
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test pipSpeed5474.spec.ts media.spec.ts -g 'measure video and control|switching away from the browser discards|prepared controls|prepared Picture|AppKit video controls pinch|AppKit video controls stay|window Picture in Picture follows' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionNavigation.spec.ts pageTouch5505.spec.ts pageZoom.spec.ts -g 'AppKit Smart Zoom|AppKit trackpad pinch|pinching magnifies|Actual Size clears|a duplicate|history limit|a typed fragment|separate link|replacing Forward' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
