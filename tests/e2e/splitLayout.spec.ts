@@ -1,3 +1,7 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { combine, createWorkspace, openTab } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, primary, type Desktop } from './browser'
 
 const command = (d: Desktop, id: string) =>
@@ -742,4 +746,104 @@ test('Option over a split pane close button separates just that live page and ke
   await chips.first().locator('.pane-archive').click()
   await expect(p.locator('.today .split-tab')).toHaveCount(0)
   expect((await d.snapshot()).archive).toHaveLength(1)
+})
+
+test('inactive split rows draw a single hairline as tall as the favicons between consecutive panes', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  space.theme = {
+    ...emptyTheme,
+    appearance: 'dark',
+    angle: 90,
+    intensity: 1,
+    colors: ['#393939', '#393943'],
+  }
+  data.settings.appearance = 'dark'
+  data.settings.sidebarWidth = 261
+  data.settings.devLocalhost = false
+  openTab(
+    data,
+    'https://github.com/',
+    { spaceId: space.id, zone: 'favorites' },
+    'GitHub',
+    false,
+  ).sleeping = true
+  const destination = { spaceId: space.id, zone: 'today' as const }
+  for (const panes of [2, 3, 4]) {
+    const make = () =>
+      openTab(data, 'https://github.com/', destination, 'Issues · VictorKildahl/cra', false)
+    const row = make()
+    for (let i = 1; i < panes; i++) combine(data, row.id, make().id, 'horizontal', false, space.id)
+    row.sleeping = true
+  }
+  openTab(data, d.url, destination)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.resizeSidebar(261)
+  await p.mouse.move(600, 280)
+  const rows = p.locator('.today .split-tab:not(.current)')
+  await expect(rows).toHaveCount(3)
+  const path = info.outputPath('sidebar-split-inactive.png')
+  await d.snap(path)
+  const boxes = await rows.evaluateAll((rows) =>
+    rows.map((row) =>
+      Array.from(row.querySelectorAll('.pane-chip'), (chip) => {
+        const icon = chip.querySelector('.symbol-mark')!.getBoundingClientRect()
+        const { x, right } = chip.getBoundingClientRect()
+        return {
+          x,
+          right,
+          icon: icon.x,
+          y: icon.y,
+          title: chip.querySelector('.truncate')!.getBoundingClientRect().x,
+        }
+      }),
+    ),
+  )
+  const pair = boxes.find((panes) => panes.length === 2)!
+  expect(pair[0]).toMatchObject({ x: 12, icon: 16, title: 44 })
+  const scale = await p.evaluate(() => devicePixelRatio)
+  expect(pair[1].icon).toBe(scale === 1 ? 137 : 136.5)
+  expect(pair[1].title).toBe(pair[1].icon + 28)
+  expect(boxes.map((row) => row.length).sort()).toEqual([2, 3, 4])
+  const lines = await d.app.evaluate(
+    ({ nativeImage }, { path, boxes, scale }) => {
+      const image = nativeImage.createFromPath(path)
+      const { width } = image.getSize()
+      const bytes = image.toBitmap()
+      const at = (x: number, y: number) => {
+        const i = 4 * (width * y + x)
+        return (bytes[i] + bytes[i + 1] + bytes[i + 2]) / 3
+      }
+      return boxes.flatMap((row) =>
+        row.slice(0, -1).map((chip) => {
+          const x = Math.round(chip.right * scale)
+          const top = Math.round(chip.y * scale)
+          const ink: number[] = []
+          let extra = 0
+          for (let y = top - 3; y < top + 16 * scale + 3; y++) {
+            const bg = at(x + 2, y)
+            const alpha = (at(x, y) - bg) / (255 - bg)
+            if (y >= top && y < top + 16 * scale) ink.push(alpha)
+            else extra = Math.max(extra, alpha)
+            extra = Math.max(extra, (at(x + 1, y) - bg) / (255 - bg), (at(x - 1, y) - bg) / (255 - bg))
+          }
+          return { x, top, min: Math.min(...ink), max: Math.max(...ink), extra }
+        }),
+      )
+    },
+    { path, boxes, scale },
+  )
+  expect(lines).toHaveLength(6)
+  for (const line of lines) {
+    expect(line.min, JSON.stringify(line)).toBeGreaterThan(0.125)
+    expect(line.max, JSON.stringify(line)).toBeLessThan(0.175)
+    expect(line.extra, JSON.stringify(line)).toBeLessThan(0.025)
+  }
 })

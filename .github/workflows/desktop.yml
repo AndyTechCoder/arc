@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check compact Mac sidebar artwork and confirm keyboard and Space edits
+      - name: Measure inactive Split View hairlines and fallback icons on a compact Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts boostLibrary.spec.ts libraryRail.spec.ts archiveScale.spec.ts downloadPreview.spec.ts tabTitles.spec.ts closedFolders.spec.ts spaceMenu.spec.ts unload.spec.ts boostPanel.spec.ts -g 'the last Space fills the plus|a long collection of Boosts|a saved Boost opens|a Library Boost switches|span the full archive|Downloads preview navigates|image navigation crosses older|Boost title menu|canceling an inline rename|folder rename until Return|renames in place|the dock renames|deleting the active empty Space|deleting a Space returns|Undo for an inactive empty Space|deleting a Space cannot discard|deleting the last Space|late tab in the Space' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts musicFavorite.spec.ts -g 'the last Space fills the plus|inactive split rows draw|a split speaker mutes|a split Favorite keeps|split rows distribute backing|keyboard focus leaves room|all four pane close|Option over a split pane' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

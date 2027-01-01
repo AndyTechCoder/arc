@@ -12,6 +12,7 @@ export async function sampleSidebarLabels(page: Page, info: TestInfo) {
     { name: 'title', selector: '.pinned .side-row.tab .row-title', start: 350, step: 5, gap: -0.01 },
   ]
   if (process.env.ARC_DETAIL_SAMPLES === '1') {
+    await sampleFallback(page, info)
     await sampleRowPairs(page, info)
     await sampleAddress(page, info)
     await sampleNotice(page, info)
@@ -269,5 +270,41 @@ export async function sampleRetinaRows(
     } finally {
       await page.evaluate(() => document.querySelector('#sidebar-retina-samples')?.remove())
     }
+  }
+}
+
+// A 20 × 20 pt cell gives each 14 pt square three points of clearance.
+// Adjacent cells compare group opacity with an equivalent fill. The radius
+// increases across the columns. Each five-row group varies the curve.
+async function sampleFallback(page: Page, info: TestInfo) {
+  await page.evaluate(() => {
+    const sheet = document.createElement('div')
+    sheet.id = 'fallback-samples'
+    sheet.style.cssText =
+      'position:fixed;left:0;top:0;width:600px;height:600px;z-index:10000;pointer-events:none;background:#484848;display:grid;grid-template-columns:repeat(30,20px);grid-auto-rows:20px;place-items:center'
+    for (let i = 0; i < 900; i++) {
+      const square = document.createElement('span')
+      const a = [0.251, 0.258, 0.263, 0.267, 0.271, 0.275][Math.floor(i / 150)]
+      const curve = 1 + (Math.floor(i / 30) % 5) * 0.125
+      const radius = 3 + (Math.floor(i / 2) % 15) / 7
+      const paint = i % 2 ? 'background:rgb(255 255 255 / ' + a + ')' : 'background:white;opacity:' + a
+      square.style.cssText =
+        'width:14px;height:14px;border-radius:' +
+        radius +
+        'px;corner-shape:superellipse(' +
+        curve +
+        ');' +
+        paint
+      sheet.appendChild(square)
+    }
+    document.body.appendChild(sheet)
+  })
+  try {
+    await page.screenshot({
+      path: info.outputPath('sidebar-fallback.png'),
+      clip: { x: 0, y: 0, width: 600, height: 600 },
+    })
+  } finally {
+    await page.evaluate(() => document.getElementById('fallback-samples')?.remove())
   }
 }

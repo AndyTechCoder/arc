@@ -108,15 +108,23 @@ async function prepareModel(d: Desktop, pair: 'fr>en' | 'de>en' = 'fr>en', cold 
           file.path,
         source: join(fixture, file.hash),
       }))
-      await d.app.evaluate(({ net }, files) => {
+      await d.app.evaluate(async ({ net }, files) => {
+        // The real server already has gzipped assets. Compressing a model
+        // after clicking Translate made this test time the fixture server
+        // and the browser together, especially on a busy Mac.
+        const responses = new Map<string, Blob>()
+        for (const { url, source } of files) {
+          const bytes = await process.getBuiltinModule('node:fs')!.promises.readFile(source)
+          const stream = new Blob([new Uint8Array(bytes)])
+            .stream()
+            .pipeThrough(new CompressionStream('gzip'))
+          responses.set(url, await new Response(stream).blob())
+        }
         const serve: typeof fetch = async (resource, options) => {
-          const file = files.find((v) => v.url === String(resource))
+          const file = responses.get(String(resource))
           if (!file || options?.credentials !== 'omit' || options.redirect !== 'error' || options.body)
             throw Error('Unexpected translation request')
-          const bytes = await process.getBuiltinModule('node:fs')!.promises.readFile(file.source)
-          return new Response(
-            new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new CompressionStream('gzip')),
-          )
+          return new Response(file.stream())
         }
         globalThis.fetch = net.fetch = serve
       }, files)
