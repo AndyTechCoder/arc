@@ -246,7 +246,9 @@ function DeveloperHighlight() {
     function measure(width: number) {
       outline.setAttribute('pathLength', String(width < 210 ? 60 : width < 346 ? 80 : 100))
     }
-    measure(svg.clientWidth)
+    // The initial resize arrives after layout and before the first paint.
+    // Reading clientWidth here forces a layout in the middle of switching
+    // tabs, before the viewport has moved the newly selected row.
     const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width))
     observer.observe(svg)
     return () => observer.disconnect()

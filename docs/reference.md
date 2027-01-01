@@ -5828,3 +5828,9 @@ For the clipped first title in [the sidebar comparison](https://github.com/crabr
 In [the Site Control recording](https://github.com/crabrowser/cra/issues/1815), frames 803–908 cross the four raised tools from right to left. After excluding the pointer, fitting the symbols against a resting frame gives scale factors of about 1.019, 1.016, 1.011 and 1.015. The fill near the left edge changes by less than one gray level. [The light comparison](https://github.com/crabrowser/cra/issues/1215) also reports a slight enlargement. I used 0.8 pt of extra width at hover, with a matching reduction as an estimate for a press. The gradient and thin outline stay in place on the button.
 
 The [pointer test](../tests/e2e/siteDetails.spec.ts) crosses the same four buttons. It checks the center, both dimensions and the fill, presses Share and releases outside. At both 1× and 2× the tools return to their 48 × 32 pt frames.
+
+### 0.243.0 · Developer Mode during a tab switch
+
+With 20,000 mixed titles in one Space, the [pointer benchmark](../tests/e2e/largeSidebar.spec.ts) traced about 120 ms across six warm selections to reading the newly mounted outline’s width during layout. [The outline](../src/ui/sidebar/Sidebar.tsx) now takes its first measurement from the same resize callback that already follows the edge of the sidebar. It runs after layout and before the browser paints the row.
+
+In one local run the median warm handler took 72.5 ms before this change and 44 ms afterwards. Timing varies with indexing and saves. The [width test](../tests/e2e/sidebarDetails.spec.ts) checks the change from 60 to 80 units at 210 pt of row width, then from 80 to 100 at 346 pt, and follows the outline to another tab and back. The [drag test](../tests/e2e/splitDrop.spec.ts) checks the detached row too.
