@@ -12,6 +12,7 @@ export async function sampleSidebarLabels(page: Page, info: TestInfo) {
     { name: 'title', selector: '.pinned .side-row.tab .row-title', start: 350, step: 5, gap: -0.01 },
   ]
   if (process.env.ARC_DETAIL_SAMPLES === '1') {
+    await sampleFallback(page, info)
     await sampleRowPairs(page, info)
     await sampleAddress(page, info)
     await sampleNotice(page, info)
@@ -268,6 +269,85 @@ export async function sampleRetinaRows(
       await writeFile(info.outputPath('retina-' + name + '.png'), Buffer.from(data, 'base64'))
     } finally {
       await page.evaluate(() => document.querySelector('#sidebar-retina-samples')?.remove())
+    }
+  }
+}
+
+// A 20 × 20 pt cell gives each 14 pt square three points of clearance.
+// Adjacent cells compare group opacity with an equivalent fill. The radius
+// increases across the columns. Each five-row group varies the curve.
+async function sampleFallback(page: Page, info: TestInfo) {
+  await page.evaluate(() => {
+    const sheet = document.createElement('div')
+    sheet.id = 'fallback-samples'
+    sheet.style.cssText =
+      'position:fixed;left:0;top:0;width:600px;height:600px;z-index:10000;pointer-events:none;background:#484848;display:grid;grid-template-columns:repeat(30,20px);grid-auto-rows:20px;place-items:center'
+    for (let i = 0; i < 900; i++) {
+      const square = document.createElement('span')
+      const a = [0.251, 0.258, 0.263, 0.267, 0.271, 0.275][Math.floor(i / 150)]
+      const curve = 1 + (Math.floor(i / 30) % 5) * 0.125
+      const radius = 3 + (Math.floor(i / 2) % 15) / 7
+      const paint = i % 2 ? 'background:rgb(255 255 255 / ' + a + ')' : 'background:white;opacity:' + a
+      square.style.cssText =
+        'width:14px;height:14px;border-radius:' +
+        radius +
+        'px;corner-shape:superellipse(' +
+        curve +
+        ');' +
+        paint
+      sheet.appendChild(square)
+    }
+    document.body.appendChild(sheet)
+  })
+  try {
+    await page.screenshot({
+      path: info.outputPath('sidebar-fallback.png'),
+      clip: { x: 0, y: 0, width: 600, height: 600 },
+    })
+  } finally {
+    await page.evaluate(() => document.getElementById('fallback-samples')?.remove())
+  }
+}
+
+// Compare the ends of the same clipped title. A one-pixel difference in
+// the last letter can come from the weight, the tracking or a word space.
+export async function sampleSplitLabels(page: Page, info: TestInfo) {
+  for (let sheet = 0; sheet < 5; sheet++) {
+    await page.evaluate((sheet) => {
+      const row = Array.from(document.querySelectorAll('.today .split-tab:not(.current)')).find(
+        (node) => node.querySelectorAll('.pane-chip').length === 2,
+      )!
+      const title = row.querySelector<HTMLElement>('.pane-chip .truncate')!
+      const style = getComputedStyle(title)
+      const width = title.getBoundingClientRect().width
+      const grid = document.createElement('div')
+      grid.id = 'split-samples'
+      grid.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:10000;background:#39393e'
+      for (let i = 0; i < 300; i++) {
+        const span = document.createElement('span')
+        span.className = 'truncate'
+        span.style.cssText = 'position:absolute;line-height:20px;height:20px;text-align:left'
+        for (const key of ['color', 'font-family', 'font-size', '-webkit-font-smoothing'])
+          span.style.setProperty(key, style.getPropertyValue(key))
+        span.style.left = 4 + 90 * (i % 10) + 'px'
+        span.style.top = 20 * Math.floor(i / 10) + 'px'
+        span.style.width = width + 'px'
+        span.style.fontWeight = String(365 + Math.floor(i / 15) * 5)
+        span.style.letterSpacing = ((i % 15) - 7) / 64 + 'px'
+        span.style.wordSpacing = (sheet - 2) * 0.25 + 'px'
+        span.textContent = title.textContent
+        grid.append(span)
+      }
+      document.body.append(grid)
+    }, sheet)
+    try {
+      await page.screenshot({
+        path: info.outputPath('sidebar-split-labels-' + sheet + '.png'),
+        clip: { x: 0, y: 0, width: 900, height: 600 },
+        scale: 'css',
+      })
+    } finally {
+      await page.evaluate(() => document.getElementById('split-samples')?.remove())
     }
   }
 }

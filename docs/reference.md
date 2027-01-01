@@ -5794,3 +5794,9 @@ The [pixel test](../tests/e2e/splitLayout.spec.ts) samples every separator and t
 [The Arc comparison](https://github.com/crabrowser/cra/issues/1910) describes two windows keeping independent recent tab lists. [Recent Tabs](../src/shared/switcher.ts) now orders foreground visits and background opens in each window as they happen. Both windows can still use the same sidebar. A change to a tab’s shared visit time no longer moves either window’s cards.
 
 [The window test](../tests/e2e/switcher.spec.ts) visits Hotel de Russie in the second window. Control-Tab in the first still returns to Italian Gardens. Switching back to the second preserves the draft and returns to a postcard. [Ordering tests](../tests/unit/switcher.test.ts) also cover duplicates, background links and previously saved tabs.
+
+### 0.237.0 · Sidebar icons without a site image
+
+The [263 pt reference](https://github.com/crabrowser/cra/issues/2206) has a 14 pt fallback square. [Apple Silicon](https://github.com/AndyTechCoder/arc/actions/runs/53091315827) and [Intel](https://github.com/AndyTechCoder/arc/actions/runs/53092397763) each rendered 900 [color and edge samples](../tests/e2e/sidebarLabels.ts). The best joint result uses a 3.43 pt radius and a 25.8% white fill at standard density. The center measured 25.68% in both sample sheets. The [live sidebar comparison](../tests/e2e/sidebarDetails.spec.ts) still checks all 196 pixels. Retina retains its continuous curve.
+
+The optional type samples now include the two-pane title from [the Split View comparison](https://github.com/crabrowser/cra/issues/1817). Each sheet varies tracking and weight against the actual clipped width.

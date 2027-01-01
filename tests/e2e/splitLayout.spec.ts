@@ -791,6 +791,10 @@ test('inactive split rows draw a single hairline as tall as the favicons between
   await expect(rows).toHaveCount(3)
   const path = info.outputPath('sidebar-split-inactive.png')
   await d.snap(path)
+  if (process.env.ARC_TYPE_SAMPLES === '1' && (await p.evaluate(() => devicePixelRatio === 1))) {
+    const { sampleSplitLabels } = await import('./sidebarLabels')
+    await sampleSplitLabels(p, info)
+  }
   const boxes = await rows.evaluateAll((rows) =>
     rows.map((row) =>
       Array.from(row.querySelectorAll('.pane-chip'), (chip) => {
