@@ -144,3 +144,27 @@ test('Return cancels a hard reload and navigation invalidates a visible Continue
     site.close()
   }
 })
+
+test('Return in the current address of a form response requests a fresh page without resubmitting', async ({
+  desktop: d,
+}) => {
+  const site = await counter()
+  try {
+    await d.skip()
+    await d.open(site.url)
+    await d.ready('Ticket')
+    await d.guestClick('button')
+    await d.ready('Confirmed 1')
+    expect(site.count()).toBe(1)
+    await d.guestKey('L', [primary])
+    const address = d.page.locator('.command [role="combobox"]')
+    await expect(address).toHaveValue(site.url + 'ticket')
+    await address.press('Enter')
+    await d.ready('Not submitted')
+    await expect(d.page.locator('dialog.resubmit')).toHaveCount(0)
+    expect(await d.guest('location.href')).toBe(site.url + 'ticket')
+    expect(site.count()).toBe(1)
+  } finally {
+    site.close()
+  }
+})
