@@ -160,6 +160,24 @@ test('Little Arc imports a Space-bound Profile for typed and external links unti
   await ruleMenu.selectOption('little')
   await fallback.selectOption('little')
   await expect.poll(async () => (await d.snapshot()).settings.defaultLittleSpace).toBeUndefined()
+  // Choosing an ordinary destination should not strand the imported
+  // option while this editor is open.
+  for (const select of [ruleMenu, fallback]) {
+    await expect(select.locator('option[value="' + scope + '"]')).toHaveCount(1)
+    await select.selectOption(scope)
+    await expect(select).toHaveValue(scope)
+  }
+  await expect.poll(async () => (await d.snapshot()).settings.defaultLittleSpace).toBe(spaces[1].id)
+  await ruleMenu.selectOption('little')
+  await fallback.selectOption('little')
+  await expect.poll(async () => (await d.snapshot()).settings.defaultLittleSpace).toBeUndefined()
+  await preferences.keyboard.press('Escape')
+  const trigger = preferences.getByRole('button', { name: 'Air Traffic Control…' })
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(ruleMenu).toHaveValue('little')
+  await expect(ruleMenu.locator('optgroup')).toHaveCount(1)
+  await expect(fallback.locator('optgroup')).toHaveCount(1)
   await preferences.keyboard.press('Escape')
   await preferences.close()
   await main.bringToFront()
@@ -250,10 +268,73 @@ test('direct Profile routes require a choice for a standalone file and retain it
   await fallback.selectOption('current')
   await expect.poll(async () => (await d.snapshot()).settings.defaultRouteProfile).toBeUndefined()
   expect((await d.snapshot()).settings.routes.some((r) => r.profileId)).toBe(false)
+  for (const [select, value] of [
+    [destinations.first(), 'profile:' + studio],
+    [destinations.nth(1), 'little-profile:' + studio],
+    [fallback, 'little-profile:' + studio],
+  ] as const) {
+    await expect(select.locator('option[value="' + value + '"]')).toHaveCount(1)
+    await select.selectOption(value)
+    await expect(select).toHaveValue(value)
+  }
+  await expect.poll(async () => (await d.snapshot()).settings.defaultRouteProfile).toBe(studio)
+  expect((await d.snapshot()).settings.routes.slice(0, 2).map((r) => r.profileId)).toEqual([
+    studio,
+    studio,
+  ])
+  await destinations.first().selectOption('current')
+  await destinations.nth(1).selectOption('little')
+  await fallback.selectOption('current')
+  await expect.poll(async () => (await d.snapshot()).settings.defaultRouteProfile).toBeUndefined()
   await settings.close()
   await main.bringToFront()
   await d.open(d.url + 'next')
   await d.ready('Italian Gardens')
   await expect(main.locator('.space-name')).toHaveText('Personal')
   expect(await d.guest("localStorage.getItem('test-scope')")).toBe('personal')
+})
+
+test('Air Traffic Control distinguishes identically named Spaces in two Profiles after reopening', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const data = await d.snapshot()
+  const [first, second] = data.spaces
+  const studio = { ...data.profiles[0], id: crypto.randomUUID(), name: 'Studio', favorites: [] }
+  data.profiles.push(studio)
+  second.profileId = studio.id
+  for (const space of [first, second]) {
+    space.name = 'Inbox'
+    space.icon = '📬'
+  }
+  data.settings.routes = [
+    { id: crypto.randomUUID(), pattern: 'team.example', match: 'contains', target: second.id },
+  ]
+  data.settings.littleArc = true
+  data.settings.defaultLittleSpace = first.id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const main = d.page
+  const opening = d.app.waitForEvent('window')
+  await main.keyboard.press(mod + '+Comma')
+  const settings = await opening
+  await settings.getByRole('tab', { name: 'Links' }).click()
+  const trigger = settings.getByRole('button', { name: 'Air Traffic Control…' })
+  await trigger.click()
+  const target = settings.getByLabel('Open in', { exact: true }).first()
+  const fallback = settings.getByLabel('Default destination')
+  await expect(target.locator('option:checked')).toHaveText('📬 Inbox · Studio')
+  await expect(fallback.locator('option:checked')).toHaveText(
+    'Little Arc · Inbox · ' + data.profiles[0].name,
+  )
+  await target.selectOption(first.id)
+  await fallback.selectOption('little:' + second.id)
+  await settings.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(target.locator('option:checked')).toHaveText('📬 Inbox · ' + data.profiles[0].name)
+  await expect(fallback.locator('option:checked')).toHaveText('Little Arc · Inbox · Studio')
+  await expect.poll(async () => (await d.snapshot()).settings.defaultLittleSpace).toBe(second.id)
+  expect((await d.snapshot()).settings.routes[0].target).toBe(first.id)
 })

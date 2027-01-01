@@ -5662,3 +5662,9 @@ I compared the top edge of the button during local playback against the six-poin
 With Website icons selected, [Switch](../src/main/arcSwitch/source.ts) looks for an icon at the exact address of a possible return visit. If only the article has a usable picture, the section can borrow it. The path, query and Profile must still match. This uses the same lookup as a saved sidebar page and keeps the icon for the original pin independent. The preview counts the additional address with Browsing history.
 
 In a fresh Chrome for Testing 159.0.8154.107 Profile the eight addresses in my local test had exact icon mappings, including links inside the document and a change made with `pushState`. The [incomplete database test](../tests/unit/arcSwitch.test.ts) omits one section, then adds it with its own image. The [desktop check](../tests/e2e/arcSwitch.spec.ts) resumes a Favorite at `fr#roses` with the picture for `fr`, goes forward and back, relaunches at the same section and resets to the saved page.
+
+### 0.215.0 · Editing imported routes
+
+For an imported Profile rule, choosing Most Recent Space made the Profile disappear from the popup. Changing the default had the same effect. [Air Traffic Control](../src/ui/settings/Links.tsx) now keeps the additional group available until the sheet closes. Members follow the current workspace. Identically named Spaces get their Profile name beside them, with a position if duplicates remain.
+
+[Route checks](../tests/e2e/routeImport.spec.ts) change the destination, restore the original and change it again before opening a typed address and an external link. They also give two Spaces the same name and icon and check both destinations after reopening the sheet. [The keyboard check](../tests/e2e/settings.spec.ts) removes a middle route and then the remaining routes. Focus moves to the next pattern, the preceding one at the end or New Route when there are none left.
