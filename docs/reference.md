@@ -5800,3 +5800,9 @@ The [pixel test](../tests/e2e/splitLayout.spec.ts) samples every separator and t
 The [263 pt reference](https://github.com/crabrowser/cra/issues/2206) has a 14 pt fallback square. [Apple Silicon](https://github.com/AndyTechCoder/arc/actions/runs/53091315827) and [Intel](https://github.com/AndyTechCoder/arc/actions/runs/53092397763) each rendered 900 [color and edge samples](../tests/e2e/sidebarLabels.ts). The best joint result uses a 3.43 pt radius and a 25.8% white fill at standard density. The center measured 25.68% in both sample sheets. The [live sidebar comparison](../tests/e2e/sidebarDetails.spec.ts) still checks all 196 pixels. Retina retains its continuous curve.
 
 The optional type samples now include the two-pane title from [the Split View comparison](https://github.com/crabrowser/cra/issues/1817). Each sheet varies tracking and weight against the actual clipped width.
+
+### 0.238.0 · Focus and divider in Split View
+
+[The active pane](https://github.com/crabrowser/cra/issues/1522) has a white glow outside the ring in a dark Space. [Arc 1.177 measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L602-L608) put its strength near 24% at the edge, 20% two points out, 14.5% five points out and 9% at 8.5 pt. The first 16 pt CSS blur together with the existing dark card shadows fell to 10.4% at five points. At 2×, replacing those shadows with a clipped 20 pt blur at 48% measured 23.4%, 20.3%, 14.9% and 9.0% at the corresponding pixels.
+
+[The divider](https://github.com/crabrowser/cra/issues/1521) keeps its 10 pt target around a 2 × 24 pt white handle. It changes from 18% to 40% white on hover in a light Space and from 22% to 53% in a dark one. Keyboard focus keeps the outline. [Window tests](../tests/e2e/splitLayout.spec.ts) measure both directions, the glow after switching panes and the [32 pt toolbar](https://github.com/crabrowser/cra/issues/1829) at the top of each page.
