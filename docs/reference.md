@@ -5846,3 +5846,9 @@ A visit to a GitHub repository or Figma document can refer to an open tab with t
 [Command Bar search](../src/shared/ranking.ts) keeps the position of each tab sharing a document title. When History returns a new URL for the same document, search checks the first eligible match in sidebar order. It uses the pane or Split View name shown for that query. It can reuse those positions when most of the tabs are in other Spaces in this Profile.
 
 The [timing exercise](../tests/stress/tabSearch.ts) also sends a set of visits that share titles with open documents. With 20,000 tabs in ten Spaces, ten such replies took 7.7 ms in total in a local run, down from 156 ms summed across the same median times. A separate comparison with 3,840 searches included repeated titles, saved picks, split panes, bookmarks and incomplete lists. It returned the same rows in the same order as 0.243.0.
+
+### 0.246.0 · Site Control Center artwork
+
+The [light](https://github.com/crabrowser/cra/issues/1215) and [dark](https://github.com/crabrowser/cra/issues/723) Mac examples show a four-point glint on New Boost, a round hole in the handle and three lines inside a tall capture frame. [The drawings](../src/ui/common/Icons.tsx) use separate outlines for those two silhouettes. Their centers stay at 90 and 202 pt from the left edge of the card. The last line of the full-page symbol is shorter than the first two.
+
+At 2×, Share starts 18 pixels above its button center and ends 17 below. The hammer’s cutout sits half a point below the center of the Developer Mode disc. [The other Mac masks](../src/shared/systemSymbols.ts) use the weights and sizes closest to both appearances in comparisons with AppKit. [The pointer test](../tests/e2e/siteDetails.spec.ts) checks their placement and the 48 × 32 pt buttons independently.

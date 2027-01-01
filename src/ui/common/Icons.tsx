@@ -321,11 +321,36 @@ export const CreateBoostIcon = (props: Shape) => (
   </Symbol>
 )
 export const BoostBrushIcon = (props: Shape) => (
-  <Symbol {...props} strokeWidth="1.45">
-    <path d="M3.6 1.4v4.4M1.4 3.6h4.4" />
-    <path d="M8.1 6.4l1.05-4.1a.89.89 0 0 1 1.47-.46l7.52 7.54a1 1 0 0 1 0 1.4l-3.68 3.68L5.8 6.92l.38-.38c.65-.65 1.1-.63 1.92-.14Z" />
-    <path d="m6.15 6.57-1.77 1.78a.9.9 0 0 0 0 1.27l1.86 1.86-3.99 3.05a2.31 2.31 0 1 0 3.2 3.2l3.08-4 1.86 1.88a.9.9 0 0 0 1.27 0l1.77-1.78M15.89 7.15l-2.26 2.26" />
+  <Symbol {...props} viewBox="0 0 36 36" strokeWidth="2.4">
+    <path
+      stroke="none"
+      fill="currentColor"
+      d="M6 2.34 Q6.33 1.845 6.66 2.34 C7.34 6.38 7.34 6.38 11.33 7.06 Q11.825 7.39 11.33 7.72 C7.34 8.4 7.34 8.4 6.66 12.44 Q6.33 12.935 6 12.44 C5.32 8.4 5.32 8.4 1.33 7.72 Q0.835 7.39 1.33 7.06 C5.32 6.38 5.32 6.38 6 2.34Z"
+    />
+    <path d="M15.95 13.35 L18.81 4.07 Q19.41 2.47 21.14 3.92 L31.55 14.39 Q33.55 16.24 30.73 18.09 L25.07 23.83 M28.31 13.48 L25.14 16.21" />
+    <path d="M15.95 13.35 Q14.7 12.01 12.65 13.86 L11.53 15.19 Q9.93 16.75 11.98 17.59 L15.1 20.85 L7.26 25.8 C3.12 29.76 10.98 37.01 14.76 29.22 L18.05 23.96 L21.66 27.2 Q22.87 28.74 24.08 27.29 L25.53 25.61 Q26.91 24.22 25.39 23.77 L15.12 13.55" />
+    <circle stroke="none" fill="currentColor" cx="10.29" cy="28.52" r="1.6" />
   </Symbol>
+)
+
+// Full-page capture has a tall open frame and three compact lines. The
+// text.viewfinder system symbol spaces its corners and lines differently.
+export const FullPageIcon = () => (
+  <svg
+    width="15"
+    height="18"
+    viewBox="0 0 30 36"
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    aria-hidden
+  >
+    <path
+      strokeWidth="3.27"
+      d="M2.37 8.49V5.07Q2.37 1.64 5.61 1.64H9.1M27.63 8.49V5.07Q27.63 1.64 24.39 1.64H20.9M27.63 27.51V30.93Q27.63 34.36 24.39 34.36H20.9M2.37 27.51V30.93Q2.37 34.36 5.61 34.36H9.1"
+    />
+    <path strokeWidth="2.03" d="M8.13 12.53H21.87M8.13 17.98H21.87M8.13 23.37H17.04" />
+  </svg>
 )
 
 export const PortionIcon = (props: Shape) => (

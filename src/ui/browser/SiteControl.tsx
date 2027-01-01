@@ -41,7 +41,7 @@ import {
 import { IconButton, Keys, Popover } from '../common/Controls'
 import { SiteBadge, SitePanel } from './SiteMaterial'
 import { SystemSymbol } from '../common/SystemSymbol'
-import { BoostBrushIcon, Favicon, PortionIcon } from '../common/Icons'
+import { BoostBrushIcon, Favicon, FullPageIcon, PortionIcon } from '../common/Icons'
 import { SitePermissions, siteEdit } from '../settings/Permissions'
 import { setBoostEnabled } from '../../shared/boost'
 import { hostOf, secureWebOrigin, webURL } from '../../shared/urls'
@@ -322,7 +322,7 @@ function WebControls({ panel }: SiteProps) {
                 </SystemSymbol>
               </IconButton>
               <IconButton label="New Boost" disabled={!prefs.boosts} onClick={() => execute('boost')}>
-                <BoostBrushIcon size={17} />
+                <BoostBrushIcon size={18} />
               </IconButton>
               <IconButton
                 label="Capture a portion of this page"
@@ -338,23 +338,7 @@ function WebControls({ panel }: SiteProps) {
                 action="captureFull"
                 onClick={() => execute('captureFull')}
               >
-                <SystemSymbol name="siteScan">
-                  <svg
-                    width="14.5"
-                    height="18"
-                    viewBox="0 0 14.5 18"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    aria-hidden
-                  >
-                    <path
-                      d="M4 1H2.25Q1 1 1 2.25V4M10.5 1h1.75q1.25 0 1.25 1.25V4M1 14v1.75Q1 17 2.25 17H4M10.5 17h1.75q1.25 0 1.25-1.25V14"
-                      strokeWidth="1.75"
-                    />
-                    <path d="M4.3 6.3h5.9M4.3 9h5.9M4.3 11.7h3.3" strokeWidth="1.05" />
-                  </svg>
-                </SystemSymbol>
+                <FullPageIcon />
               </IconButton>
             </div>
             {!incognito && (

@@ -112,7 +112,7 @@ export function SiteBadge({ name }: { name: Badge }) {
       style={{
         maskImage: 'linear-gradient(black,black),url("' + image + '")',
         maskSize: `100% 100%, ${w}px ${h}px`,
-        maskPosition: 'center',
+        maskPosition: name === 'siteHammer' && native ? 'center, center calc(50% + 0.5px)' : 'center',
         maskRepeat: 'no-repeat',
         maskComposite: 'subtract',
       }}
