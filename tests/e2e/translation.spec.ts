@@ -1135,3 +1135,98 @@ test('local translation follows open components and leaves closed, opted-out and
   expect(await text('hiddenCard')).toBe(original)
   expect(await text('nested')).toBe('Page edit')
 })
+
+test('local translation follows a component inside an embedded article and frames inside that component', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await d.guest(`(async()=>{
+    window.loadArticle=async (frame,lang)=>{
+      const loaded=new Promise(done=>frame.addEventListener('load',done,{once:true}))
+      frame.srcdoc='<!doctype html><html lang="'+lang+'"><body><p>La vie est belle.</p>'
+      await loaded
+    }
+    const frame=document.createElement('iframe')
+    document.body.append(frame)
+    await loadArticle(frame,'fr')
+    const doc=frame.contentDocument
+    const host=doc.createElement('article')
+    doc.body.append(host)
+    window.article=host.attachShadow({mode:'open'})
+    article.innerHTML='<p>La vie est belle.</p><iframe></iframe>'
+    window.nested=article.querySelector('iframe')
+    await loadArticle(nested,'fr')
+    return true
+  })()`)
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await translatedHeading(d, fixture)
+  const text = (name: string) => d.guest(name + ".querySelector('p').textContent")
+  const original = 'La vie est belle.'
+  const output = 'Life is beautiful.'
+  await expect.poll(() => text('article')).toBe(output)
+  await expect.poll(() => text('nested.contentDocument')).toBe(output)
+  await d.guest("loadArticle(nested,'en').then(()=>true)")
+  await d.guest(
+    `article.querySelector('p').textContent='Je voudrais réserver une chambre pour deux personnes.';true`,
+  )
+  await expect.poll(() => text('article')).toMatch(/book a room for two people/i)
+  expect(await text('nested.contentDocument')).toBe(original)
+  await d.guest("loadArticle(nested,'fr').then(()=>true)")
+  await expect.poll(() => text('nested.contentDocument')).toBe(output)
+  await d.guest('article.host.translate=false;true')
+  await expect.poll(() => text('nested.contentDocument')).toBe(original)
+  await d.guest('article.host.translate=true;true')
+  await expect.poll(() => text('nested.contentDocument')).toBe(output)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => text('nested.contentDocument')).toBe(original)
+  expect(await text('article')).toBe('Je voudrais réserver une chambre pour deux personnes.')
+})
+
+test('Translation Available detects an article that arrives entirely inside a nested component', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d, 'de>en')
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await d.guest("document.documentElement.lang='de';true")
+  await expect(button).toHaveText('Translation Available')
+  const german =
+    'Die Sonne scheint heute in Berlin. Wir gehen nach dem Frühstück durch den schönen Garten. Die Kinder spielen im Park und die Eltern lesen zusammen ein Buch. Am Abend gehen wir nach Hause.'
+  await d.guest(`(()=>{
+    const text = ${JSON.stringify(german)}
+    document.body.replaceChildren()
+    const host = document.createElement('main')
+    document.body.append(host)
+    const outer=host.attachShadow({mode:'open'})
+    outer.innerHTML='<section></section><div contenteditable>'+text+'</div><p translate="no">'+text+'</p>'
+    const closed=document.createElement('article')
+    closed.attachShadow({mode:'closed'}).textContent=text
+    outer.append(closed)
+    window.article=outer.querySelector('section').attachShadow({mode:'open'})
+    document.documentElement.lang=''
+    return true
+  })()`)
+  // Wait for a sample that saw the shell but ignored the other text.
+  await expect(button).toHaveCount(0)
+  const original = 'Die Kinder spielen im Garten.'
+  await d.guest("article.innerHTML='<h2>" + original + '</h2><p>' + german + "</p>';true")
+  await expect(button).toHaveText('Translation Available')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  const read = () => d.guest("article.querySelector('h2').textContent")
+  await expect.poll(read, { timeout: fixture ? 16_000 : 125_000 }).toMatch(/children.*garden/i)
+  await button.click()
+  await expect(menu).toContainText('Translated from German.')
+  await menu.getByText('Use Original').click()
+  await expect.poll(read).toBe(original)
+})

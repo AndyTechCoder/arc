@@ -21,6 +21,7 @@ export function translatable(owner: Document) {
 }
 
 type Scope = Document | ShadowRoot
+const ownerOf = (scope: Scope) => (scope.ownerDocument ?? scope) as Document
 
 // Each iframe has its own constructors. Only descend into roots exposed
 // by the page. A text node can sit directly inside a shadow root.
@@ -80,6 +81,37 @@ export function editableOrProtected(node: Text) {
   )
 }
 
+// Sample in document order so an article in a component can contribute
+// before a long footer. Keep discovery bounded even on a text-free page.
+// Return the roots visited so the existing short-lived observer can see
+// changes inside an initially empty shell.
+export function languageSample(body: HTMLElement, roots: ShadowRoot[]) {
+  let remaining = 400
+  let elements = 8192
+  let sample = ''
+  function read(scope: HTMLElement | ShadowRoot) {
+    const walk = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+    let node: Node | null
+    while (remaining && elements && sample.length < 3500 && (node = walk.nextNode())) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        elements--
+        const element = node as Element
+        const root = element.shadowRoot
+        if (root && roots.length < 64 && included(element)) {
+          roots.push(root)
+          read(root)
+        }
+      } else {
+        remaining--
+        const text = node as Text
+        if (allowed(text)) sample += ' ' + text.data.slice(0, 3499 - sample.length).trim()
+      }
+    }
+  }
+  read(body)
+  return sample
+}
+
 const frames = 'iframe,frame'
 function visit(root: Node, text: (node: Text) => void, element?: (node: Element) => void) {
   if (root.nodeType === Node.TEXT_NODE) return text(root as Text)
@@ -112,17 +144,24 @@ export function watchTranslationDocuments(
     let roots = 0
     for (const scope of next) {
       let watching = scopes.get(scope)
+      // An existing component can move between documents. End the
+      // previous observer before wiring it to its new owner.
+      if (watching && watching.owner !== ownerOf(scope)) {
+        watching.stop()
+        watching = undefined
+      }
       if (!watching) {
         watching = watch(scope)
         scopes.set(scope, watching)
       }
       for (const el of watching.hosts) {
+        const shadow = el.shadowRoot
+        if (shadow ? roots >= 512 : documents >= 64) continue
         if (el.getRootNode() !== scope || !included(el)) continue
-        if (el.shadowRoot) {
-          if (roots >= 512) continue
-          next.add(el.shadowRoot)
+        if (shadow) {
+          next.add(shadow)
           roots++
-        } else if (documents < 64) {
+        } else {
           // contentDocument is null for inaccessible documents.
           const child = (el as HTMLIFrameElement).contentDocument
           if (!child || !translatable(child)) continue
@@ -142,7 +181,7 @@ export function watchTranslationDocuments(
   }
 
   function watch(scope: Scope) {
-    const owner = (scope.ownerDocument ?? scope) as Document
+    const owner = ownerOf(scope)
     const body = () => (scope === owner ? owner.body : scope)
     const hosts = new Set<Element>()
     const restore = (text: Text) => revert(text, owner)
@@ -197,6 +236,7 @@ export function watchTranslationDocuments(
     })
     scope.addEventListener('load', loaded, true)
     return {
+      owner,
       hosts,
       stop() {
         monitor.disconnect()
