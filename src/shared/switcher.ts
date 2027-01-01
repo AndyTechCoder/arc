@@ -1,5 +1,4 @@
 import type { ID, Tab, Theme, Workspace, SidebarItem } from './types'
-import { lastActive } from './tabTimes'
 import { primaryPalette } from './colors'
 import { hoverColor } from './siteTheme'
 import { semanticColor } from './gamut'
@@ -18,31 +17,30 @@ export function switcherTab(tab: SidebarItem | undefined, pending: readonly ID[]
   return tab?.kind === 'tab' && (!tab.sleeping || pending.includes(tab.id))
 }
 
+// Sidebar visit times are shared across windows. Keep this window's
+// foreground visits and background opens in one sequence, independent
+// of the system clock and of which window last owned a live page.
+export function rememberRecent(order: readonly ID[], ids: readonly ID[]) {
+  // Leave room for 80 visits alongside a full queue of 80 background opens.
+  return Array.from(new Set([...ids, ...order])).slice(0, 160)
+}
+
 export function recentTabs(
   data: Workspace,
   active: ID | undefined,
   session: {
-    mru: readonly ID[]
-    previousTabs: readonly { id?: ID }[]
+    recentOrder: readonly ID[]
     pendingTabs: readonly ID[]
   },
 ) {
-  // Disk recency ranks Command Bar matches but doesn't make a tab live.
-  // Include background opens immediately, keep visits across Spaces and
-  // preserve cards when the browser discards an idle page to free memory.
-  const { previousTabs, pendingTabs, mru } = session
-  const candidates = new Set([active, ...previousTabs.map((t) => t.id), ...pendingTabs])
-  const tie = new Map(mru.map((id, i) => [id, i]))
-  return Array.from(candidates, (id) => (id ? data.items[id] : undefined))
-    .filter((t) => switcherTab(t, pendingTabs))
-    .sort(
-      (a, b) =>
-        Number(b.id === active) - Number(a.id === active) ||
-        lastActive(data, b) - lastActive(data, a) ||
-        (tie.get(a.id) ?? Infinity) - (tie.get(b.id) ?? Infinity),
-    )
-    .slice(0, 5)
-    .map((t) => t.id)
+  const { pendingTabs, recentOrder } = session
+  const result: ID[] = []
+  for (const id of [active, ...recentOrder]) {
+    if (!id || result.includes(id) || !switcherTab(data.items[id], pendingTabs)) continue
+    result.push(id)
+    if (result.length === 5) break
+  }
+  return result
 }
 export function switcherIndex(count: number, direction: number, previous?: number) {
   if (!count) return 0

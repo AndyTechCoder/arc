@@ -48,6 +48,7 @@ import { asAddress, cleanURL, hostOf, markdownLink, webURL, documentURL } from '
 import {
   cancelInstant,
   current,
+  queueBackgroundTabs,
   dismiss,
   get,
   followsSpace,
@@ -249,7 +250,7 @@ export function duplicateItems(ids: ID[], focusPane?: number) {
       if (copy) copies.set(id, copy)
     }
     const tabs = [...copies.values()].filter((id) => tabById(s.data, id))
-    if (tabs.length) s.pendingTabs = [...tabs, ...s.pendingTabs].slice(0, 80)
+    if (tabs.length) queueBackgroundTabs(s, tabs)
     // Duplicating a sidebar item must not change which page owns focus.
     hidePanel(s)
   })

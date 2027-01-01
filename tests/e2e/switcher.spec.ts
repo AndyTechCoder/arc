@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createWorkspace, openTab, combine, selectTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { sampleSwitcherLabels } from './switcherLabels'
+import { focusNativeWindow } from './nativeMenu'
 
 import { pressControlTab, waitForPreview } from './tabPreview'
 
@@ -838,4 +839,49 @@ test('Recent Tabs parks a pinned Peek and returns to the live card with its draf
   expect(await d.guest("document.querySelector('input').value")).toBe('May 14')
   await p.getByLabel('Close Peek', { exact: true }).click()
   await d.ready('Hotel de Russie')
+})
+
+test('Control-Tab follows each window’s own recent order even when both revisit the same tabs', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const first = d.page
+  for (const [path, title] of [
+    ['', 'Hotel de Russie'],
+    ['next', 'Italian Gardens'],
+    ['elsewhere', 'Around Rome'],
+  ]) {
+    await d.open(d.url + path)
+    await d.ready(title)
+  }
+  const opened = d.app.waitForEvent('window')
+  await first.evaluate(
+    (url) => window.arc.request('openWindow', { mode: 'browser', url }),
+    d.url + 'postcard',
+  )
+  const second = await opened
+  d.page = second
+  await focusNativeWindow(d, second)
+  await d.ready('A postcard from Rome')
+  await second.locator('.today .side-row').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('input').value = 'second window draft'")
+
+  d.page = first
+  await focusNativeWindow(d, first)
+  await d.ready('Around Rome')
+  await pressControlTab(d)
+  const cards = first.locator('.switcher').getByRole('option')
+  await expect(cards.nth(1)).toHaveAccessibleName('Italian Gardens')
+  await expect(cards.nth(2)).toHaveAccessibleName('Hotel de Russie')
+  await first.keyboard.up('Control')
+  await d.ready('Italian Gardens')
+  await expect(second.locator('.side-row.current')).toContainText('Hotel de Russie')
+  d.page = second
+  await focusNativeWindow(d, second)
+  expect(await d.guest("document.querySelector('input').value")).toBe('second window draft')
+  await pressControlTab(d)
+  await expect(second.locator('.switcher .picked')).toHaveAccessibleName('A postcard from Rome')
+  await second.keyboard.up('Control')
+  await d.ready('A postcard from Rome')
 })

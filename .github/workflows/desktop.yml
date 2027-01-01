@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure inactive Split View hairlines and fallback icons on a compact Mac
+      - name: Measure inactive Split View and exercise two window Recent Tabs on Intel
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts musicFavorite.spec.ts -g 'the last Space fills the plus|inactive split rows draw|a split speaker mutes|a split Favorite keeps|split rows distribute backing|keyboard focus leaves room|all four pane close|Option over a split pane' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts switcher.spec.ts -g 'the last Space fills the plus|inactive split rows draw|own recent order|a fresh launch keeps the sidebar|a background link is the next|duplicating an open pinned split|a split has one thumbnail|closing a highlighted card|recent tab previews match|a quick Control-Tab|the assigned Duplicate shortcut' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
