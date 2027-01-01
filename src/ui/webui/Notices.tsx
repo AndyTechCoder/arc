@@ -42,14 +42,19 @@ async function connect(frame: HTMLIFrameElement, page: Page) {
     synchronizeLabels()
     refreshSearch()
   })
-  doc.addEventListener('pointerdown', () => {
+  function activate() {
+    if (!frame.closest('.page-frame.visible')) return
     const { tab, page } = current()
     if (page?.id !== id && tab?.pages.some((p) => p.id === id))
       update((s) => {
         const active = current(s).tab
         if (active?.id === tab.id) changeActivePage(s, active, id)
       })
-  })
+  }
+  // Focus events on license controls and links do not bubble out of
+  // the child document. Menu actions still belong to that split pane.
+  doc.addEventListener('focusin', activate)
+  doc.addEventListener('pointerdown', activate)
   refreshSearch()
   doc.addEventListener('keydown', (event) => {
     const current = doc.activeElement

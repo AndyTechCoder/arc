@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Repeat early Find input, nested selection and active pane checks
+      - name: Verify information pages in split view and capture the 263 point Mac sidebar
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test find.spec.ts quotes.spec.ts credits.spec.ts --repeat-each=2 -g 'Find positions itself|Find selects a restored query|Jump to Selection|word double-clicked|through nested frames|Shared Quotes leaves nested|Credits expansion|a new search ignores late results' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test credits.spec.ts browserInfo.spec.ts sidebarDetails.spec.ts sidebarScroll.spec.ts -g 'Find and Print|keyboard focus in a split|Arc URLs opens|Chromium credits|Credits expansion|version page never exposes|the last Space fills the plus|closed folders share|hover on New Tab keeps|the narrow sidebar holds|a Retina sidebar keeps|only tab rows move|grabbing the divider|Toggle Sidebar carries' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

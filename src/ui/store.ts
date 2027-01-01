@@ -47,7 +47,7 @@ import { cloneTheme } from '../shared/themes'
 import { developerMode } from '../shared/developerMode'
 import { selectedPages, selectionPins } from '../shared/sidebarSelection'
 import type { PageMenu } from '../shared/pageCommands'
-import { webUIEntry, webDocumentURL } from '../shared/webUI'
+import { webUIEntry, webDocumentURL, isNoticePage } from '../shared/webUI'
 import { documentURL, routedSpace, sourceURL, webURL } from '../shared/urls'
 import { localFile } from '../shared/localFile'
 import { extensionDocumentKey } from '../shared/extensionOptions'
@@ -399,6 +399,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
         }
       : undefined,
     webUI: !!page && !!webUIEntry(page.url),
+    notices: (!!page && isNoticePage(page.url)) || undefined,
     zoomDisabled: status?.tabZoom?.mode === 'disabled' || undefined,
     switching: s.panel?.kind === 'switcher',
     copyFromBar: canCopyFromBar(s) || undefined,

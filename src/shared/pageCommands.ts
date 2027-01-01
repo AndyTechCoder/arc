@@ -78,6 +78,7 @@ const fileActions = new Set([
   'forceReload',
 ])
 const settingsActions = new Set(['reload', 'forceReload', 'find'])
+const noticeActions = new Set(['print', 'findSelection', 'jumpSelection', 'findNext', 'findPrev'])
 const easelActions = new Set(['zoomIn', 'zoomOut', 'resetZoom', 'save', 'reload'])
 export const pageCommands = [...documentActions, 'back', 'forward', 'stop']
 export function allowsPageCommand(id: string, page?: PageMenu) {
@@ -94,7 +95,7 @@ export function allowsPageCommand(id: string, page?: PageMenu) {
       fileActions.has(id) &&
       id !== 'save' &&
       id !== 'pictureInPicture') ||
-    (page?.webUI && settingsActions.has(id)) ||
+    (page?.webUI && (settingsActions.has(id) || (!!page.notices && noticeActions.has(id)))) ||
     (page?.easel && easelActions.has(id))
   )
 }
