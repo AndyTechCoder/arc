@@ -65,12 +65,10 @@ export function pageShortcuts(
     const priority =
       arrows || editing
         ? 'web'
-        : escape && (options?.peekPage || browserFullScreen(ctx))
-          ? (ctx.store.data.settings.priorities.escape ?? 'both')
-          : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
-            ? 'browser'
-            : (ctx.store.data.settings.priorities[cmd] ??
-              defaultPriorityFor(cmd, process.platform === 'darwin'))
+        : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
+          ? 'browser'
+          : (ctx.store.data.settings.priorities[cmd] ??
+            defaultPriorityFor(cmd, process.platform === 'darwin'))
     const held = input.isAutoRepeat && !repeatable.has(cmd)
     if (!force && (priority === 'web' || priority === 'both')) {
       guest.setIgnoreMenuShortcuts(true)
@@ -102,7 +100,7 @@ export function pageShortcuts(
       } satisfies PageKeyProbe)
       return
     }
-    if (!escape || force || stroke !== 'Escape') event.preventDefault()
+    event.preventDefault()
     if (!held) {
       if (force) send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled: false })
       else send(ctx, 'command', cmd)

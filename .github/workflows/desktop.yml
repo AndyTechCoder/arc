@@ -407,17 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the Exit key in Peek and full screen and switching the global Little Arc key
+      - name: Verify Exit shortcuts and the Zap inspector when a page moves between clicks
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts settings.spec.ts peek.spec.ts windows.spec.ts -g 'Switch changes an existing global|Switch leaves an occupied|Switch previews Mac shortcut|Little Arc releases its system|a full-screen browser lets|Escape in Library|full-screen Escape hint|a Peek that uses Escape|a custom Exit key controls|a rebound Exit closes|Exit has the single Escape|shortcut details keep|the recorder previews held' --retries=0 --output=test-detail
-      - name: Measure native window transmission on this desktop
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 3
-        run: /usr/bin/caffeinate -d node_modules/.bin/electron scripts/mac-materials.cjs
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test boosts.spec.ts shortcutChoice.spec.ts permissionCoverage.spec.ts peek.spec.ts windows.spec.ts settings.spec.ts -g 'Zap updates a stalled|Zap inspects|zoomed Zap survives|Exit priority in Shortcuts|physical Escape can always|keyboard lock asks|a Peek that uses Escape|a custom Exit key controls|a rebound Exit closes|Exit has the single Escape|a full-screen browser lets' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

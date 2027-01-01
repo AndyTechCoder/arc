@@ -759,6 +759,18 @@ test('Zap updates a stalled page after layout and releases the replacement when 
   await expect(p.locator('img.page-layer.still')).toHaveCount(0)
   await expect.poll(green).toBeGreaterThan(70)
   await prompt.getByRole('button', { name: 'Cancel' }).click()
+  await expect(prompt).toHaveCount(0)
+  // A transform can settle between two clicks without a scroll or a
+  // window resize. The next selection must use the page it hit-tested.
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await d.guest(`document.body.style.backgroundColor='#3155ff'
+    document.querySelector('#link').style.transform='none'`)
+  await p.mouse.click(screen.x + target.x + 25, screen.y + target.y + 8)
+  await expect(prompt).toBeVisible()
+  await expect.poll(async () => (await prompt.boundingBox())?.y).toBeCloseTo(bounds.y, 1)
+  await expect.poll(green).toBeLessThan(-110)
+  await expect(p.locator('img.page-layer.still')).toHaveCount(1)
+  await prompt.getByRole('button', { name: 'Cancel' }).click()
   await p.locator('.zap-shelf').getByRole('button', { name: 'Done' }).click()
   await expect(p.locator('.page-layer')).toHaveCount(0)
 })

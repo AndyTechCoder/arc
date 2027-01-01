@@ -316,3 +316,40 @@ test('the site exception dialog validates in place, cycles focus and cancels wit
     .poll(async () => (await d.snapshot()).profiles[0].blockedSitePatterns)
     .toEqual({ 'https://[*.]example.test:*': ['images'] })
 })
+
+for (const setup of ['prefer websites', 'remove shortcut'] as const) {
+  test(`physical Escape can always leave a full-screen document after changing Exit (${setup})`, async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.page.evaluate(async (prefer) => {
+      const { revision } = await window.arc.request('bootstrap', undefined)
+      window.arc.commit(revision, [
+        prefer
+          ? { op: 'replace', path: ['settings', 'priorities'], value: { escape: 'web' } }
+          : { op: 'replace', path: ['settings', 'shortcuts'], value: { escape: '' } },
+      ])
+    }, setup === 'prefer websites')
+    await expect
+      .poll(async () => {
+        const { shortcuts, priorities } = (await d.snapshot()).settings
+        return priorities.escape ?? shortcuts.escape
+      })
+      .toBe(setup === 'prefer websites' ? 'web' : '')
+
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await d.guest(`
+      document.querySelector('h1').onclick=()=>document.documentElement.requestFullscreen()
+      window.addEventListener('keydown', e => { if (e.key==='Escape') e.preventDefault() })
+      true`)
+    await d.guestClick('h1')
+    const player = d.page.locator('.panes.media-fullscreen')
+    await expect(player).toBeVisible()
+    await expect.poll(() => d.guest('!!document.fullscreenElement && document.hasFocus()')).toBe(true)
+    await d.guestKey('Escape')
+    await expect.poll(() => d.guest('!!document.fullscreenElement')).toBe(false)
+    await expect(player).toHaveCount(0)
+    await d.ready('Hotel de Russie')
+  })
+}

@@ -291,7 +291,7 @@ export function commandForBinding(id: string) {
   return id.startsWith('alternate:') ? id.slice('alternate:'.length) : id
 }
 export function defaultPriorityFor(id: string, mac: boolean) {
-  if (id === 'split' || id === 'sidebar') return 'both'
+  if (id === 'split' || id === 'sidebar' || id === 'escape') return 'both'
   if (id === 'settings') return 'web'
   if (id.startsWith('space:') || id === 'captureFull' || id === 'portrait') return 'web'
   return (mac && id === 'fullscreen') || id === 'alternate:back' || id === 'alternate:forward'

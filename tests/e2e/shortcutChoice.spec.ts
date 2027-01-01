@@ -188,3 +188,55 @@ test('Preferences gives the site first use, and Use Both changes its prompt when
   await expect(app).not.toHaveClass(/sidebar-hidden/)
   await expect(hint).toHaveCount(0)
 })
+
+for (const priority of ['web', 'browser'] as const) {
+  test(`Exit priority in Shortcuts determines who gets Escape in Peek (${priority})`, async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    const ready = d.app.waitForEvent('window')
+    await d.page.evaluate(() =>
+      window.arc.request('openWindow', { mode: 'settings', section: 'Shortcuts' }),
+    )
+    const prefs = await ready
+    await prefs.getByRole('searchbox').fill('Exit')
+    await prefs.getByRole('button', { name: 'Exit', exact: true }).click()
+    const choice = prefs.getByLabel('Shortcut priority')
+    await expect(choice).toHaveValue('both')
+    await choice.selectOption(priority)
+    await expect.poll(async () => (await d.snapshot()).settings.priorities.escape).toBe(priority)
+    const handle = await d.app.browserWindow(prefs)
+    const closed = prefs.waitForEvent('close')
+    await handle.evaluate((w) => w.close())
+    await closed
+    await handle.dispose()
+
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await d.guestClick('#link', ['shift'])
+    await d.ready('Italian Gardens')
+    const peek = d.page.locator('.page-frame.visible.peek')
+    const confirm = d.page.getByRole('button', { name: 'Confirm Close Peek' })
+    await d.guest(`window.presses = 0
+      window.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return
+        localStorage.setItem('escapes', String(++window.presses))
+        if (window.presses < 3) e.preventDefault()
+      }, true)
+      true`)
+    if (priority === 'web') {
+      // The first two presses both belong to the site. No confirmation,
+      // and the second press mustn't force the Peek to close.
+      for (const n of [1, 2]) {
+        await d.guestKey('Escape')
+        await expect.poll(() => d.guest('window.presses')).toBe(n)
+        await expect(peek).toBeVisible()
+        await expect(confirm).toHaveCount(0)
+      }
+    }
+    await d.guestKey('Escape')
+    await expect(peek).toHaveCount(0)
+    await d.ready('Hotel de Russie')
+    expect(await d.guest('Number(localStorage.getItem("escapes"))')).toBe(priority === 'web' ? 3 : 0)
+  })
+}

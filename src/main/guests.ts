@@ -58,7 +58,7 @@ import { trackField } from './formFields'
 import { handleExtensionKey, pageMenu, windowAction } from './menus'
 import { watchPageMedia, picture } from './pageMedia'
 import { notePermissionVisit } from './permissionReview'
-import { watchPlayer, exitPlayer } from './player'
+import { watchPlayer, exitPlayer, playingFullScreen } from './player'
 import { scanSearch, watchSearch } from './searchDiscovery'
 import { appLinkFocus, openAppLink, watchAppLinks } from './appLinks'
 import { profileSession } from './sessions'
@@ -322,8 +322,9 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
     guest.setIgnoreMenuShortcuts(false)
     const cmd = bindingFor(key, ctx.store.data.settings.shortcuts, mac)
     // Rebinding Exit leaves Escape available to the page and Chromium.
-    // The browser can still dismiss a panel, find bar or video overlay.
-    if (!cmd && key === 'Escape') {
+    // Physical Escape must always be able to leave an HTML player, even
+    // when the page has Keyboard Lock and the user prefers websites.
+    if (key === 'Escape' && (!cmd || playingFullScreen(ctx))) {
       if (!input.isAutoRepeat) send(ctx, 'command', 'cancelPageUI')
       return
     }

@@ -195,6 +195,10 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       // page finished painting, then stay live without producing another.
       // A normal second frame cancels this one-shot check.
       if (view.closest('.page-frame.peek[data-peek-motion]')) watchFrame(signal, 'peek')
+      // A Zap selection can predate the first frame or a reconnection.
+      // Re-arm against the new video, which may have queued an older view.
+      else if (get().editingZap && view.closest('.page-frame')?.querySelector('.zap-veil'))
+        watchFrame(signal, 'zap')
     })
     await video.play()
   }
@@ -224,9 +228,16 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
   let cancelRefresh: (() => void) | undefined
   function layout(event: Electron.IpcMessageEvent) {
     if (event.channel !== 'zap-result' || !current || !get().editingZap) return
-    const type = event.args[0]?.type
-    if (type !== 'layout' && type !== 'scroll') return
-    watchFrame(current.signal, 'zap')
+    // A transform between clicks needn't raise a resize or scroll event.
+    // Check the fresh hit test and changes of group, never pointer hover.
+    const result = event.args[0]
+    if (
+      result?.type === 'layout' ||
+      result?.type === 'scroll' ||
+      result?.type === 'preview' ||
+      (result?.type === 'select' && result.pick)
+    )
+      watchFrame(current.signal, 'zap')
   }
   function watchFrame(signal: AbortSignal, reason: 'peek' | 'zap') {
     cancelRefresh?.()
@@ -235,6 +246,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       async () => {
         if (!painted || liveVideo() !== video || cancelRefresh !== cancel) return
         if (reason === 'peek' && !view.closest('.page-frame.peek[data-peek-motion]')) return cancel()
+        if (reason === 'zap' && !get().editingZap) return cancel()
         const next = await frame()
         if (!next || cancelRefresh !== cancel || liveVideo() !== video) return
         view.querySelector('.page-layer.still')?.remove()

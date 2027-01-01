@@ -152,6 +152,8 @@ test('records modifiers in Mac keycap order while preserving the primary key els
   assert.deepEqual(modifierParts(modifiers(input, false), false), ['Ctrl', 'Alt', 'Shift'])
   assert.equal(defaultPriorityFor('space:2', true), 'web')
   assert.equal(defaultPriorityFor('captureFull', true), 'web')
+  assert.equal(defaultPriorityFor('escape', true), 'both')
+  assert.equal(defaultPriorityFor('escape', false), 'both')
   assert.equal(defaultPriorityFor('split', true), 'both')
   assert.equal(defaultPriorityFor('sidebar', true), 'both')
   assert.equal(defaultPriorityFor('settings', true), 'web')
