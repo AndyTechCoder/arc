@@ -5638,3 +5638,9 @@ The [split close check](../tests/e2e/closing.spec.ts) also measures the opacity 
 The French model received “Il ne faut pas” and “traverser le pont.” as separate requests when the link started the sentence. It returned “We must not Cross the bridge.” Keeping the article together with a generated position marker gave “You should not cross the bridge.” The same change kept “two people” lowercase at the end of a booking request.
 
 [The translator](../src/preload/translationSentence.ts) accepts either a phrase or a text node at each end. It falls back to translating each piece when the response has extra words with no matching text node outside a link. [The page check](../tests/e2e/translation.spec.ts) verifies the four translated sentences, the five marked phrases, both links and every original child node after switching back.
+
+### 0.211.0 · Links with nested emphasis
+
+With the words “ne faut pas” inside a span, bold text and a link, translating the pieces separately produced “He Don't have to through the Bridge.” The [article reader](../src/preload/translationSentence.ts) now keeps up to four layers of inline styling on one phrase. The local model returns “You should not cross the bridge.” Each wrapper must still contain the same single child when the result arrives. A link with several children stays on the separate text path.
+
+[Desktop tests](../tests/e2e/translation.spec.ts) click the innermost span after translation and again after restoring French. They check that the original listener runs each time and that all elements and text nodes survive both changes. A second check turns an inner phrase into an editor while the translation is pending and verifies that the reader’s edit survives.

@@ -1356,7 +1356,7 @@ test('a late sentence result cannot replace a page edit or write through a new e
   const menu = p.locator('.translate-bubble')
   await d.guest(`(()=>{
     const row='<p>La <a href="#destination" title="Link destination">vie</a> est belle.</p>'
-    document.body.innerHTML='<h1>La vie est belle.</h1>'+row.repeat(4)
+    document.body.innerHTML='<h1>La vie est belle.</h1>'+row.repeat(4)+row.replace('>vie<','><em>vie</em><')
     window.rows=Array.from(document.querySelectorAll('p'))
     return true
   })()`)
@@ -1388,6 +1388,9 @@ test('a late sentence result cannot replace a page edit or write through a new e
   await d.guest(`rows[0].querySelector('a').firstChild.data='42'
     rows[1].contentEditable='true'
     rows[2].translate=false
+    const phrase = rows[4].querySelector('em')
+    phrase.contentEditable='true'
+    phrase.firstChild.data='Votre texte'
     true`)
   await p.evaluate(() => (window as Window & { resumeTranslation?: () => void }).resumeTranslation?.())
   await translatedHeading(d, fixture)
@@ -1397,12 +1400,19 @@ test('a late sentence result cannot replace a page edit or write through a new e
     'La vie est belle.',
     'La vie est belle.',
     'Life is beautiful.',
+    'The Votre texte is beautiful.',
   ])
   await button.click()
   await menu.getByText('Use Original').click()
   await expect
     .poll(() => d.guest('rows.map(row=>row.textContent)'))
-    .toEqual(['La 42 est belle.', 'La vie est belle.', 'La vie est belle.', 'La vie est belle.'])
+    .toEqual([
+      'La 42 est belle.',
+      'La vie est belle.',
+      'La vie est belle.',
+      'La vie est belle.',
+      'La Votre texte est belle.',
+    ])
 })
 
 test('local translation keeps a leading or trailing link in the same sentence as its neighbors', async ({
@@ -1453,4 +1463,51 @@ test('local translation keeps a leading or trailing link in the same sentence as
   await menu.getByText('Use Original').click()
   await expect.poll(() => d.guest('texts()')).toEqual(rows)
   expect(await intact()).toBe(true)
+})
+
+test('local translation follows nested formatting without replacing the link or its listeners', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const before = await d.guest<string[]>(`(()=>{
+    const story = document.createElement('article')
+    story.innerHTML='<p>Il <a href="#pont"><strong><span>ne faut pas</span></strong></a> traverser le <em><span>pont</span></em>.</p>'
+      +'<h3><em><span>Je voudrais</span></em> réserver une chambre pour deux personnes.</h3>'
+      +'<p>Je voudrais réserver une chambre pour <a href="#deux"><strong>deux personnes</strong></a></p>'
+      +'<p><span><a href="#skip"><em translate="no">Le jardin</em></a></span> de Paris</p>'
+    document.body.prepend(story)
+    const link = story.querySelector('a')
+    let clicks = 0
+    link.addEventListener('click', event => {event.preventDefault(); clicks++})
+    const nodes = [story,...story.querySelectorAll('*')].map(el=>[el,Array.from(el.childNodes)])
+    window.rows = () => Array.from(story.children,x=>x.textContent)
+    window.inspectArticle = () => {
+      story.querySelector('a strong span').click()
+      return [
+        clicks, nodes.every(([el,children])=>el.childNodes.length===children.length&&children.every((n,i)=>el.childNodes[i]===n)),
+        link.hash, link.textContent, story.querySelector('a[href="#skip"]').textContent
+      ]
+    }
+    return rows()
+  })()`)
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await translatedHeading(d, fixture)
+  await expect
+    .poll(() => d.guest('rows().slice(0,3)'))
+    .toEqual([
+      'You should not cross the bridge.',
+      'I would like to book a room for two people.',
+      'I would like to book a room for two people',
+    ])
+  expect(await d.guest('inspectArticle()')).toEqual([1, true, '#pont', 'You should not', 'Le jardin'])
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => d.guest('rows()')).toEqual(before)
+  expect(await d.guest('inspectArticle()')).toEqual([2, true, '#pont', 'ne faut pas', 'Le jardin'])
 })
