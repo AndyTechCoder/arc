@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check native Find commands in nested views and verify pin and location fixes
+      - name: Repeat early Find input, nested selection and active pane checks
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test find.spec.ts quotes.spec.ts location.spec.ts closing.spec.ts -g 'Jump to Selection|word double-clicked|Find positions itself|Use Selection to Find|Shared Quotes|quote in three formats|pin close, Archive|Return in the current address|untouched addresses use|editing an address stays|pressing Location again|a new search ignores late results' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test find.spec.ts quotes.spec.ts credits.spec.ts --repeat-each=2 -g 'Find positions itself|Find selects a restored query|Jump to Selection|word double-clicked|through nested frames|Shared Quotes leaves nested|Credits expansion|a new search ignores late results' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

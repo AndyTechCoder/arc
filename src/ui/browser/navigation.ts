@@ -322,7 +322,8 @@ function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   const stack = s.webUIHistory[page.id] ?? visitWebUI(undefined, currentEntry, currentEntry)
   if (op === 'history') return stack
   if (op === 'print') return noticeFrame(page.id)?.contentWindow?.print()
-  if (op === 'selection') return noticeFrame(page.id)?.contentWindow?.getSelection()?.toString()
+  if (op === 'selection' || op === 'findSelection')
+    return noticeFrame(page.id)?.contentWindow?.getSelection()?.toString()
   if (op === 'reload' || op === 'hardReload') {
     update((draft) => {
       draft.webUIHistory[page.id] = { ...stack, reload: performance.now(), typedAt: undefined }

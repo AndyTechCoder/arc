@@ -345,3 +345,103 @@ test('Jump and Find use a word double-clicked inside nested open web components'
   await expect(field(d)).toHaveValue('Cypress')
   await expect(count(d)).toHaveText('1/1')
 })
+
+test('Jump and Find follow the focused article through nested frames without borrowing a neighboring selection', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = await d.guest(`(() => {
+    document.body.innerHTML='<header>Old note</header><iframe></iframe><main style="width:430px;height:316px;overflow:auto;margin-top:1400px"><iframe style="display:block;width:374px;height:972px;margin:705px 0 640px;border:6px solid"></iframe></main><footer style="height:1300px"></footer>'
+    const [neighbor,article]=document.querySelectorAll('iframe')
+    neighbor.contentDocument.body.innerHTML='<p style="margin-top:999px">Another note</p>'
+    const box=document.querySelector('main')
+    article.contentDocument.body.innerHTML='<iframe style="margin:774px 0 5px;width:280px;height:152px"></iframe>'
+    const inset=article.contentDocument.querySelector('iframe')
+    inset.contentDocument.body.innerHTML='<p style="margin-top:780px">Piazza Navona</p><p style="margin-top:630px">Roma</p>'
+    for(const frame of [neighbor,article,inset]){
+      frame.contentWindow.focus()
+      const label=frame.contentDocument.querySelector('p')
+      if(label)frame.contentWindow.getSelection().selectAllChildren(label)
+    }
+    const label=inset.contentDocument.querySelector('p')
+    window.articlePosition=()=>{
+      const r=label.getBoundingClientRect(), c=inset.getBoundingClientRect(), a=article.getBoundingClientRect(), b=box.getBoundingClientRect()
+      const line=c.top+inset.clientTop+r.top, y=a.top+article.clientTop+line
+      return {focused:document.activeElement===article && article.contentDocument.activeElement===inset,
+        visible:r.top>=0&&r.bottom<=inset.clientHeight&&line>=0&&line+r.height<=article.clientHeight&&y>=Math.max(0,b.top)&&y+r.height<=Math.min(b.bottom,innerHeight),
+        neighbor:neighbor.contentWindow.scrollY, selection:inset.contentWindow.getSelection().toString().trim()}
+    }
+    return articlePosition()
+  })()`)
+  expect(before).toMatchObject({
+    focused: true,
+    visible: false,
+    neighbor: 0,
+    selection: 'Piazza Navona',
+  })
+  const text = (op: 'selection' | 'findSelection') =>
+    d.page
+      .locator('.page-frame.active webview')
+      .first()
+      .evaluate(
+        (v: Electron.WebviewTag, op) => window.arc.request('guest', { id: v.getWebContentsId(), op }),
+        op,
+      )
+  // The quote link would belong to the outer page. Neither operation
+  // should return a selection from an invisible article.
+  expect(await text('selection')).toBe('')
+  await d.guest("document.querySelector('main iframe').style.opacity='0'")
+  expect(await text('findSelection')).toBe('')
+  await d.guest("document.querySelector('main iframe').style.opacity='1'")
+  await menu(d, 'jumpSelection')
+  await expect
+    .poll(() => d.guest('articlePosition()'))
+    .toMatchObject({ focused: true, visible: true, neighbor: 0, selection: 'Piazza Navona' })
+  await menu(d, 'findSelection')
+  await expect(field(d)).toHaveValue('Piazza Navona')
+  await expect(count(d)).toHaveText('1/1')
+})
+
+test('Find selects a restored query before the first edit and never reselects it on the next frame', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("p").textContent="Rome, Rome, and Rome"')
+  const input = field(d)
+  await d.guestKey('F', [primary])
+  await input.fill('Rome')
+  await expect(count(d)).toHaveText(/\/3$/)
+  await input.press('Escape')
+  await expect(input).toHaveCount(0)
+  // Place the caret as soon as the field is mounted. A deferred select()
+  // can otherwise overwrite input received before the next paint.
+  await d.page.evaluate(() => {
+    const watch = new MutationObserver(() => {
+      const el = document.querySelector<HTMLInputElement>('.find input')
+      if (!el) return
+      watch.disconnect()
+      el.dataset.restored = JSON.stringify([el.value, el.selectionStart, el.selectionEnd])
+      el.setSelectionRange(2, 2)
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          el.dataset.painted = 'yes'
+        }),
+      )
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+  })
+  await d.guestKey('F', [primary])
+  await expect(input).toHaveAttribute('data-painted', 'yes')
+  expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
+    2, 2,
+  ])
+  await expect(input).toHaveAttribute('data-restored', '["Rome",0,4]')
+  await input.press(mod + '+f')
+  await expect
+    .poll(() => input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]))
+    .toEqual([0, 4])
+})
