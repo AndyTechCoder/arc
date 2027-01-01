@@ -358,9 +358,15 @@ function Collection({ section }: { section: LibrarySection }) {
   const field = useRef<HTMLInputElement>(null)
   const [filters, toggle] = useState(false)
   const [choices, select] = useState<Selection>({})
+  const scroll = useRef<HTMLDivElement>(null)
   const canFilter = ['archive', 'downloads'].includes(section)
   const search = text.trim()
   const query = search.toLowerCase()
+  // A new search starts at the most recent match. Live updates to the
+  // same query keep the reader's place. ArchiveRows handles its own anchor.
+  useLayoutEffect(() => {
+    if (!canFilter) scroll.current!.scrollTop = 0
+  }, [query, canFilter])
   const name = section === 'archive' ? 'Archive' : (pages.find(([id]) => section === id)?.[1] ?? '')
   return (
     <div className="library-collection">
@@ -434,7 +440,7 @@ function Collection({ section }: { section: LibrarySection }) {
           )}
         </div>
       )}
-      <div className="library-scroll">
+      <div ref={scroll} className="library-scroll">
         {section === 'archive' && <ArchiveList search={search} choices={choices} />}
         {section === 'downloads' && <Downloads search={search} choices={choices} />}
         {section === 'media' && <Media query={query} />}

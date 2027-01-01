@@ -5760,3 +5760,9 @@ During a 32-step drag in a three-color Space the median time from pointer moveme
 A local Chromium comparison ran the previous and new color paths in alternating order. It included 72 ordinary edits, 72 changes on the analogous wheel, 72 intensity adjustments with extended colors and 72 Display P3 variations. All 576 pairs across two passes produced identical serialized styles, including the PNG bytes. Median generation times in that run went from 7 to 4.7 ms for the ordinary set and from 11.2 to 6.5 ms for Display P3.
 
 The [encoder](../src/shared/rampPNG.ts) reuses the color conversion for adjacent identical pixels, computes each checksum using a short table and uses Chromium’s byte-array encoder. A [decoder check](../tests/unit/themes.test.ts) verifies the tag, every chunk’s checksum and the color samples across row boundaries.
+
+### 0.231.0 · Notes and Easels after a large switch
+
+Opening a [collection of 480 Easels and 480 Notes](../tests/e2e/libraryDocuments.spec.ts) produced its first preview in 166–287 ms in four Linux runs, compared with 2,576 ms when every board drew on entry. Six thumbnails were present after opening. The grid retained all 960 keyboard stops, two 132 pt columns and its 67,338 pt scroll height. These figures are for a 1,024 × 640 pt window with motion off.
+
+The grid releases previews away from the viewport and drops pending drawings that have already scrolled away. Full-text Note matching runs only for a search. New searches in Documents, Media and Boosts start at the first result. Export All Easels still uses the entire Profile.
