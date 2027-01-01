@@ -5624,3 +5624,11 @@ The [document listener](../src/preload/guest.ts) watches the current anchor’s 
 The 0.200.0 desktop run caught two regressions in [Location](../tests/e2e/location.spec.ts). A pinned page and a split pane both received a navigation when the user expected a refresh. In Chrome for Testing 159.0.8154.107 a local extension saw `typed` and `from_address_bar` on both an untouched address and the same address typed again. After a successful POST, returning in the address field sent a GET. A regular Reload gave the extension `reload`.
 
 [The browser](../src/main/guests.ts) preserves the Command Bar attribution and refreshes the current entry, including a fragment, using the Profile’s cache choice. The page sees a navigation timing type of `reload` for that refresh. Chrome reported `navigate` there. A pending navigation or a submitted form uses an explicit GET. [The extension test](../tests/e2e/extensionNavigation.spec.ts) checks both views of the refresh and the next regular reload. [The form test](../tests/e2e/resubmit.spec.ts) counts submissions at the server.
+
+### 0.209.0 · The favicon above a Favorite
+
+The [AppKit measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#a-peeks-favicon-on-its-favorite-tile-arc-11722-12-nov-2026-github-381-static) put a 16 pt page icon in a 20 pt tile, 4 pt above and to the right of a Favorite. The corner radius is 6 pt. The same [mask as the sidebar controls](../src/ui/sidebar/sidebar.css) now shapes the fill on that tile and the 24 pt Peek badge on a normal row. The shadow, icon and spring remain outside the mask.
+
+Measured on black, the first row at x = 2 through 9 pt changed from 0, 99, 179, 226, 255, 255, 255, 255 to 26, 112, 175, 217, 232, 245, 249, 255 at 1×. All eight samples now match the corresponding [Mac layer](../scripts/corner-samples.swift) values. [The browser tests](../tests/e2e/corners.spec.ts) wait for both the black surround and the white center to reach the compositor. They check the two sizes at standard and Retina densities.
+
+The [split close check](../tests/e2e/closing.spec.ts) also measures the opacity and backing color animations separately. Since 0.189.0 the glyph and its backing have each had a 100 ms ease-out on their own layer.

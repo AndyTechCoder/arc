@@ -220,8 +220,18 @@ test('pin close, Archive this tab, and per-pane close have distinct pointer acti
   expect(parent.x + parent.width - bounds.x - bounds.width).toBe(2)
   expect(bounds.y - parent.y).toBe(2)
   await expect(split.locator('.pane-chip').first()).toHaveCSS('border-radius', '8px')
-  await expect(button).toHaveCSS('transition-duration', '0.1s, 0.1s')
-  await expect(button).toHaveCSS('transition-timing-function', 'ease-out, ease-out')
+  // The glyph fades on the button. The separately masked backing
+  // changes color on its own layer. Both use the same timing.
+  const transitions = await button.evaluate((element) =>
+    [null, '::before'].map((part) => {
+      const css = getComputedStyle(element, part)
+      return [css.transitionProperty, css.transitionDuration, css.transitionTimingFunction]
+    }),
+  )
+  expect(transitions).toEqual([
+    ['opacity', '0.1s', 'ease-out'],
+    ['background-color', '0.1s', 'ease-out'],
+  ])
   await button.click()
   await expect(p.locator('.page-frame.visible')).toHaveCount(1)
   await d.ready('Italian Gardens')

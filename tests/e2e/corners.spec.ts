@@ -142,6 +142,44 @@ test('the header, dock and tab controls share a six-point corner at three differ
   )
 })
 
+for (const kind of ['Favorite', 'tab']) {
+  test(`the Peek badge on a ${kind} has six-point continuous corners`, async ({ desktop: d }, info) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const p = d.page
+    if (kind === 'Favorite') {
+      await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+      await expect(p.locator('.favorite')).toBeVisible()
+    }
+    await p.mouse.move(600, 280)
+    await d.guestClick('#link', ['shift'])
+    await d.ready('Italian Gardens')
+    const badge = p.locator((kind === 'Favorite' ? '.favorite' : '.side-row') + ' .peek-badge')
+    await expect(badge).toBeVisible()
+    // Isolate the backing layer. Its outer shadow and favicon have
+    // different geometry, and the spring can overshoot both edges.
+    await p.addStyleTag({
+      content: `
+      .app .sidebar, .app .favorite {background:black!important;}
+      .app .sidebar :is(.favorite,.side-row)::before,
+      .app .sidebar :is(.favorite,.side-row)::after,
+      .app .sidebar .developer-outline,
+      .app .sidebar .peek-badge > * {visibility:hidden!important;}
+      .app .sidebar .peek-badge { animation:none!important;box-shadow:none!important;--badge-fill:white!important;}
+    `,
+    })
+    await checkEdges(
+      d,
+      info.outputPath('badge-' + kind + '.png'),
+      { [kind]: badge },
+      [2, 3, 4, 5, 6, 7, 8, 9],
+      [26, 112, 175, 217, 232, 245, 249, 255],
+      [0, 0, 93, 174, 216, 235, 247, 255],
+    )
+  })
+}
+
 // Compare the first pixel row to the 62 × 36 and 28 × 28 pt layers
 // in corner-samples.swift. Capture the composed frame at device scale.
 async function checkEdges(
@@ -171,7 +209,12 @@ async function checkEdges(
           const top = Math.round(box.y * scale)
           return columns.map((x) => buf[4 * (top * width + left + x * scale)])
         })
-        return { scale, readings, boxes }
+        // A Favorite's real badge is already white. Check for the
+        // black backing as well as a white center before sampling.
+        const outside = boxes.map(
+          (box) => buf[4 * (Math.round(box.y * scale) * width + Math.round(box.x * scale))],
+        )
+        return { scale, readings, boxes, outside }
       },
       { path, boxes, viewport, columns },
     )
@@ -185,7 +228,9 @@ async function checkEdges(
       async () => {
         frame = await read()
         return frame.readings.flatMap((row, i) =>
-          row[row.length - 1] >= 245 ? [] : [{ name: names[i], box: frame.boxes[i], row }],
+          frame.outside[i] <= 10 && row[row.length - 1] >= 245
+            ? []
+            : [{ name: names[i], box: frame.boxes[i], outside: frame.outside[i], row }],
         )
       },
       { intervals: [100, 250, 500] },
