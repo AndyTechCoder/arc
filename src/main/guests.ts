@@ -1035,14 +1035,53 @@ function jumpToSelection() {
   }
   const selection = document.getSelection()
   if (!selection?.rangeCount || selection.isCollapsed) return
-  const range = selection.getRangeAt(0).cloneRange()
-  range.collapse(true)
+  const range = selection.getRangeAt(0)
   const container = range.startContainer
-  const element = container instanceof Element ? container : container.parentElement
-  element?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
-  const rect = range.getBoundingClientRect()
-  if (rect.y < 0 || rect.bottom > innerHeight)
-    window.scrollBy({ top: rect.y - innerHeight / 2, behavior: 'instant' })
+  let element = container instanceof Element ? container : container.parentElement
+  const firstLine = () => range.getClientRects()[0]
+  if (!firstLine()) {
+    element?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    return
+  }
+  // Bring the first selected line into view, not its whole paragraph.
+  // Leave either axis alone if the target already fits on that axis.
+  const shift = (start: number, length: number, origin: number, size: number) => {
+    const offset = start - origin
+    const span = length > size ? 0 : length
+    return offset >= 0 && offset + span <= size ? 0 : offset + (span - size) / 2
+  }
+  // Scroll from the inside out. Measure again after each move because
+  // a scroll container can clamp at its limit or snap to a nearer stop.
+  while (element && element !== document.scrollingElement) {
+    if (
+      element instanceof HTMLElement &&
+      element.offsetWidth &&
+      element.offsetHeight &&
+      (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth)
+    ) {
+      const rect = firstLine()
+      if (!rect) return
+      const box = element.getBoundingClientRect()
+      const sx = box.width / element.offsetWidth,
+        sy = box.height / element.offsetHeight
+      if (sx && sy) {
+        const left =
+          shift(rect.left, rect.width, box.left + element.clientLeft * sx, element.clientWidth * sx) / sx
+        const top =
+          shift(rect.top, rect.height, box.top + element.clientTop * sy, element.clientHeight * sy) / sy
+        if (left || top) element.scrollBy({ left, top, behavior: 'instant' })
+      }
+    }
+    const root = element.getRootNode()
+    element =
+      element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null)
+  }
+  const rect = firstLine()
+  if (!rect) return
+  const viewport = window.visualViewport
+  const left = shift(rect.left, rect.width, viewport?.offsetLeft ?? 0, viewport?.width ?? innerWidth)
+  const top = shift(rect.top, rect.height, viewport?.offsetTop ?? 0, viewport?.height ?? innerHeight)
+  if (left || top) window.scrollBy({ left, top, behavior: 'instant' })
 }
 
 export async function operateGuest(

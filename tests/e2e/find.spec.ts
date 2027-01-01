@@ -269,3 +269,32 @@ test('refresh retains Find and searches the new document, while a link navigatio
   await d.guestKey('F', [primary])
   await expect(input).toHaveValue('Florence')
 })
+
+test('Jump to Selection reveals a line inside both scrolling axes and leaves an already visible range alone', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.body.innerHTML='<main style="margin-top:1560px; width:342px; height:238px; overflow:auto; border:6px solid; scroll-behavior:smooth"><pre style="margin:724px 0 550px 24px; width:248px; height:134px; overflow:auto; font:16px/24px monospace; border:5px solid"></pre></main><footer style="height:1300px"></footer>'
+   const box=document.querySelector('main'), code=box.querySelector('pre')
+   const line='Cypress walk', before='first line\\n'.repeat(123)+' '.repeat(140)
+   code.textContent=before+line+' '.repeat(80)+'\\nnext line'.repeat(160)
+   getSelection().setBaseAndExtent(code.firstChild,before.length+line.length,code.firstChild,before.length)
+   window.jumpState=()=>{
+    const s=getSelection(), a=s.getRangeAt(0).getBoundingClientRect()
+    const inside=(el)=>{const box=el.getBoundingClientRect(), left=box.x+el.clientLeft,top=box.y+el.clientTop
+     return a.left>=left&&a.right<=left+el.clientWidth&&a.top>=top&&a.bottom<=top+el.clientHeight}
+    return {visible:inside(code)&&inside(box)&&a.top>=0&&a.bottom<=innerHeight&&a.left>=0&&a.right<=innerWidth,
+       label:s.toString(),backwards:s.focusOffset<s.anchorOffset,focus:document.activeElement.tagName,offsets:[scrollY,box.scrollTop,code.scrollTop,code.scrollLeft]}
+   };true`)
+  const read = () => d.guest('jumpState()')
+  await expect.poll(read).toMatchObject({ visible: false, offsets: [0, 0, 0, 0] })
+  await menu(d, 'jumpSelection')
+  await expect
+    .poll(read)
+    .toMatchObject({ visible: true, label: 'Cypress walk', backwards: true, focus: 'BODY' })
+  const position = await read()
+  await menu(d, 'jumpSelection')
+  expect(await read()).toEqual(position)
+})
