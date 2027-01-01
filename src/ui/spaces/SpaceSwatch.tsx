@@ -18,7 +18,10 @@ export function SpaceSwatch({ space, theme, className, size = 14, appearance }: 
   const mode = useUI((s) => appearance ?? s.data.settings.appearance)
   const systemDark = useUI((s) => s.systemDark)
   const dark = mode === 'auto' ? systemDark : mode === 'dark'
-  const { style } = themeValues(theme, dark, { systemDark: !isMac() && appearance ? dark : systemDark })
+  const { style } = themeValues(theme, dark, {
+    systemDark: !isMac() && appearance ? dark : systemDark,
+    surface: 'preview',
+  })
   return (
     <span className={'space-preview ' + className} style={style as CSSProperties} aria-hidden>
       {space.icon ? (

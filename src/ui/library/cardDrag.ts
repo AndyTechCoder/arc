@@ -60,8 +60,11 @@ function proposal(
   // the empty area after the final Today tab and an entirely empty list.
   const rows = [...list.querySelectorAll<HTMLElement>(':scope > div > .manager-item')]
   const next = rows.findIndex((r) => y < r.getBoundingClientRect().top)
-  const index = next === -1 ? entries.length : next
-  const node = rows[index] ?? rows.at(-1)
+  // Distant siblings may be represented by one spacer. Resolve the
+  // next drawn row against the entire list, not its index in the DOM.
+  const node = rows[next] ?? rows.at(-1)
+  const index = next === -1 ? entries.length : entries.indexOf(node!.dataset.entry!)
+  if (index < 0) return
   return {
     node: node ?? list,
     mark: !node ? 'inside' : next === -1 ? 'after' : 'before',

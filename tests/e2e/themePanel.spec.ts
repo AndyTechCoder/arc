@@ -170,3 +170,65 @@ test('a dark reduced-motion palette follows appearance, commits on click-away an
     await owner.dispose()
   }
 })
+
+test('dragging a three-dot palette updates its detached tint and only the intended Space', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.animations = false
+  data.settings.appearance = 'dark'
+  const space = data.spaces[1]
+  space.theme = {
+    ...space.theme,
+    colors: ['#482985', '#294585', '#842985'],
+    appearance: 'auto',
+    intensity: 0.74,
+    grain: 0,
+    wheel: 'analogous',
+    angle: 135,
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'manageSpaces' }))
+  const card = p.locator('.manager-card').nth(1)
+  await card.locator('header').hover()
+  const tint = (el: Element) => getComputedStyle(el).getPropertyValue('--key').trim()
+  const previous = await card.evaluate(tint)
+  const opened = d.app.waitForEvent('window')
+  await card.getByRole('button', { name: /Edit theme for/ }).click()
+  const panel = await opened
+  const picker = panel.locator('.palette-window')
+  const pad = panel.locator('.pad')
+  await expect(panel.locator('.pad-knob')).toHaveCount(3)
+  expect(await picker.evaluate(tint)).toBe(previous)
+  const area = (await pad.boundingBox())!
+  const start = area.x + area.width * 0.31
+  const y = area.y + area.height * 0.56
+  await panel.mouse.move(start, y)
+  await panel.mouse.down()
+  await panel.mouse.move(start + 120, y - 28, { steps: 32 })
+  await panel.mouse.up()
+  const result = await picker.evaluate(tint)
+  expect(result).not.toBe(previous)
+  await expect.poll(() => card.evaluate(tint)).toBe(result)
+  await expect(picker).toHaveCSS('--gradient', 'none')
+  await expect(card).toHaveCSS('--gradient', /^url\(/)
+  await panel.keyboard.press(mod + '+z')
+  await expect.poll(() => picker.evaluate(tint)).toBe(previous)
+  await expect.poll(() => card.evaluate(tint)).toBe(previous)
+  await panel.keyboard.press(mod + '+Shift+z')
+  await expect.poll(() => picker.evaluate(tint)).toBe(result)
+  await expect.poll(() => card.evaluate(tint)).toBe(result)
+  expect((await d.snapshot()).spaces[1].theme.colors).toEqual(space.theme.colors)
+  await p.mouse.click(48, 164)
+  await expect.poll(() => panel.isClosed()).toBe(true)
+  await expect
+    .poll(async () => (await d.snapshot()).spaces[1].theme.colors)
+    .not.toEqual(space.theme.colors)
+  const changed = await d.snapshot()
+  expect(changed.spaces[1].theme.colors).toHaveLength(3)
+  expect(changed.spaces[0].theme).toEqual(data.spaces[0].theme)
+})

@@ -109,6 +109,9 @@ export function useWebUI(
   useLayoutEffect(() => {
     const surface = root.current
     if (!surface) return
+    // A pane switch can focus the page without selecting a field or
+    // inserting a new stop in its normal Tab order.
+    surface.tabIndex = -1
     const measure = (width: number) => {
       collapse(width < breakpoint)
       if (width >= breakpoint) show(false)

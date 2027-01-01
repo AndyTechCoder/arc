@@ -111,6 +111,14 @@ export function focusContent() {
         )
         if (sheet && !sheet.contains(document.activeElement))
           sheet.querySelector<HTMLElement>('.rich-note,textarea')?.focus({ preventScroll: true })
+      } else if (!documentURL(page.url)) {
+        // Selecting another split can leave the old site's text field
+        // accepting keystrokes while every page command goes elsewhere.
+        const frame = document.querySelector<HTMLElement>(
+          '.page-frame.split.visible[data-page="' + CSS.escape(page.id) + '"]',
+        )
+        const target = frame?.querySelector<HTMLElement>('.web-settings, iframe[data-notices]') ?? frame
+        if (target && !target.contains(document.activeElement)) target.focus({ preventScroll: true })
       } else liveViews.get(page.id)?.focus()
     }
   })

@@ -1,5 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import { addFormatter } from '../arcFormatter'
+import { keyStroke } from '../../src/shared/commands'
 import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -204,6 +205,46 @@ test('Switch restores a removed Mac shortcut only when Chromium recorded an assi
   assert.equal(studio.extensionShortcuts?.[arcAddon], '')
   const omitted = prepareSwitch(after, { ...choices, categories: ['extensions'] })
   assert.equal(omitted.data.profiles.find((p) => p.name === 'Studio')!.extensionShortcuts, undefined)
+})
+
+test('Switch keeps Mac extension keys dispatchable on shifted and non-US layouts', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'User Data', 'Profile 2', 'Preferences')
+  const prefs = JSON.parse(readFileSync(path, 'utf8'))
+  const examples = [
+    ['Option+Shift+1', 'shifted', '!', 'Digit1'],
+    ['Alt+2', 'digit', 'é', 'Digit2'],
+    ['Command+Shift+Y', 'letter', 'Н', 'KeyY'],
+  ] as const
+  for (const [binding, name] of examples) {
+    prefs.extensions.commands['mac:' + binding] = {
+      command_name: name,
+      extension: arcAddon,
+      global: false,
+    }
+  }
+  writeFileSync(path, JSON.stringify(prefs))
+  const before = hash()
+  const plan = read()
+  const { data } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [plan.profiles[1].id],
+    categories: ['extensions', 'extensionKeys'],
+    reopen: false,
+  })
+  const keys = data.profiles.find((p) => p.name === 'Studio')!.extensionShortcuts
+  for (const [binding, name, key, code] of examples) {
+    const input = {
+      key,
+      code,
+      meta: binding.includes('Command'),
+      control: false,
+      alt: !binding.includes('Command'),
+      shift: binding.includes('Shift'),
+    }
+    assert.equal(keys?.[arcAddon + ':' + name], keyStroke(input, true))
+  }
+  assert.deepEqual(hash(), before)
 })
 
 test('Global command reminders are separate from assigned or global shortcuts and skip ambiguous keys', (t) => {

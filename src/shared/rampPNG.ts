@@ -4,12 +4,16 @@ import { toDisplayP3 } from './gamut'
 // The same tiny, opaque RGB ramp is used by CSS in windows, thumbnail
 // cards and the theme editor. Encode it without a DOM, a GPU readback or
 // a remote asset. PNG's Sub filter keeps smooth runs cheap to compress.
+// PNG uses the same eight CRC steps for every byte in each image.
+// Compute them once, including for the repeated IDAT chunks during a drag.
+const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
+  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0)
+  return value
+})
+
 function crc(bytes: Uint8Array) {
   let value = -1
-  for (const byte of bytes) {
-    value ^= byte
-    for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0)
-  }
+  for (let i = 0; i < bytes.length; i++) value = (value >>> 8) ^ crcTable[(value ^ bytes[i]) & 0xff]
   return ~value
 }
 
@@ -22,10 +26,14 @@ export function rampPNG(
 ) {
   // A matrix round trip can put pure red a fraction below zero in
   // another channel. Only switch spaces beyond half a sample.
-  const wide = colors.some((v) => {
-    const channel = 255 * (ground + strength * v)
-    return channel < -0.5 || channel > 255.5
-  })
+  let wide = false
+  for (let i = 0; i < colors.length; i++) {
+    const channel = 255 * (ground + strength * colors[i])
+    if (channel < -0.5 || channel > 255.5) {
+      wide = true
+      break
+    }
+  }
   const header = new Uint8Array(13)
   const size = new DataView(header.buffer)
   size.setUint32(0, width)
@@ -39,6 +47,20 @@ export function rampPNG(
   for (let y = 0; y < height; y++) {
     if (wide) {
       for (let x = 0; x < stride; x += 3) {
+        // Beyond the end of the diagonal the same sample can cover a
+        // quarter of a row. Its color conversion is identical too.
+        if (
+          x > 0 &&
+          colors[src] === colors[src - 3] &&
+          colors[src + 1] === colors[src - 2] &&
+          colors[src + 2] === colors[src - 1]
+        ) {
+          row[x] = row[x - 3]
+          row[x + 1] = row[x - 2]
+          row[x + 2] = row[x - 1]
+          src += 3
+          continue
+        }
         const color = toDisplayP3([
           ground + strength * colors[src],
           ground + strength * colors[src + 1],
@@ -71,5 +93,9 @@ export function rampPNG(
   if (wide) chunk('cICP', new Uint8Array([12, 13, 0, 1]))
   chunk('IDAT', compressed)
   chunk('IEND', new Uint8Array(0))
-  return 'data:image/png;base64,' + btoa(String.fromCharCode(...image))
+  // Chromium can encode the byte array directly. Older Node versions
+  // used by the local tools still need a binary string.
+  const dataURL =
+    typeof image.toBase64 === 'function' ? image.toBase64() : btoa(String.fromCharCode(...image))
+  return 'data:image/png;base64,' + dataURL
 }

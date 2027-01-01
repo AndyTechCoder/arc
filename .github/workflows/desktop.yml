@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify information pages in split view and capture the 263 point Mac sidebar
+      - name: Check keyboard focus between split panes and AppKit extension shortcuts
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test credits.spec.ts browserInfo.spec.ts sidebarDetails.spec.ts sidebarScroll.spec.ts -g 'Find and Print|keyboard focus in a split|Arc URLs opens|Chromium credits|Credits expansion|version page never exposes|the last Space fills the plus|closed folders share|hover on New Tab keeps|the narrow sidebar holds|a Retina sidebar keeps|only tab rows move|grabbing the divider|Toggle Sidebar carries' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test webToolbar.spec.ts credits.spec.ts tabHistory.spec.ts splitLayout.spec.ts commandSplit.spec.ts extensionManager.spec.ts keyboardLayout.spec.ts spaceMenu.spec.ts libraryRows.spec.ts themeTexture.spec.ts themePanel.spec.ts libraryMedia.spec.ts libraryDocuments.spec.ts incognito.spec.ts -g 'moves typing out|keyboard focus on Settings|keyboard focus in a split|the compact Settings drawer|relative split actions wrap|split address editor follows|split bars reveal|shifted and translated extension|keypad assignments stay|Command Bar finds an inactive Split|an extension action menu dispatches|the built-in pages share|History, Bookmarks and Extensions restore|Option over a split pane|keyboard reordering|floating dark sidebar|Spaces library scrolls|dropping between distant|keyboard focus and a dragged tab|distant Space cards|holding a dragged Library tab|eight Space cards scroll|paints long runs|dragging a three-dot|dark reduced-motion palette|Library brush opens|a long folder keeps video controls|a large collection of Notes and Easels|full-screen Incognito window' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -139,15 +139,9 @@ export function useEaselHistory(id: ID) {
   }
 }
 
-export async function easelPNG(doc: Easel, max = 8192) {
+export async function easelPNG(doc: Easel, max = 8192, signal?: AbortSignal) {
   const { left, top, width, height } = bounds(doc)
   const ratio = Math.min(2, max / width, max / height, Math.sqrt(25_000_000 / (width * height)))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.ceil(width * ratio))
-  canvas.height = Math.max(1, Math.ceil(height * ratio))
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#fefdfe'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
   // Library previews and exports can run before this Easel has ever
   // appeared in a tab. Request its fonts before measuring the first row.
   const fonts = new Set(
@@ -159,10 +153,22 @@ export async function easelPNG(doc: Easel, max = 8192) {
     illustrations(doc),
     Promise.allSettled([...fonts].map((font) => document.fonts.load(font))),
   ])
-  ctx.scale(ratio, ratio)
-  ctx.translate(-left, -top)
-  drawEasel(ctx, doc, images)
-  return canvas.toDataURL('image/png')
+  // Scrolling can retire the tile while its images are decoding.
+  signal?.throwIfAborted()
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.ceil(width * ratio))
+  canvas.height = Math.max(1, Math.ceil(height * ratio))
+  try {
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fefdfe'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.scale(ratio, ratio)
+    ctx.translate(-left, -top)
+    drawEasel(ctx, doc, images)
+    return canvas.toDataURL('image/png')
+  } finally {
+    canvas.width = 0
+  }
 }
 export async function exportEasel(doc: Easel, html = false) {
   if (html) return exportWebPage(doc)

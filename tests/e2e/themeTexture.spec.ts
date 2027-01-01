@@ -688,7 +688,9 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
   await p.mouse.move(2, 410)
   await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
   await expect.poll(() => sidebar.boundingBox()).toMatchObject({ x: 5.5, width: 228 })
-  await p.mouse.move(148, 410)
+  // Rest in the empty area below the sole Today tab. Its delayed title
+  // tooltip would otherwise cover the document and rim samples.
+  await p.mouse.move(148, 470)
   await expect(p.locator('.app')).toHaveClass(/live-sidebar/)
   await expect(sidebar.locator('.sidebar-paper')).toHaveCSS('--panel-alpha', '0.87')
   async function sample(name: string) {
@@ -721,8 +723,18 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
   // The video surface may pass through a YUV color conversion.
   const painted = async (name: string, topRed: number) => {
     let frame = await sample(name)
-    const ready = () =>
-      Math.abs(frame.exposed[0][0] - topRed) < 5 && Math.abs(frame.surface[0] - topRed) < 20
+    // A native page can still cover the whole frame while the shell
+    // switches it to a clipped surface. Also wait for the tinted part
+    // to show the current orientation of the stripes.
+    const ready = () => {
+      const [top, bottom] = [frame.paper[0], frame.paper[6]]
+      return (
+        Math.abs(frame.exposed[0][0] - topRed) < 5 &&
+        Math.abs(frame.surface[0] - topRed) < 20 &&
+        Math.abs(top[0] - frame.exposed[0][0]) > 5 &&
+        Math.sign(top[0] - bottom[0]) === Math.sign(topRed - frame.exposed[1][0])
+      )
+    }
     if (!ready())
       await expect
         .poll(async () => {
@@ -759,7 +771,17 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
   }
   await transparency('reduce')
   await expect(sidebar.locator('.sidebar-paper')).toHaveCSS('--panel-alpha', '1')
-  const flat = await sample('reduced')
+  // The computed media query can change one compositor commit before
+  // a capture returns the opaque panel. Wait for the stripe to disappear.
+  let flat = await sample('reduced')
+  const solid = () => error(flat.paper[0], flat.paper[6]) < 4
+  if (!solid())
+    await expect
+      .poll(async () => {
+        flat = await sample('reduced')
+        return solid()
+      })
+      .toBe(true)
   expect(
     Math.max(...flat.paper.map((rgb) => error(rgb, [29, 29, 29]))),
     JSON.stringify(flat),

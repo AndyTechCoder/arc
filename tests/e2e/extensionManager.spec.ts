@@ -3,6 +3,9 @@ import { join } from 'node:path'
 import { expect, test, mod, type Desktop } from './browser'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
+import { execFileSync } from 'node:child_process'
+import { createWorkspace } from '../../src/shared/workspace'
+import { buildFixture } from './macFixture'
 import { desktopKey } from './desktopKey'
 import { virtualDisplay } from './windowCapture'
 
@@ -1212,3 +1215,97 @@ test('an Options pin stays inert while disabled or when the new version has no s
   await expect(web.getByRole('button', { name: 'Extension options' })).toHaveCount(0)
   expect(opened()).toHaveLength(0)
 })
+
+if (process.platform === 'darwin' || virtualDisplay) {
+  test('shifted and translated extension shortcuts fire once at the focused page', async ({
+    desktop: d,
+  }) => {
+    const mac = process.platform === 'darwin'
+    if (!mac) {
+      const initial = execFileSync('setxkbmap', ['-query'], { encoding: 'utf8' })
+      test.skip(!/^layout:\s+us$/m.test(initial), 'Requires a fresh US test display')
+      // Linux reserves Alt+2 for the second Space. Release that key in
+      // the test workspace before loading the extension.
+      const data = createWorkspace()
+      data.onboarded = true
+      data.settings.shortcuts = { 'space:2': '' }
+      await d.shutdown()
+      await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+      await d.launch()
+    } else await d.skip()
+    const { dir, manifest } = await fixture(d, 'Layout')
+    const commands = [
+      ['shifted', 'Alt+Shift+1', 'us'],
+      ['digit', 'Alt+2', 'fr'],
+      ['letter', 'Ctrl+Shift+Y', 'ru'],
+    ] as const
+    await writeFile(
+      join(dir, 'manifest.json'),
+      JSON.stringify({
+        ...manifest,
+        permissions: ['tabs'],
+        commands: Object.fromEntries(
+          commands.map(([name, key]) => [name, { description: name, suggested_key: { default: key } }]),
+        ),
+      }),
+    )
+    await writeFile(join(dir, 'options.html'), '<main></main><script src="keys.js"></script>')
+    await writeFile(
+      join(dir, 'keys.js'),
+      `
+      const calls=[]
+      chrome.commands.onCommand.addListener((name,tab)=>{
+        calls.push([name,tab.url])
+        document.querySelector('main').textContent=JSON.stringify(calls)
+      })
+      document.title='Ready to listen'
+    `,
+    )
+    await choose(d, [dir])
+    const p = d.page
+    const profileId = (await d.snapshot()).profiles[0].id
+    const [{ id }] = await p.evaluate(
+      (profileId) => window.arc.request('extensions', { op: 'add', profileId }),
+      profileId,
+    )
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const next = d.app.waitForEvent('window')
+    await p.evaluate((args) => window.arc.request('extensions', { op: 'options', ...args }), {
+      profileId,
+      id,
+    })
+    const options = await next
+    await expect(options).toHaveTitle('Ready to listen')
+    await focusNativeWindow(d, p)
+    await d.guestClick('input')
+    const draft = await d.guest("document.querySelector('input').value")
+    const path = mac ? buildFixture(d) : ''
+    const calls: string[][] = []
+    try {
+      for (const [index, [name, , layout]] of commands.entries()) {
+        if (mac) {
+          expect(
+            await d.app.evaluate(
+              (_e, { path, index }) => {
+                const req = process.getBuiltinModule('node:module')!.createRequire(path)
+                return req(path).extensionKey(index)
+              },
+              { path, index },
+            ),
+          ).toBe(true)
+        } else {
+          execFileSync('setxkbmap', ['-layout', layout])
+          desktopKey(name)
+        }
+        calls.push([name, d.url])
+        await expect(options.locator('main'), name).toHaveText(JSON.stringify(calls))
+      }
+      await expect(p.locator('.page-frame.active webview')).toBeAttached()
+      expect(await d.guest("document.querySelector('input').value")).toBe(draft)
+    } finally {
+      if (!mac) execFileSync('setxkbmap', ['-layout', 'us'])
+      await options.close()
+    }
+  })
+}

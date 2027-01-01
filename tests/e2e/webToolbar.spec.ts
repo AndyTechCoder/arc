@@ -264,3 +264,95 @@ test('Back supersedes a pending Settings search and the empty compact field fold
   await expect(web).toHaveAttribute('data-route', 'performance')
   await expect(field).toHaveValue('')
 })
+
+test('keyboard focus on Settings in a split redirects Find and leaves the other page untouched', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.evaluate(() => window.arc.request('command', { id: 'splitRight' }))
+  await d.enter('arc://settings/security')
+  const web = p.locator('.web-settings')
+  const menu = web.getByRole('button', { name: 'Main menu' })
+  await expect(menu).toBeVisible()
+  const left = '.page-frame.split.visible webview'
+  await d.guestClick('h1', [], left)
+  await d.guest(
+    "document.body.style.cssText+=';height:300vh;padding-top:144px';window.scrollTo(0,98);true",
+    left,
+  )
+  await expect.poll(() => d.guest('scrollY', left)).toBe(98)
+  await expect(p.locator('.page-frame.active webview')).toBeAttached()
+  await menu.focus()
+  await expect(menu).toBeFocused()
+  await expect(p.locator('.page-frame.active .web-settings')).toBeVisible()
+  await applicationAction(d, 'find')
+  await expect(web.getByRole('textbox', { name: 'Search settings' })).toBeFocused()
+  await expect(p.locator('.find')).toHaveCount(0)
+  expect(await d.guest('scrollY', left)).toBe(98)
+  await d.guestClick('h1', [], left)
+  await expect(p.locator('.page-frame.active webview')).toBeAttached()
+  await applicationAction(d, 'find')
+  await expect(p.getByRole('textbox', { name: 'Find in page' })).toBeFocused()
+})
+
+test('Switch to next Split View moves typing out of the web page and into the chosen pane', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const command = (id: string) => p.evaluate((id) => window.arc.request('command', { id }), id)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('input').value='left';true")
+  await command('splitRight')
+  await d.enter('arc://settings')
+  const right = p.locator('.page-frame.visible.split').filter({ has: p.locator('.web-settings') })
+  await expect(right).toBeVisible()
+  const left = '.page-frame.visible.split webview'
+  // Native panes have separate WebContents focus. Embedded webviews
+  // share their window's focus controller and follow DOM focus.
+  const view = p.locator(left)
+  const { guestId, native } = await view.evaluate((el) => ({
+    guestId: (el as Electron.WebviewTag).getWebContentsId(),
+    native: el.hasAttribute('data-native-page'),
+  }))
+  const guestFocused = () =>
+    native
+      ? d.app.evaluate(({ webContents }, id) => webContents.getFocusedWebContents()?.id === id, guestId)
+      : view.evaluate((el) => document.activeElement === el)
+  const type = (text: string) =>
+    native
+      ? d.app.evaluate(
+          ({ webContents }, text) => webContents.getFocusedWebContents()!.insertText(text),
+          text,
+        )
+      : p.keyboard.type(text)
+  await command('focusPreviousPane')
+  await expect.poll(guestFocused).toBe(true)
+  await d.guest(
+    "const input=document.querySelector('input'); input.focus(); input.setSelectionRange(1,3);true",
+    left,
+  )
+  await command('focusNextPane')
+  await expect(p.locator('.page-frame.active .web-settings')).toBeVisible()
+  await expect.poll(guestFocused).toBe(false)
+  await expect.poll(() => right.evaluate((e) => e.contains(document.activeElement))).toBe(true)
+  await p.keyboard.press('Tab')
+  await expect(right.getByRole('button', { name: 'Main menu' })).toBeFocused()
+  await p.keyboard.press('Tab')
+  await expect(right.getByRole('button', { name: 'Search settings' })).toBeFocused()
+  await p.keyboard.press('Enter')
+  const search = right.getByRole('textbox', { name: 'Search settings' })
+  await expect(search).toBeFocused()
+  await type('privacy')
+  await expect(search).toHaveValue('privacy')
+  expect(await d.guest("document.querySelector('input').value", left)).toBe('left')
+  await command('focusPreviousPane')
+  await expect.poll(guestFocused).toBe(true)
+  await type('os')
+  await expect.poll(() => d.guest("document.querySelector('input').value", left)).toBe('lost')
+  await expect(search).toHaveValue('privacy')
+})

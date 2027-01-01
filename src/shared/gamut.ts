@@ -28,12 +28,14 @@ export function hexColor(c: RGB) {
 export const outsideSRGB = (components: RGB) => components.some((v) => v < 0 || v > 1)
 
 export function toDisplayP3(c: RGB): RGB {
-  const [x, y, z] = c.map(linear)
+  const x = linear(c[0]),
+    y = linear(c[1]),
+    z = linear(c[2])
   return [
-    0.8224619687 * x + 0.1775380313 * y,
-    0.03319419885 * x + 0.96680580115 * y,
-    0.0170826307 * x + 0.0723974407 * y + 0.9105199286 * z,
-  ].map(gamma) as RGB
+    gamma(0.8224619687 * x + 0.1775380313 * y),
+    gamma(0.03319419885 * x + 0.96680580115 * y),
+    gamma(0.0170826307 * x + 0.0723974407 * y + 0.9105199286 * z),
+  ]
 }
 export function fromLinearP3([x, y, z]: number[]): RGB {
   return [

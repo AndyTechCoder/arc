@@ -321,3 +321,45 @@ test('dismissing the Media introduction lasts for this launch and never opts int
   await expect(d.page.getByRole('button', { name: 'Show Media', exact: true })).toBeVisible()
   await expect(d.page.locator('.capture-tile')).toHaveCount(0)
 })
+
+test('a long folder keeps video controls near the visible rows and returns focus to the chosen movie', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const movie = await movieFixture()
+  const count = 84
+  await Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      writeFile(join(d.profile, 'Downloads', 'Orbit ' + i + '.webm'), movie),
+    ),
+  )
+  await show(d)
+  const rows = p.locator('.capture-tile')
+  await expect(rows).toHaveCount(0)
+  await p.locator('.show-media').click()
+  await expect(rows).toHaveCount(count)
+  await expect(rows.first().locator('video')).toHaveJSProperty('videoWidth', 160)
+  const preloaded = await rows.locator('video').count()
+  console.log('Library videos', preloaded, 'of', count)
+  expect(preloaded).toBeLessThan(32)
+  await rows.last().focus()
+  await expect(rows.last()).toBeInViewport()
+  await expect(rows.first().locator('video')).toHaveCount(0)
+  await expect(rows.last().locator('video')).toHaveJSProperty('videoWidth', 160)
+  await p.keyboard.press('Enter')
+  const video = p.locator('.media-layer video')
+  await expect(video).toHaveJSProperty('videoWidth', 160)
+  const src = await video.getAttribute('src')
+  await p.keyboard.press('ArrowLeft')
+  await expect(video).not.toHaveAttribute('src', src!)
+  await expect(video).toHaveJSProperty('videoWidth', 160)
+  await p.keyboard.press('Escape')
+  await expect(video).toHaveCount(0)
+  const previous = rows.nth(count - 2)
+  await expect(previous).toBeFocused()
+  await expect(previous).toBeInViewport()
+  await expect(previous.locator('video')).toHaveJSProperty('videoWidth', 160)
+  await p.locator('.library-collection input').fill('Orbit')
+  await expect(rows.first().locator('video')).toBeInViewport()
+})

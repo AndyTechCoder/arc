@@ -1,4 +1,7 @@
 import { createRequire } from 'node:module'
+import { crc32 } from 'node:zlib'
+import { rampPNG } from '../../src/shared/rampPNG'
+import { toDisplayP3 } from '../../src/shared/gamut'
 import { threeColorGradient } from '../../src/shared/themeGradient'
 import type { RGB } from '../../src/shared/types'
 import test from 'node:test'
@@ -80,6 +83,33 @@ function readRamp(css: string) {
   return pixel
 }
 
+test('wide color PNGs preserve repeated colors across rows and keep the Display P3 tag', () => {
+  const a = [1.11, 0, 0.3],
+    b = [0, 0.91, 0.25],
+    c = [0.6, 0.4, 1.08]
+  const pixels = new Float32Array([a, a, a, b, b, b, c, c, c, c, b, a].flat())
+  const url = rampPNG(4, 3, pixels, 1, 0)
+  const bytes = Buffer.from(url.split(',')[1], 'base64')
+  const chunks = []
+  for (let offset = 8; offset < bytes.length;) {
+    const end = offset + 8 + bytes.readUInt32BE(offset)
+    const type = bytes.toString('ascii', offset + 4, offset + 8)
+    chunks.push(type)
+    assert.equal(bytes.readUInt32BE(end), crc32(bytes.subarray(offset + 4, end)), type)
+    if (type === 'cICP') assert.deepEqual([...bytes.subarray(offset + 8, end)], [12, 13, 0, 1])
+    offset = end + 4
+  }
+  assert.deepEqual(chunks, ['IHDR', 'cICP', 'IDAT', 'IEND'])
+  const { PNG } = createRequire(import.meta.url)('pngjs')
+  const { data }: { data: Buffer } = PNG.sync.read(bytes)
+  for (let i = 0; i < 12; i++) {
+    const [r, g, b] = pixels.subarray(i * 3, i * 3 + 3)
+    const rgb = toDisplayP3([r, g, b])
+    const expected = new Uint8ClampedArray(rgb.map((v) => 255 * v))
+    assert.deepEqual([...data.subarray(i * 4, i * 4 + 4)], [...expected, 255])
+  }
+})
+
 test('the third dot mixes after the Oklab diagonal, including extended channels and reversed axes', () => {
   const rgb: RGB[] = [
     [1, 0, 0],
@@ -144,6 +174,17 @@ test('Space materials share the three dots but keep their own opacity, direction
   }
   const styles = themeValues(theme, true).style
   const fill = styles['--gradient']
+  const preview = themeValues(theme, true, { surface: 'preview' }).style
+  const picker = themeValues(theme, true, { surface: 'picker' }).style
+  assert.deepEqual(picker, { ...preview, '--gradient': 'none' })
+  const windows = ['--window-fill', '--floating-gradient', '--floating-page']
+  for (const [name, value] of Object.entries(styles)) {
+    assert.equal(
+      preview[name as keyof typeof preview],
+      windows.includes(name) ? 'var(--gradient)' : value,
+      name,
+    )
+  }
   const live = styles['--window-fill']
   assert.notEqual(fill, live)
   assert.notEqual(styles['--floating-gradient'], fill)

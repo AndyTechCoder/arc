@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, FileText, PenLine, Plus } from 'lucide-react'
 import type { Boost, Easel, Note } from '../../shared/types'
 import { noteFile } from '../../shared/notes'
@@ -13,25 +13,26 @@ import { current, get, notifyError, patchWorkspace, request, useUI } from '../st
 import { easelPNG, exportEasel } from '../tools/easelDocument'
 import { exportCollection } from '../tools/publish'
 import { Empty } from './Library'
+import { useTilePreview } from './useTilePreview'
 
 function Thumbnail({ doc }: { doc: Easel }) {
   const [image, show] = useState('')
   useEffect(() => {
-    let live = true
+    const task = new AbortController()
     const selected =
       doc.thumbnail && doc.objects.find((o) => o.id === doc.thumbnail && o.kind === 'image')
     if (selected && selected.href?.startsWith('arc-media://')) {
       show(selected.href)
       return
     }
-    void easelPNG(doc, 380)
+    void easelPNG(doc, 380, task.signal)
       .then((src) => {
-        if (live) show(src)
+        if (!task.signal.aborted) show(src)
       })
-      .catch(notifyError)
-    return () => {
-      live = false
-    }
+      .catch((error) => {
+        if (!task.signal.aborted) notifyError(error)
+      })
+    return () => task.abort()
   }, [doc])
   return image ? <img src={image} alt="" draggable={false} /> : <EaselIcon size={25} />
 }
@@ -115,16 +116,58 @@ function SavingEasels({ task, title, index, total }: Progress) {
   )
 }
 
-export function Documents({ query }: { query: string }) {
-  const s = useUI()
-  const profile = current(s).profile.id
-  const docs = Object.values(s.data.docs)
-    .filter((d) => d.profileId === profile)
-    .sort((a, b) => b.updated - a.updated)
-  const visible = docs.filter((doc) =>
-    (doc.title + ' ' + (doc.type === 'note' ? doc.body : '')).toLowerCase().includes(query),
+const DocumentTile = memo(function DocumentTile({ doc, defer }: { doc: Easel | Note; defer: boolean }) {
+  const { button, visible } = useTilePreview(defer)
+  const title = doc.title || 'Untitled'
+  return (
+    <button
+      ref={button}
+      className="collection-tile document-tile"
+      title={doc.title}
+      aria-label={title}
+      onClick={() => peek('arc://' + doc.type + '/' + doc.id, doc.title)}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        void docMenu(doc)
+      }}
+    >
+      {visible && (
+        <>
+          {doc.type === 'easel' ? (
+            <Thumbnail doc={doc} />
+          ) : (
+            <span className="note-snippet">{doc.body.slice(0, 250)}</span>
+          )}
+          <b>
+            {doc.type === 'easel' ? <EaselIcon size={16} /> : <FileText size={14} />}
+            <span className="truncate">{title}</span>
+          </b>
+        </>
+      )}
+    </button>
   )
-  const easels = docs.filter((doc): doc is Easel => doc.type === 'easel')
+})
+
+export function Documents({ query }: { query: string }) {
+  const source = useUI((s) => s.data.docs)
+  const profile = useUI((s) => current(s).profile.id)
+  const docs = useMemo(
+    () =>
+      Object.values(source)
+        .filter((d) => d.profileId === profile)
+        .sort((a, b) => b.updated - a.updated),
+    [profile, source],
+  )
+  const visible = useMemo(
+    () =>
+      !query
+        ? docs
+        : docs.filter((doc) =>
+            (doc.title + ' ' + (doc.type === 'note' ? doc.body : '')).toLowerCase().includes(query),
+          ),
+    [docs, query],
+  )
+  const easels = useMemo(() => docs.filter((doc): doc is Easel => doc.type === 'easel'), [docs])
   const [exporting, setExport] = useState<Progress>()
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [profile])
@@ -177,26 +220,7 @@ export function Documents({ query }: { query: string }) {
       ) : (
         <div className="collection-grid">
           {visible.map((doc) => (
-            <button
-              key={doc.id}
-              className="collection-tile document-tile"
-              title={doc.title}
-              onClick={() => peek('arc://' + doc.type + '/' + doc.id, doc.title)}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                void docMenu(doc)
-              }}
-            >
-              {doc.type === 'easel' ? (
-                <Thumbnail doc={doc} />
-              ) : (
-                <span className="note-snippet">{doc.body.slice(0, 250)}</span>
-              )}
-              <b>
-                {doc.type === 'easel' ? <EaselIcon size={16} /> : <FileText size={14} />}
-                <span className="truncate">{doc.title || 'Untitled'}</span>
-              </b>
-            </button>
+            <DocumentTile key={doc.id} doc={doc} defer={visible.length > 32} />
           ))}
         </div>
       )}

@@ -22,10 +22,19 @@ export function libraryRelease(progress: number, speed: number, width: number) {
   }
   return progress > 0.5 ? 1 : 0
 }
+const spaceCardPitch = 240 + 24
+export function spaceCardRange(scroll: number, width: number, count: number) {
+  // Overhanging shadows, an adjacent drop target and a card sliding into
+  // a vacated slot all need their contents before they reach the edge.
+  const pad = 2
+  const start = Math.max(0, Math.floor((scroll - 24) / spaceCardPitch) - pad)
+  const end = Math.min(count, Math.ceil((scroll + width) / spaceCardPitch) + pad)
+  return { start, end }
+}
 export function spaceCardsWidth(spaces: number) {
   // The first card starts at x=139. Every card adds 264 points, with
   // room after the last for the New Space control and its outer inset.
-  return 139 + spaces * (240 + 24) + 48 + 29.5
+  return 139 + spaces * spaceCardPitch + 48 + 29.5
 }
 
 export function libraryWidth(spaces: number, manage: boolean) {
