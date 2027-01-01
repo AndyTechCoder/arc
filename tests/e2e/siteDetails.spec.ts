@@ -215,6 +215,9 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
     ])
   }
   expect(await geometry('.site-grid button')).toEqual([[10, 79, 48, 32]])
+  expect(await geometry('.site-settings .site-setting')).toEqual(
+    [271, 314, 357].map((y) => [10, y, 208, 33]),
+  )
   expect(await geometry('.site-setting i')).toEqual(
     [153.5, 196.5, 271.5, 314.5, 357.5].map((y) => [10, y, 32, 32]),
   )

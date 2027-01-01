@@ -5870,3 +5870,9 @@ A [desktop test](../tests/e2e/searchProvider.spec.ts) supplies a local reply, ed
 The [local calculator](../src/shared/calculator.ts) follows the Chromium calculator responses for `100 + 5%`, `100 + (5%)` and `100 + 5% × 2`. A bare adjustment gives 105. The parentheses make the percentage a fraction, giving 100.05. Multiplying that fraction by two gives 100.1 after addition. In a sum, the adjustment applies to the preceding term. Use `(100 + 20) + 10%` to increase the whole sum.
 
 [Tests](../tests/unit/search.test.ts) cover these cases, percent of an amount, roots, factorials, products and remainders. The grammar accepts at most 140 characters and limits factorials to whole numbers from 0 to 170. In the [desktop test](../tests/e2e/command.spec.ts) typing updates the selected calculator row and Return copies its result.
+
+### 0.250.0 · The last visible letter in Site Control Center
+
+Arc’s [light](https://github.com/crabrowser/cra/issues/1215) and [dark](https://github.com/crabrowser/cra/issues/723) panels show “Automatic Picture-In-P…” within a 208 pt row. I compared 192 weights and spacing combinations at both scales on Apple Silicon. A small reduction in the heading weight restores the P. The last visible pixel of the ellipsis sits 333 pixels from the start of the label at 2× and 166 at 1×. The [row checks](../tests/e2e/siteDetails.spec.ts) cover all three settings at 208 × 33 pt. Boosts retain their wider rows.
+
+The [Capture folder report](https://github.com/crabrowser/cra/issues/3259) prompted a [test of Save… and ⌘S](../tests/e2e/captureLibrary.spec.ts). Both pass just the proposed PNG filename, leaving the folder to macOS. [Electron’s save panel](https://github.com/electron/electron/blob/v45.8.3/shell/browser/ui/file_dialog_mac.mm) sets the directory for an absolute path. The test substitutes two destinations for the panel and compares the files with the selected bitmap.
