@@ -1,8 +1,8 @@
 import { type FolderTarget, prepareFolder } from './folderSearch'
 import type { ID, Page, Space, Tab, Workspace } from './types'
 import { internationalHost, searchText } from './searchTerms'
-import { pageCaption } from './tabTitles'
-import { activePage, profileFor } from './workspace'
+import { pageCaption, pageLabel } from './tabTitles'
+import { activePage, profileFor, titleOf } from './workspace'
 
 // Entries are owned by immutable sidebar objects. A navigation or rename
 // creates a new object for the edited row. Closing a tab or clearing the
@@ -159,6 +159,7 @@ interface SpaceIndex {
   favorites: number
   pinnedEnd: number
   offsets: Map<ID, number>
+  lookup?: Lookup
   preparedRows: number
   preparedFolders: number
   pending: { ids: ID[]; at: number; parent?: FolderTarget; favorites?: boolean }[]
@@ -231,7 +232,7 @@ export function shareTabSearch(before: Workspace, after: Workspace, tabs: Readon
     // Each index owns its list of prepared batches. The buffers are
     // immutable and only edited batches need new text comparisons.
     const keys = index.keys.slice()
-    let { rows, urls, initial } = index
+    let { rows, urls, initial, lookup } = index
     for (const [key, tab] of tabs) {
       const offset = index.offsets.get(key)
       if (offset === undefined || offset >= rows.length) continue
@@ -248,8 +249,17 @@ export function shareTabSearch(before: Workspace, after: Workspace, tabs: Readon
         )
           keys[part] = undefined
         if (row.page.url !== urls[at]) {
+          lookup = undefined
           if (urls === index.urls) urls = urls.slice()
           urls[at] = row.page.url
+        } else if (
+          lookup &&
+          groupByTitle.has(pageCaption(row.page).host) &&
+          (pageLabel(row.page) !== pageLabel(old.page) || titleOf(tab) !== titleOf(old.tab))
+        ) {
+          // A selection, sleep or favicon change can share the lookup. Only
+          // changes to a grouped title or address affect history matching.
+          lookup = undefined
         }
         const score = defaultScore(row)
         if (score !== initial[at]) {
@@ -268,7 +278,7 @@ export function shareTabSearch(before: Workspace, after: Workspace, tabs: Readon
         folders: index.folders.slice(),
         pending: index.pending.map((cursor) => ({ ...cursor })),
       })
-    else next.set(id, rows === index.rows ? index : { ...index, rows, urls, initial, keys })
+    else next.set(id, rows === index.rows ? index : { ...index, rows, urls, initial, keys, lookup })
   }
   if (next.size) indexes.set(after, next)
 }
@@ -289,6 +299,65 @@ export function tabIndex(data: Workspace, space: Space) {
   return index
 }
 
+// Arc 1.177 groups repeat visits to the same named item on these hosts
+// even when its path changes (e.g. a Figma document at different nodes).
+export const groupByTitle = new Set([
+  'figma.com',
+  'maps.google.com',
+  'notion.so',
+  'app.notion.com',
+  'zoom.us',
+  'opentable.com',
+  'zillow.com',
+  'github.com',
+  'app.mode.com',
+  'console.cloud.google.com',
+])
+
+export function groupKey(host: string, title: string) {
+  return title && groupByTitle.has(host) ? host + '\n' + title.trim().toLowerCase() : undefined
+}
+
+// Work on a whole snapshot, including every pane. A pending lookup must
+// never hide a visit to a different address with the same title.
+interface Lookup {
+  next: number
+  positions?: Map<string, number | number[]>
+  groups: Set<string>
+}
+
+export function preparedTabs({ rows, lookup }: SpaceIndex) {
+  return lookup?.next === rows.length ? lookup : undefined
+}
+
+function* prepareLookup(index: SpaceIndex) {
+  const { rows } = index
+  const built: Lookup = (index.lookup ??= {
+    next: 0,
+    positions: rows.length >= 512 ? new Map() : undefined,
+    groups: new Set(),
+  })
+  while (built.next < rows.length) {
+    const at = built.next++
+    const { page, tab } = rows[at]
+    if (built.positions) {
+      const before = built.positions.get(page.url)
+      if (before === undefined) built.positions.set(page.url, at)
+      else if (typeof before === 'number') built.positions.set(page.url, [before, at])
+      else before.push(at)
+    }
+    const { host, label } = pageCaption(page)
+    if (groupByTitle.has(host)) {
+      // A split can match by its combined title or an individual pane.
+      const key = groupKey(host, titleOf(tab))
+      if (key) built.groups.add(key)
+      const pane = tab.pages.length > 1 && groupKey(host, page.pane?.name || label)
+      if (pane) built.groups.add(pane)
+    }
+    if (built.next % 128 === 0) yield
+  }
+}
+
 export function* prepareTabSearch(data: Workspace, profileId: ID) {
   if (!Object.isFrozen(data)) return
   for (const space of data.spaces) {
@@ -307,6 +376,7 @@ export function* prepareTabSearch(data: Workspace, profileId: ID) {
       searchFields(index.rows[index.preparedRows++])
       if (++count % 64 === 0) yield
     }
+    yield* prepareLookup(index)
     if (index.rows.length >= 2048) {
       for (let i = 0; i * batch < index.rows.length; i++) {
         if (index.keys[i]) continue

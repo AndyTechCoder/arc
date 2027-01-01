@@ -1,4 +1,4 @@
-import { matches } from '../../src/shared/ranking.ts'
+import { matches, TabScores } from '../../src/shared/ranking.ts'
 import { prepareTabSearch } from '../../src/shared/tabSearch.ts'
 import { freeze } from 'immer'
 import { createWorkspace, newSpace, pageFor, tabFor } from '../../src/shared/workspace.ts'
@@ -48,11 +48,29 @@ for (const length of process.argv.length > 2 ? process.argv.slice(2).map(Number)
     history: [],
     suggestions: [],
   }
+  const comparisons = new TabScores()
+  // Include duplicate addresses, different addresses at a title-grouped
+  // host and unrelated results. The second pass is a single async reply.
+  const history = Array.from({ length: 30 }, (_, i) => ({
+    url:
+      i % 2
+        ? 'https://github.com/design/' +
+          (8 * i + 1) +
+          '/project/reading?slug=blue-ocean#page-' +
+          (8 * i + 1)
+        : 'https://history.example/path/' + i,
+    title: 'Blue study ' + i,
+    lastVisit: 10,
+    visits: 2,
+  }))
   const timed = (input: string) => {
+    const args = { ...query, input, comparisons }
     const start = performance.now()
-    matches({ ...query, input })
+    matches(args)
+    const mid = performance.now()
+    matches({ ...args, history })
     const end = performance.now()
-    return Math.round((end - start) * 10) / 10
+    return [mid - start, end - mid].map((ms) => Math.round(ms * 100) / 100)
   }
   const keys = [
     '',
@@ -67,10 +85,18 @@ for (const length of process.argv.length > 2 ? process.argv.slice(2).map(Number)
     'foxtrot',
   ]
   console.log('tabs', length, 'first', timed(''), 'first key', timed('r'))
-  const runs = keys.map(() => [] as number[])
+  const runs = keys.map(() => [] as number[][])
   for (let k = 0; k < 7; k++) for (let i = 0; i < keys.length; i++) runs[i].push(timed(keys[i]))
-  console.log(
-    'median ms',
-    Object.fromEntries(keys.map((k, i) => [k.slice(0, 13), runs[i].sort((a, b) => a - b)[3]])),
-  )
+  for (const [phase, label] of ['input', 'history'].entries()) {
+    console.log(
+      label,
+      'median ms',
+      Object.fromEntries(
+        keys.map((k, i) => [
+          k.slice(0, 13),
+          runs[i].map((pair) => pair[phase]).sort((a, b) => a - b)[3],
+        ]),
+      ),
+    )
+  }
 }

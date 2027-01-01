@@ -5834,3 +5834,9 @@ The [pointer test](../tests/e2e/siteDetails.spec.ts) crosses the same four butto
 With 20,000 mixed titles in one Space, the [pointer benchmark](../tests/e2e/largeSidebar.spec.ts) traced about 120 ms across six warm selections to reading the newly mounted outline’s width during layout. [The outline](../src/ui/sidebar/Sidebar.tsx) now takes its first measurement from the same resize callback that already follows the edge of the sidebar. It runs after layout and before the browser paints the row.
 
 In one local run the median warm handler took 72.5 ms before this change and 44 ms afterwards. Timing varies with indexing and saves. The [width test](../tests/e2e/sidebarDetails.spec.ts) checks the change from 60 to 80 units at 210 pt of row width, then from 80 to 100 at 346 pt, and follows the outline to another tab and back. The [drag test](../tests/e2e/splitDrop.spec.ts) checks the detached row too.
+
+### 0.244.0 · Command Bar results as History arrives
+
+A visit to a GitHub repository or Figma document can refer to an open tab with the same title at a different address. [The Command Bar](../src/shared/ranking.ts) now checks the prepared titles in this Profile before ranking the sidebar again. It checks every copy of a repeated address, including inactive split panes. An incomplete list still uses the full search. [The tests](../tests/unit/tabSearch.test.ts) cover typing while that list builds, changing either side of a split and going back to the original workspace.
+
+[The timing exercise](../tests/stress/tabSearch.ts) measures the input and the History reply separately. In a local comparison across ten Spaces with 20,000 tabs, the sum of ten median reply times for visits with unrelated titles fell from 213 ms to 8 ms. The two versions returned the same rows in the same order. Times vary with the hardware and the matches.
