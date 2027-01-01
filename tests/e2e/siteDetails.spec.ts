@@ -190,34 +190,6 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
   await p.mouse.move(810, 380)
   await d.snap(info.outputPath('site-two-boosts.png'))
   const box = (await card.boundingBox())!
-  await card.evaluate((card)=>{
-    const grid=document.createElement('div')
-    grid.id='site-width-grid'
-    grid.className='mac'
-    grid.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647;background:white;--site-title:black;--rgb:0 0 0;--site-active:transparent;overflow:hidden'
-    const target=card.querySelector('.site-preferences .site-setting:last-child') as HTMLElement
-    for(const z of [1,2]){
-      for (let i=0;i<16;i++){
-        const w=207+i/2
-        const pane=document.createElement('div')
-        pane.className='site-settings'
-        const x=z===1?790:(i%2)*180 - 40
-        const y=Math.floor(i/2)*38
-        pane.style.cssText='position:absolute;width:'+w+'px;left:'+x+'px;top:'+(z===1?i*38:y)+'px;zoom:'+z
-        const item=target.cloneNode(true) as HTMLElement
-        item.querySelector<HTMLElement>('i')!.style.visibility='hidden'
-        pane.appendChild(item)
-        grid.appendChild(pane)
-      }
-    }
-    document.body.appendChild(grid)
-  })
-  console.log('PIP title',await p.evaluate(()=>Array.from(document.querySelectorAll('#site-width-grid strong'),el=> {
-    const {x,y,width,height}=el.getBoundingClientRect()
-    return [el.textContent,x,y,width,height]
-  }).slice(15,21)))
-  await p.screenshot({path:info.outputPath('site-widths.png')})
-  await p.evaluate(()=>document.querySelector('#site-width-grid')?.remove())
   expect(box).toMatchObject({ width: 236, height: 458 })
   const geometry = (selector: string) =>
     card.locator(selector).evaluateAll(

@@ -21,15 +21,15 @@ function line(raw: unknown) {
 
 // The same endpoint also returns answer-looking QUERY strings without
 // a type. Only accept the explicit Chromium calculator result, paired
-// with this exact input. Keep the whole copyable value visible.
+// with this exact input. Accept only a short numeric value and units.
 function calculator(text: string) {
   const value = text.replace(/^= +/, '')
   if (value.length > 64) return
-  const numeric = /^[+−-]?(?:\d+(?:[.,]\d+)*|[.,]\d+)(?:[eE][+−-]?\d+)?/
+  const numeric = /^[+−-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:[eE][+−-]?\d+)?/
   const start = numeric.exec(value)?.[0]
   if (!start) return
   const unit = value.slice(start.length)
-  if (unit && !/^ [\p{L}°%µ²³]+(?:[ /][\p{L}°%µ²³]+){0,4}$/u.test(unit)) return
+  if (unit && !/^ [\p{L}°%²³]+(?:(?: | ?\/ ?)[\p{L}°%²³]+){0,4}$/u.test(unit)) return
   return value
 }
 

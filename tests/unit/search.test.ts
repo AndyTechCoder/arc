@@ -121,6 +121,71 @@ test('calculator handles precedence and rejects partial, unsafe and non-finite i
   ])
     assert.equal(calculate(expression), undefined, expression)
 })
+
+test('the calculator applies a bare percentage to the preceding amount', () => {
+  for (const [expression, answer] of Object.entries({
+    '100 + 5%': '105',
+    '200 − 10%': '180',
+    '100 + (5%)': '100.05',
+    '100 + 5% × 2': '100.1',
+    '100 + 5 × 2%': '100.1',
+    '200 ÷ 10%': '2000',
+    '(100 + 20) + 10%': '132',
+    '100+20+10%': '122',
+    '100+5%+5%': '105.05',
+    '10% + 5%': '0.15',
+    '100 + 2.5% =': '102.5',
+    '12% of 32': '3.84',
+    '2+3% of 50': '3.5',
+    '2 * 50% of 20': '20',
+  }))
+    assert.equal(calculate(expression), answer, expression)
+})
+
+test('calculator shorthand stays within a bounded numeric expression', () => {
+  for (const [expression, answer] of Object.entries({
+    '2x3': '6',
+    '2 X 3': '6',
+    '2(4+3)': '14',
+    '(1+3)(2-1)': '4',
+    '2π': '6.2831853071796',
+    'sqrt(16) × 3': '12',
+    '√25': '5',
+    '2 × pi': '6.2831853071796',
+    'π * 2': '6.2831853071796',
+    '12 mod 5': '2',
+    '−7 mod 5': '3',
+    '0!': '1',
+    '13!': '6227020800',
+    '2^3!': '64',
+  }))
+    assert.equal(calculate(expression), answer, expression)
+  for (const expression of [
+    '1x',
+    'x2',
+    '0x20',
+    '(2)(3',
+    '3 + 5% of',
+    '3 of 10',
+    '4% of',
+    'pi',
+    '2 pics',
+    'sqrt 9',
+    'sqrt(-1)',
+    'sqrt(0/0)^0',
+    'sqrt(9,4)',
+    '12 mod 0',
+    '0.5!',
+    '(-1)!',
+    '2!!',
+    '171!',
+    '10000000!',
+    '(10^999)^0',
+    'sin(0)',
+    '2 alert(1)',
+  ])
+    assert.equal(calculate(expression), undefined, expression)
+})
 test('a chosen result only boosts a matching row in the same profile until history is cleared', () => {
   const db = new LibraryDB()
   const data = createWorkspace()

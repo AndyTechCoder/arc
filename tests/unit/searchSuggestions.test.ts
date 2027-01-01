@@ -148,6 +148,7 @@ test('only an explicit calculator answer for the requested query becomes a copya
     '−5.296 mi/h',
     '1.23e-6',
     '0,85 kg',
+    '3.33333333 m / s',
   ]) {
     assert.deepEqual(readSuggestions('Google', reply([valid]), expression), [{ calculator: valid }])
   }
@@ -160,6 +161,8 @@ test('only an explicit calculator answer for the requested query becomes a copya
     '1\u202e2',
     '1\u200b2',
     '1 (hidden)',
+    '1.2.3',
+    '12 / example.com',
     '1 kg;',
     '4'.repeat(65),
   ]) {

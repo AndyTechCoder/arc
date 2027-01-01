@@ -55,6 +55,15 @@ test('search scopes, completion ranges, Escape restoration, calculator, action o
   await d.snap(info.outputPath('search-actions.png'))
   await field.press('Escape')
   await expect(field).toHaveValue('')
+  for (const [expression, value] of [
+    ['200 − 10%', '180'],
+    ['12% of 32', '3.84'],
+    ['sqrt(16) × 3', '12'],
+  ]) {
+    await field.fill(expression)
+    await expect(row.locator('strong')).toHaveText(value)
+    await expect(row).toContainText('Copy')
+  }
   await field.fill('4*(22+3)/2')
   await expect(row).toContainText('50')
   await field.press('Enter')
