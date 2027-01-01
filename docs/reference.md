@@ -5864,3 +5864,9 @@ I compared Developer Mode, Off and Secure against the [light panel](https://gith
 Arc 1.178.2 names the `chromiumSearchCalculatorAnswer` result. [Chromium’s parser](https://github.com/chromium/chromium/blob/156.0.8078.159/components/omnibox/browser/search_suggestion_parser.cc#L1115-L1131) recognizes the explicit `CALCULATOR` type and removes a leading equals sign. For `5 miles to km`, Google’s suggestion endpoint returned the same conversion in two response formats. Its Chromium format included the result type. [The reader](../src/main/searchSuggestions.ts) uses that format for the existing optional Google request and checks the echoed query.
 
 A [desktop test](../tests/e2e/searchProvider.spec.ts) supplies a local reply, edits the query, checks that local arithmetic wins and selects the conversion with the keyboard. The typed search stays selected when the reply arrives. Copying the value leaves the page open. The [parser tests](../tests/unit/searchSuggestions.test.ts) also cover malformed values and a reply for a different query.
+
+### 0.249.0 · Percentages and calculator notation
+
+The [local calculator](../src/shared/calculator.ts) follows the Chromium calculator responses for `100 + 5%`, `100 + (5%)` and `100 + 5% × 2`. A bare adjustment gives 105. The parentheses make the percentage a fraction, giving 100.05. Multiplying that fraction by two gives 100.1 after addition. In a sum, the adjustment applies to the preceding term. Use `(100 + 20) + 10%` to increase the whole sum.
+
+[Tests](../tests/unit/search.test.ts) cover these cases, percent of an amount, roots, factorials, products and remainders. The grammar accepts at most 140 characters and limits factorials to whole numbers from 0 to 170. In the [desktop test](../tests/e2e/command.spec.ts) typing updates the selected calculator row and Return copies its result.
