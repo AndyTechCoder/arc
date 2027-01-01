@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check returning pages and compare sidebar text and active pane light on Intel
+      - name: Check pin commands and page revalidation on Apple Silicon
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts scrollHistory.spec.ts history.spec.ts extensionHistory.spec.ts -g 'the last Space fills the plus|inactive split rows draw|the active dark split|a relaunched middle page|a pinned page with no Back|an uncached restore|a saved one-page Today|restarting a one-page tab twice|typed redirects|repeated URLs|Duplicate keeps the original|Back and Forward remember separate|the site.s manual scroll mode' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts commandSpaces.spec.ts splitDrop.spec.ts sidebarSelection.spec.ts closing.spec.ts scrollHistory.spec.ts -g 'the last Space fills the plus|inactive split rows draw|pin notices follow|Pin to scrolls|Pin to from a Peek|Space destinations in Actions|picking up a Today|Tabs menu and shortcut pin|unloaded pin restores|pin close, Archive|closing a mix of pinned|a sidebar split moves the dragged tab|an uncached restore|a pinned page with no Back|a saved one-page Today|a relaunched middle page' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -255,6 +255,7 @@ test('picking up a Today tab selects it, dropping onto a closed folder inserts f
   await expect(folder).toHaveAttribute('aria-expanded', 'false')
   await expect(first).toHaveClass(/current/)
   await expect(p.locator('.pinned .side-row.tab')).toHaveCount(2)
+  await expect(p.locator('.toast').filter({ hasText: 'Pinned' })).toHaveCount(0)
   const data = await d.snapshot()
   const parent = data.items[target]
   if (parent.kind !== 'folder') throw Error('Missing folder')

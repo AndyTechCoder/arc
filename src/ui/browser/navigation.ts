@@ -838,6 +838,7 @@ export function openURL(
     },
   )
   if (options.background && addedId) backgroundNotice(addedId, dest.spaceId)
+  else if (promoting && dest.folderId && addedId) pinNotice(addedId, dest)
   if (!options.background) focusContent()
 }
 
@@ -1930,14 +1931,34 @@ export function copyNavigation(source: ID, copy: ID) {
   if (pages.length) void request('cloneHistory', { profileId, pages }).catch(notifyError)
 }
 
-export function pin(tab: Tab, spaceId = get().spaceId) {
+// A Profile move can be declined or superseded while a sheet is open.
+// Read the committed name and placement, including the innermost folder.
+export function pinNotice(id: ID, destination: Position) {
+  const { data } = get()
+  const { spaceId, zone, folderId } = destination
+  const actual = locate(data, id, spaceId)
+  if (actual?.spaceId !== spaceId || actual.zone !== zone || actual.folderId !== folderId) return
+  if (folderId) {
+    const folder = data.items[folderId]
+    if (folder?.kind === 'folder') toast('Pinned to “' + folder.name + '”')
+    return
+  }
+  const name = spaceById(data, spaceId).name
+  toast(zone === 'pinned' ? 'Pinned Tab to “' + name + '”' : 'Un-Pinned Tab from “' + name + '”')
+}
+
+export function pin(tab: Tab, spaceId = get().spaceId, announce = false) {
+  const unpin = !!activePage(tab).home
+  let moved = false
   organize(
-    activePage(tab).home ? 'Unpin Tab' : 'Pin Tab',
+    unpin ? 'Unpin Tab' : 'Pin Tab',
     (s) => {
-      if (togglePin(s.data, tab.id, spaceId)) revealItem(s, tab.id, spaceId)
+      moved = togglePin(s.data, tab.id, spaceId)
+      if (moved) revealItem(s, tab.id, spaceId)
     },
     [tab.id],
   )
+  if (announce && moved) pinNotice(tab.id, { spaceId, zone: unpin ? 'today' : 'pinned' })
 }
 
 export function pinSelection() {
@@ -2075,6 +2096,7 @@ export async function moveTo(ids: ID[], dest: Position, follow = false, reveal =
   )
   if (!moved)
     toast(dest.zone === 'favorites' ? 'You can keep up to 12 Favorites.' : 'Can’t move that item here.')
+  return moved
 }
 
 export function joinTabs(

@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, makeFolder, newProfile, newSpace, openTab } from '../../src/shared/workspace'
 import { test, expect, mod, primary } from './browser'
+import { applicationAction } from './nativeMenu'
 
 test('keyboard, Dock and swipe switch the Space under the open search and refresh its results', async ({
   desktop: d,
@@ -278,6 +279,7 @@ test('Pin to scrolls through every folder and a transposed word moves the live p
   await expect(field).toHaveCount(0)
   await expect(p.locator('.space-name')).toHaveText('Work')
   const after = await d.snapshot()
+  await expect(p.locator('.toast')).toHaveText('Pinned to “🪴 Reléase notes”')
   expect(after.items[leaf]).toMatchObject({ kind: 'folder', children: [tab.id] })
   expect(after.spaces[0].today).not.toContain(tab.id)
   await d.ready('Hotel de Russie')
@@ -304,6 +306,7 @@ test('Pin to from a Peek keeps the preview document in the chosen folder and lea
   await expect(peek).toHaveCount(0)
   const data = await d.snapshot()
   const space = data.spaces[0]
+  await expect(p.locator('.toast')).toHaveText('Pinned to “Arc Basics”')
   const folder = data.items[space.pinned[1]]
   expect(space.today).toContain(owner)
   expect(space.activeId).not.toBe(owner)
@@ -491,6 +494,7 @@ test('Space destinations in Actions follow the live tab and respect the other Pr
   await d.snap(info.outputPath('actions-space-targets.png'))
   await unpin.click()
   await expect(field).toBeHidden()
+  await expect(p.locator('.toast')).toHaveText('Un-Pinned Tab from “Test”')
   const spaces = async () => (await d.snapshot()).spaces
   await expect.poll(async () => (await spaces())[0].today).toContain(id)
   await d.ready('Hotel de Russie')
@@ -500,6 +504,7 @@ test('Space destinations in Actions follow the live tab and respect the other Pr
   await field.press('Enter')
   await expect(field).toBeHidden()
   await expect.poll(async () => (await spaces())[1].pinned).toContain(id)
+  await expect(p.locator('.toast')).toHaveText('Pinned Tab to “Personal”')
   await expect(p.locator('.space-name').first()).toHaveText('Personal')
   expect((await spaces())[0].today).not.toContain(id)
   await d.ready('Hotel de Russie')
@@ -513,6 +518,7 @@ test('Space destinations in Actions follow the live tab and respect the other Pr
   await expect(warning).toBeHidden()
   expect((await spaces())[1].pinned).toContain(id)
   expect((await spaces())[2].pinned).not.toContain(id)
+  await expect(p.locator('.toast').filter({ hasText: 'Studio' })).toHaveCount(0)
   expect(await d.guest('document.querySelector("input").value')).toBe('Trastevere')
 })
 
@@ -570,4 +576,37 @@ test('a fresh navigation and switch can outrank a resting Favorite without movin
   expect(after.profiles[0].favorites).toEqual(data.profiles[0].favorites)
   expect(after.spaces[0].pinned).toEqual(space.pinned)
   expect(JSON.stringify(after)).not.toContain('lastNavigation')
+})
+
+test('pin notices follow the actual Space for the shortcut, menu and Command Bar without taking focus', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const note = p.locator('.toast')
+  const row = p.locator('.side-row.tab.current')
+  await d.guest("const input=document.querySelector('input');input.focus();input.value='working'")
+  await d.guestKey('d', [primary])
+  await expect(note).toHaveText('Pinned Tab to “Personal”')
+  await expect(note).toHaveAttribute('role', 'status')
+  expect(await d.guest('document.activeElement.value')).toBe('working')
+  await expect(p.locator('.pinned .side-row.current')).toContainText('Hotel de Russie')
+  await d.snap(info.outputPath('sidebar-pin-notice.png'))
+  await applicationAction(d, 'pin')
+  await expect(note).toHaveText('Un-Pinned Tab from “Personal”')
+  await expect(p.locator('.today .side-row.current')).toContainText('Hotel de Russie')
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('Pin Tab')
+  await p
+    .getByRole('option')
+    .filter({ hasText: /^Pin Tab/ })
+    .first()
+    .click()
+  await expect(note).toHaveText('Pinned Tab to “Personal”')
+  await expect(row).toContainText('Hotel de Russie')
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('working')
 })
