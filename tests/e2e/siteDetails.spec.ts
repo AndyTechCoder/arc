@@ -209,6 +209,28 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
     [10, 416, 82, 32],
     [194, 416, 32, 32],
   ])
+  // In the recording the pointer crosses all four tools in reverse order.
+  // They grow about 0.8 pt around a steady center without tinting the fill.
+  const tools = card.locator('.site-tools button')
+  for (const i of [3, 2, 1, 0]) {
+    const tool = tools.nth(i)
+    const rest = (await tool.boundingBox())!
+    const paint = await tool.evaluate((element) => getComputedStyle(element).backgroundImage)
+    await tool.hover()
+    const over = (await tool.boundingBox())!
+    expect(over.width).toBeCloseTo(48.8, 1)
+    expect(over.height).toBeCloseTo(32 * (48.8 / 48), 1)
+    expect(over.x + over.width / 2).toBeCloseTo(rest.x + 24, 2)
+    expect(over.y + over.height / 2).toBeCloseTo(rest.y + 16, 2)
+    await expect(tool).toHaveCSS('background-image', paint)
+    await expect(tool).toHaveCSS('filter', 'none')
+    if (i === 2) await d.snap(info.outputPath('site-camera-hover.png'))
+  }
+  await p.mouse.down()
+  expect((await tools.first().boundingBox())!.width).toBeCloseTo(47.2, 1)
+  await p.mouse.move(box.x + 82, box.y + 46)
+  await p.mouse.up()
+  expect(await geometry('.site-tools button')).toEqual([10, 66, 122, 178].map((x) => [x, 10, 48, 32]))
   const title = rows.last().locator('strong')
   await expect(title).toHaveText('Automatic Picture-In-Picture')
   expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
