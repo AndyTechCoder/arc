@@ -197,3 +197,54 @@ test('interacting with a restored feed before load finishes cancels the pending 
     server.closeAllConnections()
   }
 })
+
+for (const method of ['pushState', 'replaceState'] as const) {
+  test(`relaunch keeps the reading position after ${method} changes the address without scrolling`, async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open(d.url + 'postcard')
+    await d.ready(title)
+    await scroll(d, 791)
+    await d.guest(`history.${method}({}, '', '/section-two');true`)
+    await expect.poll(() => d.guest('[location.pathname,scrollY]')).toEqual(['/section-two', 791])
+    await expect
+      .poll(async () =>
+        Object.values((await d.snapshot()).items).some(
+          (t) => t.kind === 'tab' && t.pages.some((p) => p.url === d.url + 'section-two'),
+        ),
+      )
+      .toBe(true)
+    await d.restart()
+    await d.ready(title)
+    await at(d, 791)
+    if (method === 'pushState') {
+      await step(d, 'Back', title)
+      await expect.poll(() => d.guest('location.pathname')).toBe('/postcard')
+      await at(d, 791)
+    }
+  })
+}
+
+test('a same-document branch at the old Forward address keeps the current paragraph after relaunch', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'postcard')
+  await d.ready(title)
+  const section = async () => {
+    await d.guest("history.pushState({}, '', '/section-two');true")
+    await expect.poll(() => d.guest('location.pathname')).toBe('/section-two')
+  }
+  await scroll(d, 370)
+  await section()
+  await scroll(d, 1050)
+  await step(d, 'Back', title)
+  await expect.poll(() => d.guest('[location.pathname,scrollY]')).toEqual(['/postcard', 370])
+  await section()
+  await expect.poll(() => d.guest('scrollY')).toBe(370)
+  await d.restart()
+  await d.ready(title)
+  await expect.poll(() => d.guest('location.pathname')).toBe('/section-two')
+  await at(d, 370)
+})

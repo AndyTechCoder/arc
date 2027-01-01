@@ -5546,3 +5546,9 @@ The hidden Mac controls can now throttle background work until the movie needs t
 In Chrome for Testing 159.0.8154.107, pushing a new state at the former Forward address reported `link` through webNavigation. A script navigating there with `location.assign` did the same. Neither included `forward_back`. Both previously reported a traversal in Arc Rebuilt. The [page listener](../src/preload/navigationCause.ts) now reports whether a trusted navigation appends an entry. It sends this flag without the address, page state or contents of a form.
 
 At the 50-entry limit the history count, selected index and URL can all stay the same as a site adds an entry. The [browser checks](../tests/e2e/extensionNavigation.spec.ts) type an address into a full history and append two states for that identical URL. As in Chrome, one step Back reaches a link, a second reaches the typed visit and Forward reaches the link again. Navigation hints apply to the top document. Embedded pages still rely on their observed history positions.
+
+### 0.196.0 · Continuing at the same paragraph when the address changes
+
+A site can add or replace a history entry while the reader stays still. No scroll event has to follow. On relaunch, both previously returned a test article to the top instead of its saved 791 px offset. Another page replaced the last Forward entry at the same address. Reopening it jumped to 1,050 px from the former visit even though the reader had left it at 370 px.
+
+The [document listener](../src/preload/readingPosition.ts) saves the coordinates once synchronous page updates have settled. It ignores state-only replacements at the same address and leaves live Back and Forward to Chromium. The [relaunch tests](../tests/e2e/scrollHistory.spec.ts) also check that the edited form field stays out of the saved page.
