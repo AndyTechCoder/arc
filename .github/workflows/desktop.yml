@@ -648,9 +648,9 @@ jobs:
       ${{ needs.mac.outputs.other-runner == 'macos-26' &&
           (github.run_attempt == 2 && 'macos-15' || github.run_attempt == 3 && 'macos-latest') ||
           needs.mac.outputs.other-runner }}
-    # The switch and native file-chooser checks already take about 23
-    # minutes on Apple Silicon. Leave room for cold builds and a retry.
-    timeout-minutes: 35
+    # The 135 switch checks plus the native file chooser took 33m 28s
+    # including setup on Apple Silicon in run 53080843105.
+    timeout-minutes: 45
     steps:
       - *hosted-icons
       - *checkout
