@@ -5576,3 +5576,9 @@ The [tests](../tests/e2e/translation.spec.ts) use Mozilla’s French model, with
 Some pages declare no language and contain only an empty web component when the browser first looks for text. [Language detection](../src/preload/translation.ts) can now sample accessible text in nested open roots and observe those roots during the same startup window as the body. A sample is limited to 3,500 characters, 400 text nodes, 8,192 elements and 64 roots. A declared language still takes priority.
 
 The [German article test](../tests/e2e/translation.spec.ts) gives the page enough German text to trigger the offer, but places it inside an editor, a closed component and a section marked `translate="no"`. The offer disappears when the language declaration is removed. Then a readable article arrives entirely inside a nested component. The button returns, the local pack translates the article and **Use Original** restores the German heading.
+
+### 0.201.0 · Translation when the page changes its mind
+
+In a French article, switching a paragraph to `translate="no"` left it in English. A section switched out of editing mode at the same time stayed in French. The [observer](../src/preload/translationDocuments.ts) now checks those transitions, the `notranslate` class and text boxes. Changes to unrelated CSS classes skip the text walk.
+
+The [article test](../tests/e2e/translation.spec.ts) switches back and forth, including a web component and a whole-page opt-out added to the document head. It checks that the original comes back, translation resumes when permitted and both a later page edit and the reader’s **Use Original** choice survive.

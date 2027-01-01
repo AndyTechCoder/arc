@@ -143,8 +143,14 @@ function translateDocument(job: string, from: string) {
       node.data = previous.raw
   }
   function queue(node: Text) {
-    if (!node.length || node.length > 20_000 || !allowed(node)) return
-    if (restored.get(node)?.applied !== node.data && meaningful(node.data.trim())) pending.add(node)
+    if (!node.length || node.length > 20_000) return
+    const previous = restored.get(node)
+    if (!allowed(node)) {
+      if (previous && !editableOrProtected(node)) revert(node, previous.owner)
+      else pending.drop(node, node.ownerDocument)
+      return
+    }
+    if (previous?.applied !== node.data && meaningful(node.data.trim())) pending.add(node)
   }
   function send(expired = false) {
     if (disposed || inFlight) return

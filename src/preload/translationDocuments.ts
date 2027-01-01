@@ -112,6 +112,11 @@ export function languageSample(body: HTMLElement, roots: ShadowRoot[]) {
   return sample
 }
 
+function metadata(node: Node) {
+  const name = (node as Element).localName
+  return name === 'meta' || name === 'head' || name === 'html'
+}
+
 const frames = 'iframe,frame'
 function visit(root: Node, text: (node: Text) => void, element?: (node: Element) => void) {
   if (root.nodeType === Node.TEXT_NODE) return text(root as Text)
@@ -137,6 +142,7 @@ export function watchTranslationDocuments(
   flush: () => void,
 ) {
   const scopes = new Map<Scope, ReturnType<typeof watch>>()
+  let enabled = translatable(document)
 
   function reconcile() {
     const next = new Set<Scope>([document])
@@ -154,6 +160,7 @@ export function watchTranslationDocuments(
         watching = watch(scope)
         scopes.set(scope, watching)
       }
+      if (!enabled) break
       for (const el of watching.hosts) {
         const shadow = el.shadowRoot
         if (shadow ? roots >= 512 : documents >= 64) continue
@@ -185,6 +192,9 @@ export function watchTranslationDocuments(
     const body = () => (scope === owner ? owner.body : scope)
     const hosts = new Set<Element>()
     const restore = (text: Text) => revert(text, owner)
+    const update = (text: Text) => {
+      if (enabled) queue(text)
+    }
     let check = false
     function add(el: Element) {
       if (!el.shadowRoot && !el.matches(frames)) return
@@ -201,38 +211,73 @@ export function watchTranslationDocuments(
     }
     const monitor = new MutationObserver((changes) => {
       const root = body()
+      let language = false
       check = false
       for (const c of changes) {
         if (c.type === 'characterData') {
-          if (c.target.nodeType === Node.TEXT_NODE) queue(c.target as Text)
+          if (c.target.nodeType === Node.TEXT_NODE) update(c.target as Text)
         } else if (c.type === 'attributes') {
           const element = c.target as Element
-          check ||= !!hosts.size || element === owner.documentElement || element.localName === 'meta'
+          // Animations often change classes on every frame. Only rescan
+          // when a change can affect what the page wants translated.
+          if (
+            c.attributeName === 'class' &&
+            /(?:^|\s)notranslate(?:\s|$)/.test(c.oldValue ?? '') ===
+              element.classList.contains('notranslate')
+          )
+            continue
+          if (
+            c.attributeName === 'role' &&
+            c.oldValue !== 'textbox' &&
+            !element.matches('[role=textbox]')
+          )
+            continue
+          language ||= metadata(element)
+          check ||= !!hosts.size
           if (!root) continue
-          if (included(element)) visit(element, queue, add)
-          else if (element.contains(root)) visit(root, queue, add)
+          if (root.contains(element)) visit(element, update, add)
+          else if (element.contains(root)) visit(root, update, add)
         } else {
           for (const child of c.removedNodes) {
-            check ||= (child as Element).localName === 'meta'
+            language ||= metadata(child)
             if (!root?.contains(child)) visit(child, restore, remove)
           }
           for (const child of c.addedNodes) {
-            check ||= (child as Element).localName === 'meta'
-            if (root?.contains(child)) visit(child, queue, add)
-            else if (root && child.contains(root)) visit(root, queue, add)
+            language ||= metadata(child)
+            if (root?.contains(child)) visit(child, update, add)
+            else if (root && child.contains(root)) visit(root, update, add)
           }
         }
       }
-      if (check) reconcile()
+      if (check || language) {
+        if (language && scope === document) {
+          const previous = enabled
+          enabled = translatable(document)
+          if (root && previous !== enabled) visit(root, enabled ? update : restore)
+        }
+        reconcile()
+      }
       flush()
     })
     const initial = body()
-    if (initial) visit(initial, queue, add)
+    if (initial) visit(initial, update, add)
     monitor.observe(scope, {
       subtree: true,
       characterData: true,
       childList: true,
-      attributeFilter: ['hidden', 'aria-hidden', 'translate', 'lang', 'content', 'name', 'http-equiv'],
+      attributeOldValue: true,
+      attributeFilter: [
+        'hidden',
+        'aria-hidden',
+        'translate',
+        'lang',
+        'content',
+        'name',
+        'http-equiv',
+        'class',
+        'role',
+        'contenteditable',
+      ],
     })
     scope.addEventListener('load', loaded, true)
     return {
@@ -248,7 +293,7 @@ export function watchTranslationDocuments(
   }
   reconcile()
   return {
-    has: (node: Text) => scopes.has(node.getRootNode() as Scope),
+    has: (node: Text) => enabled && scopes.has(node.getRootNode() as Scope),
     stop: () => {
       for (const watching of scopes.values()) watching.stop()
       scopes.clear()

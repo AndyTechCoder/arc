@@ -1230,3 +1230,59 @@ test('Translation Available detects an article that arrives entirely inside a ne
   await menu.getByText('Use Original').click()
   await expect.poll(read).toBe(original)
 })
+
+test('local translation honors opt-outs and editor changes after the article appears', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const original = 'La vie est belle.'
+  const output = 'Life is beautiful.'
+  await d.guest(`(()=>{
+    const source='La vie est belle.'
+    const article=window.article=document.createElement('section')
+    const card=window.card=document.createElement('section')
+    article.innerHTML='<div><p>'+source+'</p></div>'
+    card.attachShadow({mode:'open'}).innerHTML='<p>'+source+'</p>'
+    const edit=window.edit=document.createElement('section')
+    edit.contentEditable='true'
+    edit.textContent=source
+    document.body.append(article,card,edit)
+    return true
+  })()`)
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await translatedHeading(d, fixture)
+  const text = () => d.guest('[article.textContent, card.shadowRoot.textContent, edit.textContent]')
+  await expect.poll(text).toEqual([output, output, original])
+  await d.guest(`article.translate=false
+    card.classList.add('notranslate')
+    edit.contentEditable='false'
+    true`)
+  await expect.poll(text).toEqual([original, original, output])
+  await d.guest(`article.translate=true
+    card.classList.remove('notranslate')
+    edit.setAttribute('role','textbox')
+    edit.textContent='La vie est belle.'
+    true`)
+  await expect.poll(text).toEqual([output, output, original])
+  await d.guest(`document.head.insertAdjacentHTML('beforeend','<meta name=google content=notranslate>')
+    edit.removeAttribute('role')
+    true`)
+  await expect.poll(text).toEqual([original, original, original])
+  await d.guest(`document.querySelector('meta[name=google]').remove()
+    true`)
+  await expect.poll(text).toEqual([output, output, output])
+  await d.guest(`article.querySelector('p').firstChild.data='A page edit'
+    document.documentElement.translate=false
+    true`)
+  await expect.poll(text).toEqual(['A page edit', original, original])
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await d.guest('document.documentElement.translate=true;true')
+  await expect.poll(text).toEqual(['A page edit', original, original])
+})
