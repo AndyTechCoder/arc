@@ -378,7 +378,7 @@ Choose **Edit Theme Color…** from the Space menu. In **Library → Spaces**, c
 
 To let sites adapt to your Space, enable **Settings → Advanced → Allow websites to get your theme data**. Sites can use properties such as `var(--arc-palette-background)` and `var(--arc-palette-title)`. See [site access](docs/privacy.md#site-access) for the privacy implications.
 
-On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
+On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. If the article loads after the page opens, the offer can appear once the text arrives. This includes articles inside open web components. [How translation handles your data](docs/privacy.md#page-translation).
 
 To translate a passage, select text on a web page and right-click **Translate Selection to…**. Switch between the language tabs, copy the result or choose **Translate Full Page**. Under **Translate Options**, correct the source language or choose another target. The choices apply to this passage.
 

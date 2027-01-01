@@ -7,6 +7,7 @@ import {
   allowed,
   declaredLanguage,
   editableOrProtected,
+  languageSample,
   translatable,
   watchTranslationDocuments,
 } from './translationDocuments'
@@ -18,17 +19,11 @@ let active: ReturnType<typeof translateDocument> | undefined
 function meaningful(value: string) {
   return /\p{L}/u.test(value) && !/^(?:https?:\/\/|www\.)\S+$|^\S+@\S+\.\S+$/i.test(value)
 }
-function detect() {
+function detect(roots: ShadowRoot[]) {
   if (!document.body || !translatable(document)) return ''
   const declared = declaredLanguage(document)
   if (declared) return declared
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  let sample = ''
-  for (let k = 0; k < 400 && sample.length < 3500; k++) {
-    const node = walker.nextNode() as Text | null
-    if (!node) break
-    if (allowed(node)) sample += ' ' + node.data.slice(0, 3500 - sample.length).trim()
-  }
+  const sample = languageSample(document.body, roots)
   if (sample.trim().length < 100) return ''
   const [top, next] = detectAll(sample)
   return top && top.accuracy > 0.08 && (!next || top.accuracy > next.accuracy * 1.6)
@@ -74,7 +69,8 @@ function identify() {
           attributeFilter: ['content', 'name', 'http-equiv'],
         })
     }
-    const next = detect()
+    const roots: ShadowRoot[] = []
+    const next = detect(roots)
     if (code !== next) {
       code = next
       sendGuestMessage('language', { code, document: key })
@@ -89,12 +85,14 @@ function identify() {
       samples = 8
       text.disconnect()
     }, 30_000)
-    text.observe(document.body, {
+    const options = {
       subtree: true,
       childList: true,
       characterData: true,
       attributeFilter: ['hidden', 'aria-hidden', 'translate'],
-    })
+    }
+    text.observe(document.body, options)
+    for (const shadow of roots) text.observe(shadow, options)
   }
   function schedule(declared: boolean) {
     if (declared) clearTimeout(timer)
