@@ -1522,3 +1522,46 @@ test('Previews fades its modal backdrop and holds focus until the sheet is gone'
   await expect(modal).toHaveCount(0)
   await expect(trigger).toBeFocused()
 })
+
+test('deleting Air Traffic Control routes from the keyboard keeps the next field and destination in view', async ({
+  desktop: d,
+}) => {
+  const page = await open(d)
+  await page.getByRole('tab', { name: 'Links' }).click()
+  const trigger = page.getByRole('button', { name: 'Air Traffic Control…' })
+  await trigger.click()
+  const sheet = page.getByRole('dialog', { name: 'Air Traffic Control' })
+  const rows = sheet.locator('.route-row')
+  const add = sheet.getByRole('button', { name: 'New Route' })
+  const fields = sheet.getByRole('textbox', { name: 'Route pattern' })
+  const remove = sheet.getByRole('button', { name: 'Delete Route' })
+  const last = sheet.getByLabel('Open in', { exact: true }).last()
+  for (let i = 1; i <= 6; i++) {
+    await add.click()
+    await fields.last().fill('part-' + i + '.example')
+  }
+  await expect(rows).toHaveCount(7)
+  await remove.nth(5).focus()
+  await page.keyboard.press('Space')
+  await expect(rows).toHaveCount(6)
+  await expect(fields.last()).toHaveValue('part-6.example')
+  await expect(fields.last()).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  for (let count = 5; count >= 0; count--) {
+    await page.keyboard.press('Tab')
+    await expect(remove.last()).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(rows).toHaveCount(count)
+    if (count) {
+      await expect(fields.last()).toBeFocused()
+      await expect(last).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await expect(add).toBeFocused()
+  await expect(sheet.getByText('Add a route to send matching links to a Space.')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(fields).toHaveCount(1)
+  await expect(fields.first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})

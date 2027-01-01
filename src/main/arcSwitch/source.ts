@@ -687,6 +687,10 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const articleURLs = new Set(readingList.map((item) => item.url))
     const wanted = new Set([...urls, ...articleURLs, ...panels.map((p) => p.url)])
     for (const w of blanks) for (const tab of w.tabs) for (const page of tab.pages) wanted.add(page.url)
+    // An approved visit can become the visible page of a pin. Look
+    // for the icon of the same document without its fragment as well.
+    // Keep it out of the origin fallback and count it with History.
+    for (const { stack } of pinVisits.values()) wanted.add(stack.entries[stack.index].url)
     // Resolve only exact web addresses in uniquely matched Spaces.
     // The Archive's own embedded or per-item icon always takes priority.
     const closed = spaces

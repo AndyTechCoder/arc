@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check repeated address entry, component links, formatter themes and Little Arc title clicks
+      - name: Check full Little Arc title clicks, Profile destinations, tab edges and translated links
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/tsx tests/stress/languageModels.ts "$RUNNER_TEMP/arc-translation-files" && ARC_TEST_MODELS="$RUNNER_TEMP/arc-translation-files" /usr/bin/caffeinate -d node_modules/.bin/playwright test linkPreview.spec.ts arcSwitch.spec.ts jsonFormatter.spec.ts location.spec.ts extensionNavigation.spec.ts resubmit.spec.ts titleProbe5593.spec.ts little.spec.ts closing.spec.ts corners.spec.ts peek.spec.ts translation.spec.ts -g 'JSON Formatter|an unrelated frame|a subframe shows|site saving its scroll state|links stay visible when the other split|preview avoids the pointer|Developer Mode shows the response|Developer Mode leaves HTML|a long response|Switch restores Extensions preferences|two links with the same destination|a changing link|Return in the current address|untouched addresses|title release probe|Little Arc keeps the top strip|Peek badge|pin close, Archive|Favorite retains the Peek|six-point corner|leading or trailing link|reads through emphasis|late sentence result' --retries=0 --output=test-detail
+          node_modules/.bin/tsx tests/stress/languageModels.ts "$RUNNER_TEMP/arc-translation-files" && ARC_TEST_MODELS="$RUNNER_TEMP/arc-translation-files" /usr/bin/caffeinate -d node_modules/.bin/playwright test titleProbe5593.spec.ts little.spec.ts translation.spec.ts routeImport.spec.ts settings.spec.ts corners.spec.ts media.spec.ts musicFavorite.spec.ts sidebarDetails.spec.ts arcSwitch.spec.ts -g 'title double press probe|Little Arc keeps the top strip|nested formatting|leading or trailing link|late sentence result|the return button on a pin|a pinned tab marks navigation|six-point corner|the mini player follows real audio|a split speaker|split audio and archive buttons|Switch can resume a reviewed Favorite|direct Profile routes|Little Arc imports|Air Traffic Control|Switch previews Mac shortcut states' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

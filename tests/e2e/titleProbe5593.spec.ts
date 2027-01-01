@@ -1,7 +1,7 @@
 import { test, expect } from './browser'
 import { buildFixture, titleBarHits } from './macFixture'
 
-test('Little Arc title release probe', async ({desktop:d},info)=>{
+test('Little Arc title double press probe', async ({desktop:d},info)=>{
   test.setTimeout(80000)
   await d.shutdown()
   await d.launch('.', undefined, undefined, true)
@@ -19,12 +19,12 @@ test('Little Arc title release probe', async ({desktop:d},info)=>{
     const req=process.getBuiltinModule('node:module')!.createRequire(path)
     return req(path).titleRelease(x,y)
   },{path,x,y})
-  for(const [x,y] of [[169,41],[169,5],[169,41],[169,5]]) {
+  for(const [x,y] of [[169,5],[169,5],[169,41],[169,41]]) {
     await expect.poll(titleBarHits(d,[[x,y]],path)).toEqual([true])
     const before=await state()
     const result=await release(x,y)
     await d.page.waitForTimeout(880)
-    console.log('TITLE_ROW',x,y,JSON.stringify(before),result,JSON.stringify(await state()))
+    console.log('TITLE_PAIR',x,y,JSON.stringify(before),result,JSON.stringify(await state()))
     await d.snap(info.outputPath('little-release-'+y+'.png'))
   }
 })

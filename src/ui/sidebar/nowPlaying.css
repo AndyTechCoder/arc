@@ -1,6 +1,8 @@
 .tab-speaker {
   display: grid;
   place-items: center;
+  position: relative;
+  isolation: isolate;
   /* A 24 pt hit region on a 17.5 pt slot, including when muted. */
   width: 24px;
   height: 24px;
@@ -9,13 +11,10 @@
   corner-shape: var(--continuous);
   flex: none;
   color: rgb(var(--rgb) / 0.6);
-  transition:
-    color 100ms ease-out,
-    background-color 100ms ease-out;
+  transition: color 100ms ease-out;
 }
 .tab-speaker:hover {
   color: var(--ink);
-  background-color: rgb(var(--rgb) / 0.09);
 }
 .player-stack {
   position: relative;

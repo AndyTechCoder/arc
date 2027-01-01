@@ -676,6 +676,7 @@
    and the lifting shadow must remain free to extend outside the tile. */
 .address::before,
 .side-row::before,
+.return-pin::before,
 .favorite-surface,
 .favorite-panes {
   -webkit-mask-box-image: image-set(url('./favorite-mask-1x.png') 1x, url('./favorite-mask-2x.png') 2x)
@@ -1225,7 +1226,8 @@
   visibility: visible;
   opacity: 0.58;
 }
-.return-pin[data-preview] .pin-slash {
+.return-pin[data-preview] .pin-slash,
+.away:not(.current):hover .pin-slash {
   opacity: 0;
 }
 .away .return-pin[data-preview] ~ .row-title {
@@ -1252,12 +1254,27 @@
 .away:not(.current):not(.multi):has(.return-pin:hover)::before {
   background: transparent;
 }
-.return-pin:hover {
+.return-pin::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  transition: background-color 90ms;
+}
+.return-pin:hover::before {
   background: var(--hover-fill);
 }
-.current .return-pin:hover {
-  background: rgb(var(--rgb) / 0.048);
+/* On the open tab, the button shades the left end of the row
+   up to a straight seam. Stretch the middle all the way across. */
+.current .return-pin {
   border-radius: var(--curve-12) 0 0 var(--curve-12);
+}
+.current .return-pin::before {
+  -webkit-mask-box-image-width: 18px 0 18px 18px;
+}
+.current .return-pin:hover::before {
+  background: rgb(var(--rgb) / 0.048);
 }
 .side-row:has(.return-pin:hover) :is(.row-close, .row-action) {
   display: none;
@@ -1279,7 +1296,7 @@
   corner-shape: var(--continuous);
   transition: opacity 100ms ease-out;
 }
-:is(.row-close, .row-action)::before {
+:is(.row-close, .row-action, .tab-speaker)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1294,7 +1311,7 @@
   margin-right: -3px;
   opacity: 0.86;
 }
-:is(.row-close, .row-action):hover::before {
+:is(.row-close, .row-action, .tab-speaker):hover::before {
   background: rgb(var(--rgb) / 0.09);
 }
 .row-close:hover,

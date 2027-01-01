@@ -364,10 +364,13 @@ static napi_value titleRelease(napi_env env, napi_callback_info info) {
   BOOL layout = NSPointInRect(point, win.contentLayoutRect);
   NSRect before = win.frame;
   if (title && [action isEqualToString:@"Maximize"]) {
-    NSEvent *event = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp
-         location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-         windowNumber:win.windowNumber context:nil eventNumber:2 clickCount:2 pressure:0];
-    [win sendEvent:event];
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    for (NSInteger i = 0; i < 4; ++i) {
+      NSEvent *event = [NSEvent mouseEventWithType:i%2 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+          location:point modifierFlags:0 timestamp:now - (3 - i)*0.024
+          windowNumber:win.windowNumber context:nil eventNumber:i+1 clickCount:i/2+1 pressure:i%2 ? 0 : 1];
+      [NSApp postEvent:event atStart:NO];
+    }
   }
   NSDictionary *details = @{@"title":@(title),@"layout":@(layout),@"area":NSStringFromRect(win.contentLayoutRect),
       @"action":action ?: @"unset",@"before":NSStringFromRect(before),@"after":NSStringFromRect(win.frame),

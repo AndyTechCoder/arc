@@ -8,7 +8,8 @@ import {
 } from '../../shared/arcRoutes'
 import { littleShortcut, shortcutText } from '../../shared/commands'
 import { textIcon } from '../../shared/symbols'
-import { useState, useLayoutEffect, useRef } from 'react'
+import { reviewNames } from '../../shared/reviewNames'
+import { useState, useLayoutEffect, useMemo, useRef } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Info, Link, Lock, X } from 'lucide-react'
 import type { Route } from '../../shared/types'
 import { uid } from '../../shared/workspace'
@@ -24,44 +25,67 @@ function destination(target: string) {
   })
 }
 
+function useDestinations() {
+  const spaces = useUI((s) => s.data.spaces)
+  const profiles = useUI((s) => s.data.profiles)
+  return useMemo(() => {
+    const names = new Map(reviewNames(profiles).map(({ entry, label }) => [entry.id, label]))
+    return {
+      spaces: reviewNames(spaces, (space) => names.get(space.profileId) ?? ''),
+      regular: profileRouteOptions(profiles, spaces, false),
+      little: profileRouteOptions(profiles, spaces, true),
+    }
+  }, [profiles, spaces])
+}
+
+function extraGroup(value: string) {
+  const binding = routeTarget(value)
+  if (binding.profileId) return binding.target === 'little' ? 'little' : 'regular'
+  return binding.inLittleArc ? 'space' : undefined
+}
+
 function Destination({
+  options,
   label,
   value,
   choose,
 }: {
+  options: ReturnType<typeof useDestinations>
   label: string
   value: string
   choose: (v: string) => void
 }) {
-  const spaces = useUI((s) => s.data.spaces)
-  const profiles = useUI((s) => s.data.profiles)
-  const binding = routeTarget(value)
+  // A route imported from Arc can have an extra destination group.
+  // Keep the group while editing, even if a temporary choice is a
+  // plain Space. Its members always come from the live workspace.
+  const [original] = useState(() => extraGroup(value))
+  const group = extraGroup(value) ?? original
   return (
     <Choice label={label} value={value} onChange={choose}>
       <optgroup label="Open in Space">
         <option value="current">Most Recent Space</option>
-        {spaces.map((space) => (
+        {options.spaces.map(({ entry: space, label }) => (
           <option value={space.id} key={space.id}>
-            {(textIcon(space.icon) + ' ' + space.name).trim()}
+            {(textIcon(space.icon) + ' ' + label).trim()}
           </option>
         ))}
       </optgroup>
       <hr />
       <option value="little">Little Arc</option>
-      {binding.profileId && (
-        <optgroup label={binding.target === 'little' ? 'Little Arc with Profile' : 'Open in Profile'}>
-          {profileRouteOptions(profiles, spaces, binding.target === 'little').map((option) => (
+      {(group === 'regular' || group === 'little') && (
+        <optgroup label={group === 'little' ? 'Little Arc with Profile' : 'Open in Profile'}>
+          {options[group].map((option) => (
             <option value={option.value} key={option.value} disabled={option.disabled}>
               {option.label}
             </option>
           ))}
         </optgroup>
       )}
-      {binding.inLittleArc && (
+      {group === 'space' && (
         <optgroup label="Little Arc using the Profile in">
-          {spaces.map((space) => (
+          {options.spaces.map(({ entry: space, label }) => (
             <option value={routeChoice(space.id, true)} key={space.id}>
-              Little Arc · {space.name}
+              Little Arc · {label}
             </option>
           ))}
         </optgroup>
@@ -71,9 +95,11 @@ function Destination({
 }
 
 function AirTrafficControl() {
+  const options = useDestinations()
   const prefs = useUI((s) => s.data.settings)
   const close = useSheetClose(() => settings('Links'))
   const list = useRef<HTMLDivElement>(null)
+  const create = useRef<HTMLButtonElement>(null)
   const pending = useRef<string | null>(null)
   useLayoutEffect(() => {
     const id = pending.current
@@ -96,6 +122,19 @@ function AirTrafficControl() {
       const route = d.settings.routes.find((r) => r.id === id)
       if (route) Object.assign(route, attrs)
     })
+  const remove = (i: number, keyboard: boolean) => {
+    // Removing the focused button otherwise strands keyboard focus
+    // outside the route list. Keep the pointer's scroll position alone.
+    if (keyboard) {
+      const next = prefs.routes[i + 1] ?? prefs.routes[i - 1]
+      if (next) pending.current = next.id
+      else create.current?.focus({ preventScroll: true })
+    }
+    preference(
+      'routes',
+      prefs.routes.filter((r) => r.id !== prefs.routes[i].id),
+    )
+  }
   const move = (i: number, step: number) => {
     pending.current = prefs.routes[i].id
     patchWorkspace((d) => {
@@ -106,7 +145,7 @@ function AirTrafficControl() {
   return (
     <Sheet title="Air Traffic Control" close={close} width={508} className="traffic-sheet">
       <div className="route-header">
-        <button className="pref-button" onClick={add}>
+        <button ref={create} className="pref-button" onClick={add}>
           New Route
         </button>
         <IconButton label="Close Air Traffic Control" onClick={close}>
@@ -164,15 +203,7 @@ function AirTrafficControl() {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
                 }}
               />
-              <IconButton
-                label="Delete Route"
-                onClick={() =>
-                  preference(
-                    'routes',
-                    prefs.routes.filter((r) => r.id !== rule.id),
-                  )
-                }
-              >
+              <IconButton label="Delete Route" onClick={(event) => remove(i, event.detail === 0)}>
                 <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true">
                   <path
                     fillRule="evenodd"
@@ -192,6 +223,7 @@ function AirTrafficControl() {
                 <span>Open in</span>
               </span>
               <Destination
+                options={options}
                 label="Open in"
                 value={routeChoice(rule.target, rule.inLittleArc, rule.profileId)}
                 choose={(v) =>
@@ -204,7 +236,12 @@ function AirTrafficControl() {
       </div>
       <div className="route-default">
         <span>Default</span>
-        <Destination label="Default destination" value={defaultRoute(prefs)} choose={destination} />
+        <Destination
+          options={options}
+          label="Default destination"
+          value={defaultRoute(prefs)}
+          choose={destination}
+        />
       </div>
     </Sheet>
   )

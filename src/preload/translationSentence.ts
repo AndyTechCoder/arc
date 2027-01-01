@@ -3,15 +3,18 @@ import { allowed } from './translationDocuments'
 const wrapping = 'a,em,strong,b,i,span,u,mark,small'
 const paragraph = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,figcaption,dt,dd,caption'
 
-type Piece = { node: Text; raw: string; element?: Element }
+// A link can be both emphasized and styled. Treat a short chain of
+// single-child elements as one phrase, never a subtree of mixed content.
+const maxWrappers = 4
+type Piece = { node: Text; raw: string; wrappers: Element[] }
 export type Sentence = { block: Element; source: string; pieces: Piece[]; leadingPhrase: boolean }
 
 // Give the model context on both sides of a link or emphasized phrase.
 // Only send generated position markers. No site markup, URLs or attributes
 // enter the markup parser. Leave complex layouts to ordinary text batches.
 export function sentenceFor(node: Text, fresh: (node: Text) => boolean): Sentence | undefined {
-  const parent = node.parentElement
-  const block = parent?.matches(wrapping) ? parent.parentElement : parent
+  let block = node.parentElement
+  for (let i = 0; i < maxWrappers && block?.matches(wrapping); i++) block = block.parentElement
   if (!block || block.childNodes.length < 2 || block.childNodes.length > 11 || !block.matches(paragraph))
     return
   // A paragraph can start or end inside a link. Number phrases the
@@ -21,24 +24,27 @@ export function sentenceFor(node: Text, fresh: (node: Text) => boolean): Sentenc
   let source = ''
   for (const child of block.childNodes) {
     const index = pieces.length + (leadingPhrase ? 1 : 0)
-    let element: Element | undefined
-    if (index % 2) {
+    const wrappers: Element[] = []
+    let leaf = child
+    while (leaf.nodeType === Node.ELEMENT_NODE) {
+      const element = leaf as Element
       if (
-        child.nodeType !== Node.ELEMENT_NODE ||
-        child.childNodes.length !== 1 ||
-        !(child as Element).matches(wrapping)
+        wrappers.length >= maxWrappers ||
+        !element.matches(wrapping) ||
+        element.childNodes.length !== 1
       )
         return
-      element = child as Element
+      wrappers.push(element)
+      leaf = element.firstChild!
     }
-    const leaf = element ? child.firstChild : child
-    if (leaf?.nodeType !== Node.TEXT_NODE) return
+    const marked = wrappers.length > 0
+    if (marked !== (index % 2 === 1) || leaf.nodeType !== Node.TEXT_NODE) return
     const text = leaf as Text
     if (text.length > 1000 || !allowed(text) || !fresh(text)) return
     const raw = text.data
-    if (/[<>&\r\n]/.test(raw) || (element && (!raw.trim() || raw !== raw.trim()))) return
-    pieces.push({ node: text, raw, element })
-    source += element ? `<b id="${index}">${raw}</b>` : raw
+    if (/[<>&\r\n]/.test(raw) || (marked && (!raw.trim() || raw !== raw.trim()))) return
+    pieces.push({ node: text, raw, wrappers })
+    source += marked ? `<b id="${index}">${raw}</b>` : raw
     if (source.length > 1000) return
   }
   return { block, source: source.trim(), pieces, leadingPhrase }
@@ -48,13 +54,14 @@ export function unchanged({ block, pieces }: Sentence) {
   return (
     block.isConnected &&
     block.childNodes.length === pieces.length &&
-    pieces.every(
-      ({ node, raw, element }, i) =>
-        block.childNodes[i] === (element ?? node) &&
-        (!element || (element.childNodes.length === 1 && element.firstChild === node)) &&
-        node.data === raw &&
-        allowed(node),
-    )
+    pieces.every(({ node, raw, wrappers }, i) => {
+      let child: ChildNode | null = block.childNodes[i]
+      for (const wrapper of wrappers) {
+        if (child !== wrapper || wrapper.childNodes.length !== 1) return false
+        child = wrapper.firstChild
+      }
+      return child === node && node.data === raw && allowed(node)
+    })
   )
 }
 
