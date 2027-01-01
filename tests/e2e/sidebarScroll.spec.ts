@@ -59,7 +59,7 @@ async function journal(d: Desktop, more = 0, insideFolder = 0, scrollers?: 'Alwa
   openTab(data, d.url + 'hotels', { ...today, index: more + 1 }, 'Top 10 Hotels in Rome')
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
-  await d.launch('.', undefined, scrollers)
+  await d.launch('.', undefined, { scrollers })
   const p = d.page
   await d.ready('A postcard from Rome')
   await d.guest('document.title = "Top 10 Hotels in Rome"')

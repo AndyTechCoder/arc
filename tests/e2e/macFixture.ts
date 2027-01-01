@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { expect } from '@playwright/test'
 import type { Desktop } from './browser'
 
 // Outside app.asar, compiled only for the isolated fixture. The only
@@ -74,4 +75,39 @@ export function titleBarHits(d: Desktop, points: number[][], path = buildFixture
       },
       { path, points },
     )
+}
+
+export async function launchWithTitleZoom(d: Desktop) {
+  if (process.platform !== 'darwin') return
+  await d.shutdown()
+  await d.launch('.', undefined, { titleZoom: true })
+}
+
+// Two full double clicks check the round trip in both a screen-sized
+// window and one that starts smaller than its display.
+export async function expectTitleZoom(d: Desktop, path: string, x: number, y: number) {
+  await d.waitForWindowFocus(d.page)
+  const win = await d.app.browserWindow(d.page)
+  try {
+    const state = () => win.evaluate((w) => ({ zoomed: w.isMaximized(), bounds: w.getBounds() }))
+    const original = await state()
+    const doubleClick = async () => {
+      await expect.poll(titleBarHits(d, [[x, y]], path)).toEqual([true])
+      const posted = await d.app.evaluate(
+        (_electron, { path, x, y }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(path)
+          return req(path).titleDoubleClick(x, y) as boolean
+        },
+        { path, x, y },
+      )
+      expect(posted).toBe(true)
+    }
+    await doubleClick()
+    await expect.poll(state).toMatchObject({ zoomed: !original.zoomed })
+    expect((await state()).bounds).not.toEqual(original.bounds)
+    await doubleClick()
+    await expect.poll(state).toEqual(original)
+  } finally {
+    await win.dispose()
+  }
 }

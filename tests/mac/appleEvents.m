@@ -175,13 +175,14 @@ static napi_value setFrontIndex(napi_env env, napi_callback_info info) {
   return sendSample(env, sample);
 }
 // A nil hit in Chromium's BridgedContentView delegates window dragging and
-// double clicks to AppKit. This probe does not change the runner's desktop.
-static napi_value titleHit(napi_env env, napi_callback_info info) {
+// double clicks to the title bar. Only exercise visible, local test windows.
+static napi_value titlePoint(napi_env env, napi_callback_info info, BOOL click) {
   napi_value args[2], result;
   size_t count = 2;
   double x, y;
-  NSView *view = NSApp.keyWindow.contentView;
-  if (!view || !NSThread.isMainThread ||
+  NSWindow *win = NSThread.isMainThread ? NSApp.keyWindow : nil;
+  NSView *view = win.contentView;
+  if (!view || !win.isVisible ||
       napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
       napi_get_value_double(env, args[0], &x) != napi_ok ||
       napi_get_value_double(env, args[1], &y) != napi_ok) {
@@ -190,8 +191,36 @@ static napi_value titleHit(napi_env env, napi_callback_info info) {
   }
   NSPoint local = NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y);
   NSPoint point = [view convertPoint:local toView:view.superview];
-  napi_get_boolean(env, NSPointInRect(local, view.bounds) && [view hitTest:point] == nil, &result);
+  BOOL ready = NSPointInRect(local, view.bounds) && [view hitTest:point] == nil;
+  if (click) {
+    // The test selects Zoom only in this process's launch arguments.
+    NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+    ready = ready && !win.attachedSheet && [action isEqualToString:@"Maximize"];
+    if (ready) {
+      // AppKit tracks the press in the native title bar. The extended
+      // drag area below it also needs the release with clickCount == 2.
+      NSPoint where = [view convertPoint:local toView:nil];
+      NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+      for (NSInteger i = 0; i < 4; ++i) {
+        BOOL up = i % 2;
+        NSEvent *event = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+            location:where modifierFlags:0 timestamp:now - (3 - i) * 0.024
+            windowNumber:win.windowNumber context:nil eventNumber:i + 1
+            clickCount:i / 2 + 1 pressure:up ? 0 : 1];
+        [NSApp postEvent:event atStart:NO];
+      }
+    }
+  }
+  napi_get_boolean(env, ready, &result);
   return result;
+}
+
+static napi_value titleHit(napi_env env, napi_callback_info info) {
+  return titlePoint(env, info, NO);
+}
+
+static napi_value titleDoubleClick(napi_env env, napi_callback_info info) {
+  return titlePoint(env, info, YES);
 }
 
 // Drive the real panel on AppKit turns. In particular, never call cancel:
@@ -1359,6 +1388,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "closeInspector", fn);
   napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);
   napi_set_named_property(env, exports, "titleHit", fn);
+  napi_create_function(env, "titleDoubleClick", NAPI_AUTO_LENGTH, titleDoubleClick, NULL, &fn);
+  napi_set_named_property(env, exports, "titleDoubleClick", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);
   napi_set_named_property(env, exports, "editorClick", fn);
   napi_create_function(env, "commandFive", NAPI_AUTO_LENGTH, commandFive, NULL, &fn);

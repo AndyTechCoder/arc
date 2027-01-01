@@ -1,5 +1,5 @@
 import { test, expect, primary, type Desktop } from './browser'
-import { titleBarHits } from './macFixture'
+import { buildFixture, expectTitleZoom, launchWithTitleZoom, titleBarHits } from './macFixture'
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { applicationAction, pick } from './nativeMenu'
@@ -399,6 +399,7 @@ test('a dark toolbar follows the canvas before sampling, including on a replacem
 test('the toolbar delegates its blank strip to the system and keeps Reload and the address interactive', async ({
   desktop: d,
 }) => {
+  await launchWithTitleZoom(d)
   await d.skip()
   const p = d.page
   await d.open(d.url + 'postcard')
@@ -420,13 +421,19 @@ test('the toolbar delegates its blank strip to the system and keeps Reload and t
   expect(gap).toBeGreaterThan(button.x + button.width + 3)
   if (process.platform !== 'darwin') return
   const y = host.y + host.height / 2
-  const hits = titleBarHits(d, [
-    [31, 24],
-    [54, 24],
-    [gap, 5],
-    [gap, y],
-    [button.x + button.width / 2, y],
-    [host.x + host.width / 2, y],
-  ])
+  const path = buildFixture(d)
+  const hits = titleBarHits(
+    d,
+    [
+      [31, 24],
+      [54, 24],
+      [gap, 5],
+      [gap, y],
+      [button.x + button.width / 2, y],
+      [host.x + host.width / 2, y],
+    ],
+    path,
+  )
   await expect.poll(hits).toEqual([true, true, true, true, false, false])
+  await expectTitleZoom(d, path, gap, y)
 })

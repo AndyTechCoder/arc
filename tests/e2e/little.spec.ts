@@ -1,5 +1,5 @@
 import { test, expect, primary, mod, type Desktop } from './browser'
-import { titleBarHits } from './macFixture'
+import { buildFixture, expectTitleZoom, launchWithTitleZoom, titleBarHits } from './macFixture'
 import { applicationAction, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
 
@@ -488,6 +488,7 @@ test('View Source in Little Arc opens a regular tab in its own Space and leaves 
 test('Little Arc keeps the top strip and spaces between its controls in the title bar', async ({
   desktop: d,
 }) => {
+  await launchWithTitleZoom(d)
   await launch(d)
   const p = d.page
   const bar = p.locator('.little-toolbar')
@@ -501,22 +502,29 @@ test('Little Arc keeps the top strip and spaces between its controls in the titl
   expect(pill.y).toBe(8)
   expect(open.y).toBe(8)
   if (process.platform !== 'darwin') return
-  const hits = titleBarHits(d, [
-    [pill.x + 82, 5],
-    [open.x + 14, 5],
-    [pill.x + 82, 41],
-    [open.x - 4, 23],
-    [28, 23],
-    [50, 23],
-    [17, 23],
-    [39, 23],
-    [61, 23],
-    [pill.x + 82, 23],
-    [open.x + 14, 23],
-  ])
+  const path = buildFixture(d)
+  const hits = titleBarHits(
+    d,
+    [
+      [pill.x + 82, 5],
+      [open.x + 14, 5],
+      [pill.x + 82, 41],
+      [open.x - 4, 23],
+      [28, 23],
+      [50, 23],
+      [17, 23],
+      [39, 23],
+      [61, 23],
+      [pill.x + 82, 23],
+      [open.x + 14, 23],
+    ],
+    path,
+  )
   await expect
     .poll(hits)
     .toEqual([true, true, true, true, true, true, false, false, false, false, false])
+  await expectTitleZoom(d, path, pill.x + 82, 5)
+  await expectTitleZoom(d, path, pill.x + 82, 41)
 })
 
 test('Little Arc closes its address editor on a second Location shortcut, keeping the document', async ({

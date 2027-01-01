@@ -50,7 +50,11 @@ export class Desktop {
     private readonly firstLaunchDefaults = false,
     private readonly boostWindow = false,
   ) {}
-  async launch(entry = '.', notificationBus?: string, scrollers?: 'Always' | 'WhenScrolling') {
+  async launch(
+    entry = '.',
+    notificationBus?: string,
+    { scrollers, titleZoom }: { scrollers?: 'Always' | 'WhenScrolling'; titleZoom?: boolean } = {},
+  ) {
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
       chromiumSandbox: true,
@@ -60,6 +64,7 @@ export class Desktop {
         // device-metrics override alone can retain a one-point paint grid.
         ...(process.env.ARC_TEST_RETINA === '1' ? ['--force-device-scale-factor=2'] : []),
         ...(scrollers && process.platform === 'darwin' ? ['-AppleShowScrollBars', scrollers] : []),
+        ...(titleZoom && process.platform === 'darwin' ? ['-AppleActionOnDoubleClick', 'Maximize'] : []),
         ...(this.mapSecureFixture
           ? [
               '--host-resolver-rules=MAP timetable.test 127.0.0.1, MAP openwrt 127.0.0.1, MAP xn--bcher-kva 127.0.0.1',
