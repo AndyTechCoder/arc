@@ -7016,6 +7016,25 @@ test('Switch previews Mac shortcut states and keeps the chosen keys and removals
   )
   expect((await d.snapshot()).settings.sidebarHintSeen).toBe(true)
   await d.snap(info.outputPath('switch-sidebar-key.png'))
+  // Item 3 kept its original key but carried an explicit Use Both choice.
+  // Verify that the imported priority beats the new Prefer Websites default.
+  await d.page.keyboard.press(mod + '+Shift+u')
+  await expect.poll(hidden).toBe(false)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`window.siteKeys=[]
+    addEventListener('keydown', e => {
+      if(e.code==='Digit3' || e.code==='KeyU'){
+        e.preventDefault()
+        window.siteKeys.push(e.code)
+      }
+    }, true)
+    true`)
+  await d.guestKey('3', [primary])
+  await expect(p.getByRole('status').filter({ hasText: 'again to Go to Sidebar Item 3' })).toBeVisible()
+  await d.guestKey('U', [primary, 'shift'])
+  await expect.poll(hidden).toBe(true)
+  expect(await d.guest('window.siteKeys')).toEqual(['Digit3'])
   expect(await readFile(file, 'utf8')).toBe(source)
 })
 

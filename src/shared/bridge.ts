@@ -954,7 +954,14 @@ export interface Events {
   scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'
   swipe: { direction: 'left' | 'right'; x: number; y: number }
   focus: boolean
-  pageKey: { guestId: number; cmd: string; stroke: string; handled: boolean; released?: boolean }
+  pageKey: {
+    guestId: number
+    cmd: string
+    stroke: string
+    handled: boolean
+    released?: boolean
+    offerId?: number
+  }
   stayedOnPage: { id: number; pageId: ID; url: string; title: string }
   webviewEntered: undefined
   linkPoint: { id: number; x: number; y: number }

@@ -290,13 +290,48 @@ function alternate(command: string, key?: string) {
 export function commandForBinding(id: string) {
   return id.startsWith('alternate:') ? id.slice('alternate:'.length) : id
 }
+// Keep the defaults in one place. A saved per-binding priority (including
+// an imported one) is consulted before this table in both the editor and
+// the guest key handler. The arrow alternates double as text navigation.
+const sharedWithPage = new Set([
+  'escape',
+  'sidebar',
+  'toolbar',
+  'split',
+  'removePane',
+  'devtools',
+  'inspect',
+  'pin',
+  'print',
+  'source',
+  'joinMeeting',
+  'devMode',
+  'reveal',
+])
+const pageFirst = new Set([
+  'settings',
+  'nextSpace',
+  'previousSpace',
+  'blank',
+  'console',
+  'library',
+  'clearToday',
+  'history',
+  'captureFull',
+  'portrait',
+  'alternate:back',
+  'alternate:forward',
+])
 export function defaultPriorityFor(id: string, mac: boolean) {
-  if (id === 'split' || id === 'sidebar' || id === 'escape') return 'both'
-  if (id === 'settings') return 'web'
-  if (id.startsWith('space:') || id === 'captureFull' || id === 'portrait') return 'web'
-  return (mac && id === 'fullscreen') || id === 'alternate:back' || id === 'alternate:forward'
-    ? 'web'
-    : 'browser'
+  if (sharedWithPage.has(id)) return 'both'
+  if (
+    pageFirst.has(id) ||
+    id.startsWith('space:') ||
+    id.startsWith('index:') ||
+    (mac && id === 'fullscreen')
+  )
+    return 'web'
+  return 'browser'
 }
 
 export const shortcutActions = [

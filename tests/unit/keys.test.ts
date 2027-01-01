@@ -308,3 +308,43 @@ test('Shortcuts shows an exact Escape key above ordered title matches, and under
   assert.ok(filter('rsc').some((item) => item.title.includes('Research')))
   assert.ok(!findShortcuts(rows, {}, 'hide', false).some((item) => item.id === 'hideArc'))
 })
+
+test('the Mac shortcut catalog uses the measured Arc priorities before any override', () => {
+  for (const id of [
+    'sidebar',
+    'toolbar',
+    'split',
+    'removePane',
+    'devtools',
+    'inspect',
+    'pin',
+    'print',
+    'source',
+    'joinMeeting',
+    'devMode',
+    'reveal',
+  ])
+    assert.equal(defaultPriorityFor(id, true), 'both', id)
+  for (const id of [
+    'nextSpace',
+    'previousSpace',
+    'settings',
+    'blank',
+    'console',
+    'library',
+    'clearToday',
+    'history',
+    'fullscreen',
+    'alternate:back',
+    'alternate:forward',
+  ])
+    assert.equal(defaultPriorityFor(id, true), 'web', id)
+  for (let n = 1; n <= 9; n++) {
+    assert.equal(defaultPriorityFor('index:' + n, true), 'web')
+    assert.equal(defaultPriorityFor('space:' + n, true), 'web')
+  }
+  for (const id of ['quote', 'newTab', 'close', 'back', 'forward']) {
+    assert.equal(defaultPriorityFor(id, true), 'browser', id)
+  }
+  assert.equal(defaultPriorityFor('fullscreen', false), 'browser')
+})

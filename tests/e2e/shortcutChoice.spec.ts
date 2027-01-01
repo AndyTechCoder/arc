@@ -240,3 +240,104 @@ for (const priority of ['web', 'browser'] as const) {
     expect(await d.guest('Number(localStorage.getItem("escapes"))')).toBe(priority === 'web' ? 3 : 0)
   })
 }
+
+test('Arc priority defaults give sites the numbered items and History and share Print and Pin', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const prompt = p.getByRole('status').filter({ hasText: 'Edit the shortcut' })
+  await d.guest(`window.keys = []
+    addEventListener('keydown', event => {
+      if (!['KeyY', 'Digit1', 'KeyP', 'KeyD'].includes(event.code)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      window.keys.push(event.code)
+    }, true)
+    true`)
+  await d.guestKey('Y', [primary])
+  await d.guestKey('1', [primary])
+  await expect.poll(() => d.guest('window.keys')).toEqual(['KeyY', 'Digit1'])
+  await expect(prompt).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  await d.guestKey('P', [primary])
+  await expect(prompt).toContainText('again to Print')
+  await d.guestKey('D', [primary])
+  await expect(prompt).toContainText('again to Pin/Unpin Tab')
+  await expect(p.locator('.pinned .side-row.current')).toHaveCount(0)
+  await d.snap(info.outputPath('shortcut-pin-choice.png'))
+  await d.guestKey('D', [primary])
+  await expect(p.locator('.pinned .side-row.current')).toContainText('Hotel de Russie')
+  await expect(prompt).toHaveCount(0)
+  expect(await d.guest('window.keys')).toEqual(['KeyY', 'Digit1', 'KeyP', 'KeyD'])
+})
+
+test('a late site answer can retire only its own Use Both prompt, even on the same shortcut', async ({
+  desktop: d,
+}) => {
+  await start(d, 'both')
+  const p = d.page
+  const app = p.locator('.app')
+  const prompt = p.getByRole('status').filter({ hasText: 'Edit the shortcut' })
+  const win = await d.app.browserWindow(p)
+  const guestId = await p
+    .locator('.page-frame.active webview')
+    .evaluate((node) => (node as Electron.WebviewTag).getWebContentsId())
+  const seen = await p.evaluateHandle(() => {
+    const offers: number[] = []
+    const answers: number[] = []
+    const off = window.arc.on('pageKey', ({ offerId, handled }) => {
+      if (offerId !== undefined) (handled ? offers : answers).push(offerId)
+    })
+    return { offers, answers, off }
+  })
+  // Hold back one question to the page. The real key still reaches it.
+  // Release the corresponding notice at a precise point in the shell
+  // instead of relying on either renderer winning a scheduling race.
+  async function offer() {
+    await d.app.evaluate(({ webContents }, id) => {
+      const guest = webContents.fromId(id)!
+      const send = guest.send.bind(guest)
+      guest.send = (name, ...args) => {
+        if (name !== 'arc:page-key') return send(name, ...args)
+        guest.send = send
+      }
+    }, guestId)
+    await d.guestKey('S', [primary])
+    await expect(prompt).toBeVisible()
+    const id = await seen.evaluate(({ offers }) => offers.at(-1))
+    expect(id).toBeGreaterThan(0)
+    return id!
+  }
+  async function reply(offerId: number) {
+    await win.evaluate((w, key) => w.webContents.send('arc:notice:pageKey', key), {
+      guestId,
+      offerId,
+      stroke: 'Mod+S',
+      cmd: 'sidebar',
+      handled: false,
+    })
+    await expect.poll(() => seen.evaluate(({ answers }) => answers.at(-1))).toBe(offerId)
+  }
+  try {
+    const first = await offer()
+    await d.guestKey('S', [primary])
+    await expect(app).toHaveClass(/sidebar-hidden/)
+    await expect(prompt).toHaveCount(0)
+    const second = await offer()
+    expect(second).not.toBe(first)
+    await reply(first)
+    await expect(prompt).toContainText('again to Show Sidebar')
+    await expect(app).toHaveClass(/sidebar-hidden/)
+    await reply(second)
+    await expect(prompt).toHaveCount(0)
+    await expect(app).not.toHaveClass(/sidebar-hidden/)
+    expect(await d.guest('window.presses')).toBe(2)
+  } finally {
+    await seen.evaluate(({ off }) => off())
+    await seen.dispose()
+    await win.dispose()
+  }
+})

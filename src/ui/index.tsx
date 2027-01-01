@@ -406,12 +406,15 @@ async function start() {
       return
     execute(id)
   })
-  on('pageKey', ({ guestId, cmd, stroke, handled, released }) => {
+  on('pageKey', ({ guestId, cmd, stroke, handled, released, offerId }) => {
     const s = get()
     const { page } = current(s)
     if (modal() || !page || s.awake[page.id]?.guestId !== guestId || s.intro || s.shortcutRecording)
       return
     if (!handled) {
+      // A second press, dismissal or another shortcut may already have
+      // settled the offer while the first key was still on the page.
+      if (offerId !== undefined && (s.toast?.retry?.offerId !== offerId || s.toast.leaving)) return
       if (s.toast?.retry && !(cmd === 'escape' && s.toast.retry.exitFullscreen))
         update((d) => {
           d.toast = undefined
@@ -442,7 +445,7 @@ async function start() {
       'Edit the shortcut',
       'settings:Shortcuts/' + cmd,
       undefined,
-      { pageId: page.id, stroke },
+      { pageId: page.id, stroke, offerId },
     )
   })
   on('muteTabs', ({ profileId, mute }) => {

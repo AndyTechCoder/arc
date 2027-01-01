@@ -28,7 +28,13 @@ export function pageShortcuts(
   let token = 0
   const pending = new Map<
     number,
-    { timer: NodeJS.Timeout; finish: (handled: boolean) => void; modifier?: string; released?: boolean }
+    {
+      timer: NodeJS.Timeout
+      offer?: NodeJS.Timeout
+      finish: (handled: boolean) => void
+      modifier?: string
+      released?: boolean
+    }
   >()
   // A fast tap can end while the site is still deciding whether to
   // consume the key. Remember only a pending switcher's own modifier.
@@ -40,7 +46,10 @@ export function pageShortcuts(
       pending.get(id)?.finish(handled)
   })
   const reset = () => {
-    for (const { timer } of pending.values()) clearTimeout(timer)
+    for (const { timer, offer } of pending.values()) {
+      clearTimeout(timer)
+      clearTimeout(offer)
+    }
     pending.clear()
   }
   whenMoved(guest, (next) => {
@@ -74,20 +83,42 @@ export function pageShortcuts(
       guest.setIgnoreMenuShortcuts(true)
       if (held) return
       const id = ++token
+      const active = () =>
+        !guest.isDestroyed() && !ctx.window.isDestroyed() && ctx.window.isFocused() && info()?.active
+      // A slow site shouldn't hold back the second press. Keep listening
+      // for its answer until the usual cutoff, but tie that answer to the
+      // original prompt. Exit has a different confirmation in Peek.
+      let offered = false
+      const offer =
+        priority === 'both' && !escape
+          ? setTimeout(() => {
+              if (id !== token || !active()) return
+              offered = true
+              send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled: true, offerId: id })
+            }, 200)
+          : undefined
       const finish = (handled: boolean) => {
         const test = pending.get(id)
         if (!test) return
         clearTimeout(test.timer)
+        clearTimeout(test.offer)
         pending.delete(id)
-        if (guest.isDestroyed() || !ctx.window.isFocused() || !info()?.active) return
-        if (handled && priority === 'web') return
-        send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled, released: test.released })
+        if (!active()) return
+        if (handled && (priority === 'web' || offered || (!escape && id !== token))) return
+        send(ctx, 'pageKey', {
+          guestId: guest.id,
+          cmd,
+          stroke,
+          handled,
+          released: test.released,
+          offerId: offered ? id : undefined,
+        })
       }
       const modifier =
         cmd === 'switcher' || cmd === 'reverseSwitcher'
           ? switcherModifier(stroke, process.platform === 'darwin')
           : undefined
-      pending.set(id, { timer: setTimeout(() => finish(true), pageKeyTimeout), finish, modifier })
+      pending.set(id, { timer: setTimeout(() => finish(true), pageKeyTimeout), offer, finish, modifier })
       guest.send('arc:page-key', {
         token: id,
         code: input.code,

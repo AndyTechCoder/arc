@@ -271,7 +271,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     fullscreenPage?: ID
     performanceProfile?: ID
     fullscreenWindow?: string
-    retry?: { pageId: ID; stroke: string; exitFullscreen?: boolean }
+    retry?: { pageId: ID; stroke: string; exitFullscreen?: boolean; offerId?: number }
     sequence: number
     leaving?: boolean
     swiped?: boolean
@@ -1267,7 +1267,7 @@ export function toast(
   label?: string,
   action?: string | (() => void),
   shareURL?: string,
-  retry?: { pageId: ID; stroke: string },
+  retry?: { pageId: ID; stroke: string; offerId?: number },
 ) {
   showToast({ message, action, label, shareURL, retry })
 }
