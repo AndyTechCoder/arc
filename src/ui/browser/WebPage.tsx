@@ -128,6 +128,19 @@ function sidebarAddress(id: ID, url: string) {
   return address && extension && extensionPage(extension, URL.parse(url)) ? address : url
 }
 
+// Joint history can grow when a child navigates or a script pushes
+// another entry with the very same address.
+function syncHistoryButtons(view: Electron.WebviewTag, id: ID) {
+  const state = get().awake[id]
+  const back = view.canGoBack()
+  const forward = view.canGoForward()
+  if (!state || (state.back === back && state.forward === forward)) return
+  change(id, (runtime) => {
+    runtime.back = back
+    runtime.forward = forward
+  })
+}
+
 function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameDocument = false) {
   const url = sidebarAddress(id, target)
   if (!documentURL(url) || get().awake[id]?.elsewhere) return
@@ -135,7 +148,13 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
   // A state rewrite can change the Back stack without visiting a new
   // address. Keep the controls in sync, but avoid incrementing History or
   // reranking suggestions every time a page saves its scroll position.
-  const stateOnly = sameDocument && hasDocument && !pendingVisit && pageById(get(), id)?.url === url
+  const previous = sameDocument && hasDocument && !pendingVisit ? pageById(get(), id) : undefined
+  const stateOnly = previous?.url === url
+  const title = view.getTitle()
+  if (stateOnly && title && previous.title === title && !resuming && !get().awake[id]?.openingTab) {
+    syncHistoryButtons(view, id)
+    return
+  }
   let routed: ReturnType<typeof routeBackgroundRedirect>
   update((s) => {
     const p = pageById(s, id)
@@ -171,11 +190,12 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
     delete runtime.resuming
     p.url = url
     p.title =
-      localFile(url)?.title ??
-      (view.getTitle() || (extensionDocumentId(url) && p.title) || displayURL(url))
+      localFile(url)?.title ?? (title || (extensionDocumentId(url) && p.title) || displayURL(url))
     runtime.back = view.canGoBack()
     runtime.forward = view.canGoForward()
-    s.status = undefined
+    // Another pane can keep the pointer over a link while this page
+    // navigates. A state-only update leaves its own link intact too.
+    if (!stateOnly && s.status?.pageId === id) s.status = undefined
   })
   if (routed) backgroundNotice(routed.id, routed.spaceId)
   if (!stateOnly) logVisit(id, !resuming, pendingVisit)
@@ -307,14 +327,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   // replace the tab address, add a main-page visit or restart loading.
   function childNavigation() {
     if (!connected()) return
-    const state = get().awake[id]
-    const back = view.canGoBack()
-    const forward = view.canGoForward()
-    if (!state || (state.back === back && state.forward === forward)) return
-    change(id, (runtime) => {
-      runtime.back = back
-      runtime.forward = forward
-    })
+    syncHistoryButtons(view, id)
   }
   view.addEventListener('did-frame-navigate', (e) => {
     if (!e.isMainFrame) childNavigation()

@@ -221,7 +221,12 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
     hovering = false
   }
   whenDestroyed(guest, forget)
-  whenMainNavigation(guest, forget)
+  whenMainNavigation(guest, ({ isSameDocument, url }) => {
+    // The pointer can still cross the same link after replaceState.
+    // Cancel speculative work without losing its screen position.
+    if (isSameDocument && url === guest.getURL()) preload.cancel()
+    else forget()
+  })
   whenMoved(guest, forget)
   guest.on('before-input-event', preload.cancel)
   guest.on('update-target-url', (_, url) => {

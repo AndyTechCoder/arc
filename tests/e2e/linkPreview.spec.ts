@@ -339,6 +339,7 @@ test('the preview avoids the pointer even while moving within one link at the bo
     })
     .toBe(10)
   await d.snap(info.outputPath('link-avoid.png'))
+  await d.guest("history.replaceState({draft:1}, '', location.href);true")
   await pointer(d, '#end')
   await expect.poll(async () => (await pill.boundingBox())!.x).toBe(page.x + 10)
   await pointer(d, '#link')
@@ -433,4 +434,61 @@ test('a middle click on a page link opens one background tab without leaving the
   await expect(d.page.locator('.page-frame.peek')).toHaveCount(0)
   await d.page.locator('[data-item="' + added[0] + '"]').click()
   await d.ready('Italian Gardens')
+})
+
+test('a site saving its scroll state under the pointer keeps the link preview and modifier hint', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const address = 'https://example.org/next'
+  await d.guest('document.querySelector("#link").href=' + JSON.stringify(address))
+  const id = await pointer(d, '#link')
+  const pill = d.page.locator('.status-pill')
+  await expect(pill).toHaveText('example.org/next')
+  await d.page.locator(selected + ' webview').evaluate(async (el) => {
+    const view = el as Electron.WebviewTag
+    const saved = new Promise<void>((resolve) => {
+      let left = 20
+      function changed() {
+        if (--left) return
+        view.removeEventListener('did-navigate-in-page', changed)
+        resolve()
+      }
+      view.addEventListener('did-navigate-in-page', changed)
+    })
+    await view.executeJavaScript("for(let i=0;i<20;i++)history.replaceState({i},'',location.href);true")
+    await saved
+  })
+  await hold(d, id, 'Shift', ['shift'])
+  await expect(pill).toHaveText('Open ' + address + ' in Peek')
+  await hold(d, id, 'Shift', [], true)
+  await pointer(d, 'h1')
+  await expect(pill).toHaveCount(0)
+})
+
+test('links stay visible when the other split changes address or opens a document', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const address = new URL(d.url).host
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  const inactive = '.page-frame.visible.split:not(.active)'
+  const id = await pointer(d, '#new', inactive)
+  const pill = d.page.locator(inactive + ' .status-pill')
+  await expect(pill).toHaveText(address + '/elsewhere')
+  await d.guest("history.pushState({}, '', '#new'); true")
+  await expect(d.page.getByRole('button', { name: 'Back', exact: true }).first()).toBeEnabled()
+  await d.guest("location.assign('/postcard'); true")
+  await d.ready('A postcard from Rome')
+  await hold(d, id, 'Shift', ['shift'])
+  // IP literals keep their compact label even with Shift down.
+  await expect(pill).toHaveText(address + '/elsewhere')
+  await hold(d, id, 'Shift', [], true)
+  await pointer(d, 'h1', inactive)
+  await expect(pill).toHaveCount(0)
 })
