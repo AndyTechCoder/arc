@@ -5730,3 +5730,9 @@ The [two-document check](../tests/e2e/credits.spec.ts) leaves a selection on Ack
 In a split, moving to a Settings control with the keyboard now changes the page that receives Find. Switching in the other direction with **Switch to next Split View** previously changed the active border but could leave a site’s text field taking keys. A live site and a built-in page occupy separate native views. When the built-in pane takes over, keyboard focus goes to the browser’s view without hiding the site, reloading it or replacing the selection.
 
 The [split checks](../tests/e2e/webToolbar.spec.ts) scroll a site, move to the Settings toolbar, search each side and type into both. They verify the native keyboard target and the text on each side, including replacing just the selected letters on return. A [pair of built-in documents](../tests/e2e/credits.spec.ts) also checks switching by command in each direction.
+
+### 0.226.0 · Checking extension shortcuts after Switch
+
+[Examples of shifted and non-US extension keys](https://github.com/crabrowser/cra/issues/3229) now exercise both [Mac Preferences import](../tests/unit/arcSwitch.test.ts) and [the running extension](../tests/e2e/extensionManager.spec.ts). The test listens for the command name and the active tab’s address. It checks the complete sequence so a second dispatch from the menu would also fail.
+
+On an isolated X display the cases use the US, French and Russian layouts. The second test releases Alt+2 in that disposable workspace because it normally selects Space 2 on Linux. On Mac, three fixed AppKit events carry shifted and non-US characters to the test app without changing the user’s input source.

@@ -449,6 +449,44 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
   napi_get_boolean(env, true, &result);
   return result;
 }
+static void fixtureChord(NSWindow *window, NSEventModifierFlags flags, unsigned short code,
+                         NSString *characters, NSString *unmodified) {
+  for (int i=0; i<2; i++) {
+    NSEvent *event = [NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown
+      location:NSZeroPoint modifierFlags:flags timestamp:NSProcessInfo.processInfo.systemUptime
+      windowNumber:window.windowNumber context:nil characters:characters charactersIgnoringModifiers:unmodified
+      isARepeat:NO keyCode:code];
+    [NSApp sendEvent:event];
+  }
+}
+
+// Deliver only these three fixed shortcuts to the fixture's own key window.
+// The layout cases do not change the Mac's input source.
+static napi_value extensionKey(napi_env env, napi_callback_info info) {
+  napi_value args[1], result;
+  size_t argc = 1;
+  int32_t key;
+  NSWindow *window = NSApp.keyWindow;
+  napi_get_boolean(env, false, &result);
+  if (!window || !NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_value_int32(env, args[0], &key) != napi_ok) return result;
+  switch (key) {
+    case 0:
+      fixtureChord(window, NSEventModifierFlagOption | NSEventModifierFlagShift, 18, @"⁄", @"!");
+      break;
+    case 1:
+      fixtureChord(window, NSEventModifierFlagOption, 19, @"ë", @"é");
+      break;
+    case 2:
+      fixtureChord(window, NSEventModifierFlagCommand | NSEventModifierFlagShift, 16, @"Н", @"Н");
+      break;
+    default: return result;
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 // Send one of two fixed key equivalents to this fixture's key window.
 // The characters are identical. Only the key code and NumericPad differ.
 static napi_value commandFive(napi_env env, napi_callback_info info) {
@@ -463,13 +501,7 @@ static napi_value commandFive(napi_env env, napi_callback_info info) {
     return result;
   }
   NSEventModifierFlags flags = NSEventModifierFlagCommand | (keypad ? NSEventModifierFlagNumericPad : 0);
-  for (int i=0; i<2; i++) {
-    NSEvent *event = [NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown
-      location:NSZeroPoint modifierFlags:flags timestamp:NSProcessInfo.processInfo.systemUptime
-      windowNumber:window.windowNumber context:nil characters:@"5" charactersIgnoringModifiers:@"5"
-      isARepeat:NO keyCode:keypad ? 87 : 23];
-    [NSApp sendEvent:event];
-  }
+  fixtureChord(window, flags, keypad ? 87 : 23, @"5", @"5");
   napi_get_boolean(env, true, &result);
   return result;
 }
@@ -1394,6 +1426,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "editorClick", fn);
   napi_create_function(env, "commandFive", NAPI_AUTO_LENGTH, commandFive, NULL, &fn);
   napi_set_named_property(env, exports, "commandFive", fn);
+  napi_create_function(env, "extensionKey", NAPI_AUTO_LENGTH, extensionKey, NULL, &fn);
+  napi_set_named_property(env, exports, "extensionKey", fn);
   napi_create_function(env, "editorArrow", NAPI_AUTO_LENGTH, editorArrow, NULL, &fn);
   napi_set_named_property(env, exports, "editorArrow", fn);
   return exports;
