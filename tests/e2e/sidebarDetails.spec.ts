@@ -1232,3 +1232,31 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
     }
   }
 })
+
+test('Developer Mode dashes follow the row through both width thresholds and a tab switch', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const outline = p.locator('.side-row.current .developer-outline rect:last-child')
+  const divider = p.getByRole('separator', { name: 'Resize Sidebar' })
+  for (const [width, below, above] of [
+    [225, 60, 80],
+    [361, 80, 100],
+  ]) {
+    await d.resizeSidebar(width)
+    await expect(outline).toHaveAttribute('pathLength', String(below))
+    await divider.press('ArrowRight')
+    await expect(divider).toHaveAttribute('aria-valuenow', String(width + 1))
+    await expect(outline).toHaveAttribute('pathLength', String(above))
+  }
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect(outline).toHaveAttribute('pathLength', '100')
+  await d.resizeSidebar(220)
+  await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await expect(outline).toHaveAttribute('pathLength', '60')
+  await expect(p.locator('.developer-outline')).toHaveCount(1)
+})

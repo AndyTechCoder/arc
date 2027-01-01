@@ -2,20 +2,31 @@ import { test, expect } from './browser'
 import { join } from 'node:path'
 import { systemSymbols } from '../../src/shared/systemSymbols'
 
-test('Site Control symbol comparisons on Mac', async ({ desktop: d }, info) => {
+test('Compare Site Control sizes on Mac', async ({ desktop: d }, info) => {
   test.skip(process.platform !== 'darwin')
+  test.setTimeout(89000)
   await d.skip()
+  const shapes: Record<string, number[][]> = {
+    siteShare: [
+      [0, 1],
+      [13.5, 14, 14.5],
+      [17, 17.5, 18],
+    ],
+    sitePhoto: [
+      [0, 1],
+      [18.5, 19, 19.5],
+      [14.5, 15, 15.5],
+    ],
+    siteScan: [
+      [0, 1],
+      [14, 14.5, 15],
+      [17.5, 18, 18.5],
+    ],
+    siteLock: [[1], [9, 9.5, 10], [13, 13.5, 14]],
+  }
   const page = d.page
-  for (const key of [
-    'siteShare',
-    'sitePhoto',
-    'siteScan',
-    'siteHammer',
-    'siteGear',
-    'siteLock',
-    'siteMore',
-  ] as const) {
-    const [symbol, points, , w, h] = systemSymbols[key]
+  for (const key of ['siteShare', 'sitePhoto', 'siteScan', 'siteLock'] as const) {
+    const [symbol, points] = systemSymbols[key]
     const samples = await d.app.evaluate(
       ({ nativeImage }, { path, symbol, points }) => {
         const kit = process.getBuiltinModule('node:module')!.createRequire(path)(path)
@@ -48,45 +59,55 @@ test('Site Control symbol comparisons on Mac', async ({ desktop: d }, info) => {
       { path: join(process.cwd(), 'dist', 'window.node'), symbol, points },
     )
     expect(samples).toHaveLength(160)
-    await page.evaluate(
-      async ({ w, h, samples }) => {
-        document.getElementById('sample-sheet')?.remove()
-        const root = document.createElement('div')
-        root.id = 'sample-sheet'
-        root.style.cssText =
-          'all:initial;position:fixed;inset:0;display:block;background:#000;z-index:200000'
-        await Promise.all(
-          samples.map(async (uri, i) => {
-            const icon = new Image()
-            icon.src = uri
-            await icon.decode()
-            for (const scale of [2, 1]) {
+    const [weights, widths, heights] = shapes[key]
+    const group: { a: number; w: number; h: number }[] = []
+    for (const w of widths)
+      for (const h of heights)
+        for (const weight of weights) {
+          for (let j = 0; j < 20; j++) group.push({ a: weight * 40 + j * 2, w, h })
+        }
+    const size = 44,
+      cols = 22,
+      rows = 13,
+      batch = cols * rows
+    for (let start = 0; start < group.length; start += batch) {
+      await page.evaluate(
+        async ({ checks, samples, size, cols }) => {
+          document.getElementById('sample-sheet')?.remove()
+          const root = document.createElement('div')
+          root.id = 'sample-sheet'
+          root.style.cssText =
+            'all:initial;position:fixed;inset:0;display:block;background:#000;z-index:200000'
+          await Promise.all(
+            checks.map(async ({ a, w, h }, i) => {
+              const uri = samples[a]
+              const icon = new Image()
+              icon.src = uri
+              await icon.decode()
               const mask = document.createElement('div')
-              const size = 48
-              const x = (i % 20) * size + (size - w * scale) / 2
-              const y = Math.floor(i / 20) * size + (size - h * scale) / 2
+              const x = (i % cols) * size + size / 2 - w
+              const y = Math.floor(i / cols) * size + size / 2 - h
               mask.style.cssText =
                 'all:initial;position:absolute;display:block;background:#fff;mask-size:100% 100%;mask-image:url("' +
                 uri +
                 '");'
-              mask.style.width = w * scale + 'px'
-              mask.style.height = h * scale + 'px'
-              mask.style.left = scale === 1 ? (i % 40) * 24 + (24 - w) / 2 + 'px' : x + 'px'
-              mask.style.top =
-                scale === 1 ? Math.floor(i / 40) * 24 + 384 + (24 - h) / 2 + 'px' : y + 'px'
+              mask.style.width = w * 2 + 'px'
+              mask.style.height = h * 2 + 'px'
+              mask.style.left = x + 'px'
+              mask.style.top = y + 'px'
               root.appendChild(mask)
-            }
-          }),
-        )
-        document.body.appendChild(root)
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      },
-      { w, h, samples },
-    )
-    await page.screenshot({
-      path: info.outputPath('site-symbol-' + key + '.png'),
-      clip: { x: 0, y: 0, width: 960, height: 480 },
-      scale: 'css',
-    })
+            }),
+          )
+          document.body.appendChild(root)
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        },
+        { checks: group.slice(start, start + batch), samples, size, cols },
+      )
+      await page.screenshot({
+        path: info.outputPath('site-ink-' + key + start + '.png'),
+        clip: { x: 0, y: 0, width: cols * size, height: rows * size },
+        scale: 'css',
+      })
+    }
   }
 })

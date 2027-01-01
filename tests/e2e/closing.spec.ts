@@ -38,7 +38,26 @@ test('reopening an unloaded pin restores its previous navigation before earlier 
   try{
     await d.skip()
     console.log('skip',t(),Date.now())
-    await p.locator('button.new-tab,.side-row.new-tab').first().click({noWaitAfter:true,timeout:22000})
+    const button=p.locator('button.new-tab,.side-row.new-tab').first()
+    const b=(await button.boundingBox())!
+    const h=await d.app.browserWindow(p)
+    console.log("readyNative",t(),Math.round(b.x+12),Math.round(b.y+12))
+    const timings=await h.evaluate(async(win,box)=>{
+      const x=Math.floor(box.x+12),y=Math.floor(box.y+12)
+      const wc=win.webContents
+      const times=[Date.now()]
+      wc.sendInputEvent({type:'mouseMove',x,y})
+      times.push(Date.now())
+      await new Promise(resolve=>setImmediate(resolve))
+      wc.sendInputEvent({type:'mouseDown',x,y,button:'left',clickCount:1})
+      times.push(Date.now())
+      wc.sendInputEvent({type:'mouseUp',x,y,button:'left',clickCount:1})
+      times.push(Date.now())
+      return times
+    },b)
+    await h.dispose()
+    console.log("sentNative",t(),timings)
+    await p.locator('.command input').waitFor({timeout:22000})
     console.log('clicked',t())
     await d.enter(d.url+'elsewhere')
   }finally{

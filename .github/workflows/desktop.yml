@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the first New Tab click on Apple Silicon and check the visible pin notice
+      - name: Measure the first Electron mouse event, Developer Mode and Site Control symbols
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts commandSpaces.spec.ts largeSidebar.spec.ts -g 'unloaded pin restores|the pin reset target swaps|pin notices follow|a large Space preserves two' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts commandSpaces.spec.ts sidebarDetails.spec.ts splitDrop.spec.ts siteSymbolSample.spec.ts -g 'unloaded pin restores|pin notices follow|a pinned tab marks navigation|Developer Mode dashes|the original row size|Compare Site Control sizes' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
