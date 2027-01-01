@@ -13,6 +13,7 @@ import {
 import { applicationAction } from './nativeMenu'
 import { test, expect, mod, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
+import { newSpace } from '../../src/shared/workspace'
 
 async function choose(d: Desktop, name: string, body: unknown) {
   const file = join(d.profile, name)
@@ -337,4 +338,83 @@ test('Air Traffic Control distinguishes identically named Spaces in two Profiles
   await expect(fallback.locator('option:checked')).toHaveText('Little Arc · Inbox · Studio')
   await expect.poll(async () => (await d.snapshot()).settings.defaultLittleSpace).toBe(second.id)
   expect((await d.snapshot()).settings.routes[0].target).toBe(first.id)
+})
+
+test('Air Traffic Control keeps focus, order and imported choices in a thousand routes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const data = await d.snapshot()
+  const profileId = data.spaces[0].profileId
+  while (data.spaces.length < 64) data.spaces.push(newSpace('Group ' + data.spaces.length, profileId))
+  const lastSpace = data.spaces.at(-1)!.id
+  data.settings.routes = Array.from({ length: 1000 }, (_, i) => ({
+    id: crypto.randomUUID(),
+    match: 'contains',
+    pattern: 'rule-' + (i + 1) + '.example',
+    target: lastSpace,
+  }))
+  const imported = data.settings.routes[910]
+  imported.target = 'current'
+  imported.profileId = profileId
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const opening = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const page = await opening
+  await page.getByRole('tab', { name: 'Links' }).click()
+  await page.getByRole('button', { name: 'Air Traffic Control…' }).click()
+  const list = page.getByRole('list', { name: 'Routes' })
+  const row = (n: number) => list.locator('[aria-posinset="' + n + '"]')
+  const jump = async (n: number) => {
+    await list.evaluate((el, n) => {
+      el.scrollTop = (n - 1) * 76
+    }, n)
+    await expect(row(n).getByLabel('Route pattern')).toBeInViewport()
+  }
+  await expect(row(1)).toHaveAttribute('aria-setsize', '1000')
+  expect(await list.evaluate((el) => el.scrollHeight)).toBe(76024)
+  expect(await list.locator('option').count()).toBeLessThan(2000)
+  await jump(911)
+  const destination = row(911).getByLabel('Open in', { exact: true })
+  await expect(destination).toHaveValue('profile:' + profileId)
+  await destination.selectOption(lastSpace)
+  const field = row(911).getByLabel('Route pattern')
+  await field.fill('changes.example')
+  await jump(16)
+  await expect(field).toBeFocused()
+  await field.press('End')
+  await page.keyboard.type('/reviews')
+  await expect(field).toHaveValue('changes.example/reviews')
+  // Typing can scroll the edited rule back into view.
+  await jump(16)
+  await row(16).getByLabel('Route pattern').focus()
+  await jump(43)
+  await expect(row(911)).toHaveCount(0)
+  await jump(911)
+  await expect(destination).toHaveValue(lastSpace)
+  await destination.selectOption('profile:' + profileId)
+  await destination.focus()
+  await jump(3)
+  await page.keyboard.press('Tab')
+  const up = row(912).getByLabel('Move route up')
+  await expect(up).toBeFocused()
+  await expect(up).toBeInViewport()
+  await up.press('Enter')
+  await expect(row(911).getByLabel('Route pattern')).toHaveValue('rule-912.example')
+  await expect(row(912).getByLabel('Route pattern')).toHaveValue('changes.example/reviews')
+  await page.getByRole('button', { name: 'New Route' }).click()
+  const added = row(1001).getByLabel('Route pattern')
+  await expect(added).toBeFocused()
+  await expect(added).toBeInViewport()
+  await row(1001).getByLabel('Delete Route').press('Enter')
+  await expect(row(1000).getByLabel('Route pattern')).toBeFocused()
+  await expect
+    .poll(async () => (await d.snapshot()).settings.routes[911])
+    .toMatchObject({
+      id: imported.id,
+      pattern: 'changes.example/reviews',
+      profileId,
+    })
 })
