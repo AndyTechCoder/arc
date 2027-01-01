@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check sidebar drags and title actions inside Little Arc
+      - name: Measure large route sheets and verify keyboard navigation, icons and Switch
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test little.spec.ts windows.spec.ts sidebarScroll.spec.ts arcSwitch.spec.ts settings.spec.ts extensionFavicon.spec.ts splitDrop.spec.ts toolbarColor.spec.ts -g 'a sidebar capped|grabbing the divider|Toggle Sidebar carries|sidebar resizes past|Switch previews Mac shortcut states|dragging the Sidebar closed|Little Arc keeps the top strip|the toolbar delegates its blank strip|load an imported bookmark icon|extension favicon URL|removing the optional favicon permission|a dark two-pane row|only tab rows move' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test routeImport.spec.ts settings.spec.ts routesProbe5628.spec.ts arcSwitch.spec.ts extensionFavicon.spec.ts -g 'Air Traffic Control|direct Profile routes|Little Arc imports|routes map only|reviewing a long route file|route timings|load an imported bookmark icon|Switch restores bookmark icons offline|Switch previews Mac shortcut states' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

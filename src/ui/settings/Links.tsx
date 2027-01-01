@@ -9,7 +9,7 @@ import {
 import { littleShortcut, shortcutText } from '../../shared/commands'
 import { textIcon } from '../../shared/symbols'
 import { reviewNames } from '../../shared/reviewNames'
-import { useState, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useState, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Info, Link, Lock, X } from 'lucide-react'
 import type { Route } from '../../shared/types'
 import { uid } from '../../shared/workspace'
@@ -44,22 +44,34 @@ function extraGroup(value: string) {
   return binding.inLittleArc ? 'space' : undefined
 }
 
-function Destination({
+const changeRoute = (id: string, attrs: Partial<Route>) =>
+  patchWorkspace((d) => {
+    const route = d.settings.routes.find((r) => r.id === id)
+    if (route) Object.assign(route, attrs)
+  })
+
+// Editing a URL should not rebuild a native menu for every visible rule.
+const Destination = memo(function Destination({
+  openingGroup,
   options,
-  label,
+  ruleId,
   value,
-  choose,
 }: {
+  openingGroup?: ReturnType<typeof extraGroup>
   options: ReturnType<typeof useDestinations>
-  label: string
+  ruleId?: string
   value: string
-  choose: (v: string) => void
 }) {
   // A route imported from Arc can have an extra destination group.
   // Keep the group while editing, even if a temporary choice is a
   // plain Space. Its members always come from the live workspace.
   const [original] = useState(() => extraGroup(value))
-  const group = extraGroup(value) ?? original
+  const group = extraGroup(value) ?? openingGroup ?? original
+  const label = ruleId ? 'Open in' : 'Default destination'
+  const choose = ruleId
+    ? (v: string) =>
+        changeRoute(ruleId, { inLittleArc: undefined, profileId: undefined, ...routeTarget(v) })
+    : destination
   return (
     <Choice label={label} value={value} onChange={choose}>
       <optgroup label="Open in Space">
@@ -92,6 +104,45 @@ function Destination({
       )}
     </Choice>
   )
+})
+
+// The same 76-point step sets the distance between rules and fills
+// the gaps. Keep both ends for Tab from the header and footer, plus
+// the focused rule and its neighbours for typing after a scroll.
+const ruleHeight = 76
+function useRouteRows(routes: Route[], list: RefObject<HTMLDivElement | null>) {
+  const [focus, setFocus] = useState<string>()
+  const [top, setTop] = useState(0)
+  const [height, setHeight] = useState(327)
+  const large = routes.length > 30
+  useLayoutEffect(() => {
+    if (!large) return
+    const box = list.current!
+    const read = () => {
+      setTop(Math.floor(box.scrollTop / ruleHeight))
+      setHeight(box.clientHeight)
+    }
+    const observer = new ResizeObserver(read)
+    observer.observe(box)
+    box.addEventListener('scroll', read)
+    read()
+    return () => {
+      observer.disconnect()
+      box.removeEventListener('scroll', read)
+    }
+  }, [large, list])
+  const first = top - 4,
+    end = top + Math.ceil(height / ruleHeight) + 4
+  const editing = focus ? routes.findIndex((route) => route.id === focus) : -1
+  const rows = []
+  let next = 0
+  for (let i = 0; i < routes.length; i++) {
+    if (large && i > 0 && i < routes.length - 1 && (i < first || i >= end) && Math.abs(editing - i) > 1)
+      continue
+    rows.push({ rule: routes[i], i, gap: (i - next) * ruleHeight })
+    next = i + 1
+  }
+  return { rows, setFocus }
 }
 
 function AirTrafficControl() {
@@ -101,6 +152,18 @@ function AirTrafficControl() {
   const list = useRef<HTMLDivElement>(null)
   const create = useRef<HTMLButtonElement>(null)
   const pending = useRef<string | null>(null)
+  const { rows, setFocus } = useRouteRows(prefs.routes, list)
+  // Scrolling can unmount a menu after its user picked a plain Space.
+  // Keep the imported menu group until this sheet closes.
+  const [groups] = useState(
+    () =>
+      new Map<string, ReturnType<typeof extraGroup>>(
+        prefs.routes.map((rule) => [
+          rule.id,
+          extraGroup(routeChoice(rule.target, rule.inLittleArc, rule.profileId)),
+        ]),
+      ),
+  )
   useLayoutEffect(() => {
     const id = pending.current
     if (!id) return
@@ -117,18 +180,15 @@ function AirTrafficControl() {
       d.settings.routes.push({ id, match: 'contains', pattern: '', target: 'current' })
     })
   }
-  const change = (id: string, attrs: Partial<Route>) =>
-    patchWorkspace((d) => {
-      const route = d.settings.routes.find((r) => r.id === id)
-      if (route) Object.assign(route, attrs)
-    })
   const remove = (i: number, keyboard: boolean) => {
     // Removing the focused button otherwise strands keyboard focus
     // outside the route list. Keep the pointer's scroll position alone.
     if (keyboard) {
       const next = prefs.routes[i + 1] ?? prefs.routes[i - 1]
-      if (next) pending.current = next.id
-      else create.current?.focus({ preventScroll: true })
+      if (next) {
+        pending.current = next.id
+        setFocus(next.id)
+      } else create.current?.focus({ preventScroll: true })
     }
     preference(
       'routes',
@@ -154,12 +214,26 @@ function AirTrafficControl() {
           </SystemSymbol>
         </IconButton>
       </div>
-      <div className="route-list" ref={list}>
+      <div
+        className="route-list"
+        ref={list}
+        role={prefs.routes.length ? 'list' : undefined}
+        aria-label={prefs.routes.length ? 'Routes' : undefined}
+      >
         {!prefs.routes.length && (
           <div className="pref-none">Add a route to send matching links to a Space.</div>
         )}
-        {prefs.routes.map((rule, i) => (
-          <div key={rule.id} className="route-row" data-route={rule.id}>
+        {rows.map(({ rule, i, gap }) => (
+          <div
+            key={rule.id}
+            className="route-row"
+            data-route={rule.id}
+            role="listitem"
+            aria-posinset={i + 1}
+            aria-setsize={prefs.routes.length}
+            style={{ height: ruleHeight, marginTop: gap }}
+            onFocusCapture={() => setFocus(rule.id)}
+          >
             <div className="route-sort">
               <IconButton label="Move route up" disabled={!i} onClick={() => move(i, -1)}>
                 <ArrowUp size={12} />
@@ -184,7 +258,7 @@ function AirTrafficControl() {
               <Choice
                 label="Match type"
                 value={rule.match}
-                onChange={(v) => change(rule.id, { match: v as Route['match'] })}
+                onChange={(v) => changeRoute(rule.id, { match: v as Route['match'] })}
               >
                 <option value="equals">Is equal to</option>
                 <option value="contains">Contains</option>
@@ -198,7 +272,7 @@ function AirTrafficControl() {
                 spellCheck={false}
                 maxLength={2048}
                 placeholder="arc.net"
-                onChange={(e) => change(rule.id, { pattern: e.target.value })}
+                onChange={(e) => changeRoute(rule.id, { pattern: e.target.value })}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
                 }}
@@ -224,11 +298,9 @@ function AirTrafficControl() {
               </span>
               <Destination
                 options={options}
-                label="Open in"
+                openingGroup={groups.get(rule.id)}
+                ruleId={rule.id}
                 value={routeChoice(rule.target, rule.inLittleArc, rule.profileId)}
-                choose={(v) =>
-                  change(rule.id, { inLittleArc: undefined, profileId: undefined, ...routeTarget(v) })
-                }
               />
             </div>
           </div>
@@ -236,12 +308,7 @@ function AirTrafficControl() {
       </div>
       <div className="route-default">
         <span>Default</span>
-        <Destination
-          options={options}
-          label="Default destination"
-          value={defaultRoute(prefs)}
-          choose={destination}
-        />
+        <Destination options={options} value={defaultRoute(prefs)} />
       </div>
     </Sheet>
   )
