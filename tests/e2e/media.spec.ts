@@ -1172,7 +1172,13 @@ if (process.platform === 'darwin') {
       await expect(controls.locator('#site')).toHaveText('')
       const window = await d.app.browserWindow(controls)
       try {
-        expect(await window.evaluate((w) => [w.isVisible(), w.isFocused()])).toEqual([false, false])
+        expect(
+          await window.evaluate((w) => [
+            w.isVisible(),
+            w.isFocused(),
+            w.webContents.getBackgroundThrottling(),
+          ]),
+        ).toEqual([false, false, true])
       } finally {
         await window.dispose()
       }
@@ -1193,6 +1199,12 @@ if (process.platform === 'darwin') {
     await expect.poll(() => inPicture(d)).toBe(true)
     await expect(controls.locator('#site')).toContainText('127.0.0.1')
     await expect(controls.locator('body')).toHaveClass(/native-origin/)
+    const window = await d.app.browserWindow(controls)
+    try {
+      expect(await window.evaluate((w) => w.webContents.getBackgroundThrottling())).toBe(false)
+    } finally {
+      await window.dispose()
+    }
     await controls.getByRole('button', { name: 'Pause' }).click()
     await expect.poll(() => d.guest('movie.paused', '.page-frame.sleep webview')).toBe(true)
     await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
@@ -1218,6 +1230,29 @@ if (process.platform === 'darwin') {
     await d.guest('location.assign("/next"); true')
     await d.ready('Italian Gardens')
     await empty()
+  })
+
+  test('switching away from the browser discards unused movie controls until it returns', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    const { ready, empty } = await standbyPlayer(d)
+    const first = await ready()
+    const window = await d.app.browserWindow(d.page)
+    try {
+      await window.evaluate((w) => w.hide())
+      await empty()
+      expect(first.isClosed()).toBe(true)
+      await window.evaluate((w) => {
+        w.show()
+        w.focus()
+      })
+      const second = await ready()
+      expect(second).not.toBe(first)
+      expect(await d.guest('movie.paused')).toBe(false)
+    } finally {
+      await window.dispose()
+    }
   })
 
   test('Energy Saver releases prepared controls and leaves automatic playback available', async ({

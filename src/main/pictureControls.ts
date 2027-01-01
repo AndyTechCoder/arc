@@ -6,7 +6,7 @@ import { appKit } from './appKit'
 
 // A standby panel contains only the bundled, transparent controls. No
 // website, media, input handler or session state is supplied before use.
-function createControls(frame: Partial<Rectangle>) {
+function createControls(frame: Partial<Rectangle>, preparing = false) {
   const window = new BrowserWindow({
     ...frame,
     title: 'Picture in Picture',
@@ -29,9 +29,9 @@ function createControls(frame: Partial<Rectangle>) {
       sandbox: true,
       contextIsolation: true,
       webviewTag: false,
-      // On macOS the controls can live in the video widget while
-      // their backing BrowserWindow is ordered out.
-      backgroundThrottling: false,
+      // An unused renderer can idle like any other background page.
+      // Live controls still draw when their window is ordered out.
+      backgroundThrottling: preparing,
       partition: 'arc-picture-controls',
       preload: join(__dirname, 'picture.cjs'),
     },
@@ -107,7 +107,7 @@ export function planControls(guest: WebContents) {
         clearTimeout(standby.timer)
         standby.expiring = false
       }
-    } else if (standby.controls && info?.autoPip && (!info.visible || info.windowVideo === 'floating')) {
+    } else if (standby.controls && info?.autoPip && (!info.visible || info.windowVideo)) {
       // Background updates must not keep extending the grace period.
       if (standby.expiring) return
       standby.expiring = true
@@ -122,7 +122,7 @@ export function planControls(guest: WebContents) {
   pending.timer = setTimeout(() => {
     if (standby !== pending) return
     if (!eligible(guest)) return release()
-    pending.controls = createControls({ width: 224, height: 126 })
+    pending.controls = createControls({ width: 224, height: 126 }, true)
     pending.controls.window.once('closed', () => {
       if (standby === pending) release()
     })
@@ -134,6 +134,7 @@ export function takeControls(guest: WebContents, frame: Rectangle | undefined) {
   if (prepared && !prepared.window.isDestroyed()) {
     clearTimeout(standby?.timer)
     standby = undefined
+    prepared.window.webContents.setBackgroundThrottling(false)
     return prepared
   }
   release()

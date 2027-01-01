@@ -694,6 +694,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       !!(
         s.platform === 'darwin' &&
         s.options.mode === 'browser' &&
+        s.focused &&
         autoPip &&
         runtime?.audible &&
         media?.playing &&

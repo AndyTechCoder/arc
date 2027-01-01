@@ -96,7 +96,7 @@ test('measure video and control presentation during fast ordinary switches', asy
           ({ app }, id) => app.getAppMetrics().find((m) => m.pid === id)?.memory.workingSetSize,
           pid,
         )
-        console.log('PREPARED', i, pid, rss)
+        console.log('PREPARED', i, pid, rss,await panel()!.locator('body').getAttribute('data-cost'))
         expect(await before.evaluate((w) => [w.isVisible(), w.isFocused()])).toEqual([false, false])
       } finally {
         await before.dispose()
