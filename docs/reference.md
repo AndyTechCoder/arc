@@ -5534,3 +5534,9 @@ In Chrome for Testing 159.0.8154.107 a local frame’s initial load reported `au
 The [navigation tracker](../src/main/navigationKinds.ts) follows Chromium’s joint history index. It keeps a frame identifier and destination in memory to tell a new forward branch from a traversal when both have the same length. At a full history limit or when a new trip recreates the exact same entry, the index and address can be ambiguous. Child pages never supply a top-level visit or an address for the sidebar.
 
 Before the change, Chromium reported that it could go back after a frame used `pushState`, while the button remained disabled. The [toolbar tests](../tests/e2e/historyMenu.spec.ts) click both directions with a same-document change and a link that replaces the frame’s document. The [extension test](../tests/e2e/extensionNavigation.spec.ts) also checks the event types and the parent address after traversal.
+
+### 0.194.0 · Idle video controls when leaving the browser
+
+The hidden Mac controls can now throttle background work until the movie needs them. Switching to another app releases a spare panel. With automatic playback on app switch, the player has up to 1.2 seconds to claim it. Returning to the browser prepares fresh controls only if playback still qualifies. Once attached, the controls can draw even when their backing window sits behind the native video.
+
+[Eight Mac tests](https://github.com/AndyTechCoder/arc/actions/runs/53060230303) include hiding and reopening the browser during playback and checking throttling on both sides of attachment. In 16 alternating switches the median time to the second animation callback in the controls was 394 ms on demand and 124.5 ms prepared. The movie entered in 24 and 25 ms respectively. The eight standby processes each reported about 17 MiB of private memory in Electron and a working set of about 96 MiB. Those measurements overlap. The profile used a local movie and a single foreground tab with audio.
