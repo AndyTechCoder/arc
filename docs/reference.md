@@ -5582,3 +5582,9 @@ The [German article test](../tests/e2e/translation.spec.ts) gives the page enoug
 In a French article, switching a paragraph to `translate="no"` left it in English. A section switched out of editing mode at the same time stayed in French. The [observer](../src/preload/translationDocuments.ts) now checks those transitions, the `notranslate` class and text boxes. Changes to unrelated CSS classes skip the text walk.
 
 The [article test](../tests/e2e/translation.spec.ts) switches back and forth, including a web component and a whole-page opt-out added to the document head. It checks that the original comes back, translation resumes when permitted and both a later page edit and the reader’s **Use Original** choice survive.
+
+### 0.202.0 · Reading through emphasis and links
+
+In a French article, translating each piece of a sentence independently gave “I would like to reserve a room for Two people.” The [local translator](../src/preload/translationSentence.ts) now sends the surrounding text with numbered markers for short inline phrases. The same model produced “I would like to **book** a room for _two people_.” The number on each marker refers to a position in the sentence. The link destination and the site’s markup stay in the document.
+
+The [article checks](../tests/e2e/translation.spec.ts) verify node identity, a click listener, new paragraphs, restoration and page changes between dispatch and the model reply. The worker can omit a marker, split it in two or return phrases in a different order. The [alignment tests](../tests/unit/translationSentence.test.ts) exercise the cases that require translation of each piece individually. The browser only writes to existing text nodes.

@@ -1286,3 +1286,121 @@ test('local translation honors opt-outs and editor changes after the article app
   await d.guest('document.documentElement.translate=true;true')
   await expect.poll(text).toEqual(['A page edit', original, original])
 })
+
+test('local translation reads through emphasis and links without recreating the article', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await d.guest(`(()=>{
+    const story=window.story=document.createElement('article')
+    story.innerHTML='<p>Je voudrais <strong>réserver</strong> une chambre pour <a href="#deux">deux personnes</a>.</p>'+
+      '<h2>La <em>vie</em> est belle.</h2>'+
+      '<p>La <span translate="no">vie</span> est belle.</p>'+
+      '<p>La <span contenteditable="true">vie</span> est belle.</p>'+
+      '<p>La <code>vie</code> est belle.</p>'
+    document.body.append(story)
+    window.link=story.querySelector('a')
+    window.bold=story.querySelector('strong')
+    window.paragraph=story.firstChild
+    window.pieces=Array.from(paragraph.childNodes)
+    window.wasClicked=false
+    link.addEventListener('click',event=>{event.preventDefault();window.wasClicked=true})
+    return true
+  })()`)
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await translatedHeading(d, fixture)
+  await expect
+    .poll(() => d.guest('paragraph.textContent'))
+    .toBe('I would like to book a room for two people.')
+  expect(await d.guest('[bold.textContent,link.textContent]')).toEqual(['book', 'two people'])
+  expect(await d.guest('link.click();wasClicked')).toBe(true)
+  expect(await d.guest("story.querySelector('a')===link&&link.hash==='#deux'")).toBe(true)
+  expect(await d.guest("story.querySelector('strong')===bold")).toBe(true)
+  expect(await d.guest('pieces.every((node,i)=>paragraph.childNodes[i]===node)')).toBe(true)
+  await expect.poll(() => d.guest("story.querySelector('h2').textContent")).toBe('Life is beautiful.')
+  expect(await d.guest("story.querySelector('em').textContent")).toBe('Life')
+  expect(
+    await d.guest("Array.from(story.querySelectorAll('span,code'),node=>node.textContent)"),
+  ).toEqual(['vie', 'vie', 'vie'])
+  await d.guest(`story.insertAdjacentHTML('beforeend','<p>Il <em>ne faut pas</em> traverser le <a href="#pont">pont</a>.</p>')
+    true`)
+  await expect
+    .poll(() => d.guest('story.lastChild.textContent'))
+    .toBe('You should not cross the bridge.')
+  await d.guest("link.firstChild.data='42';true")
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect
+    .poll(() => d.guest('paragraph.textContent'))
+    .toBe('Je voudrais réserver une chambre pour 42.')
+  expect(await d.guest("story.querySelector('h2').textContent")).toBe('La vie est belle.')
+  expect(await d.guest('story.lastChild.textContent')).toBe('Il ne faut pas traverser le pont.')
+  expect(await d.guest('pieces.every((node,i)=>paragraph.childNodes[i]===node)')).toBe(true)
+})
+
+test('a late sentence result cannot replace a page edit or write through a new editor', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const p = d.page
+  const button = p.locator('.translation-available')
+  const menu = p.locator('.translate-bubble')
+  await d.guest(`(()=>{
+    const row='<p>La <a href="#destination" title="Link destination">vie</a> est belle.</p>'
+    document.body.innerHTML='<h1>La vie est belle.</h1>'+row.repeat(4)
+    window.rows=Array.from(document.querySelectorAll('p'))
+    return true
+  })()`)
+  // Pause one real job between the article scan and the language model.
+  await p.evaluate(() => {
+    const send = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, data, ...rest: unknown[]) {
+      if (data?.name === 'translate') {
+        Worker.prototype.postMessage = send
+        Object.assign(window, {
+          translationRequest: data.args[0].texts,
+          resumeTranslation: () => Reflect.apply(send, this, [data, ...rest]),
+        })
+        return
+      }
+      Reflect.apply(send, this, [data, ...rest])
+    }
+  })
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await p.waitForFunction(() => 'resumeTranslation' in window)
+  const request = await p.evaluate(
+    () => (window as Window & { translationRequest?: unknown }).translationRequest,
+  )
+  expect(request).toEqual([
+    { text: 'La vie est belle.', html: false, qualityScores: false },
+    { text: 'La <b id="1">vie</b> est belle.', html: true, qualityScores: false },
+  ])
+  await d.guest(`rows[0].querySelector('a').firstChild.data='42'
+    rows[1].contentEditable='true'
+    rows[2].translate=false
+    true`)
+  await p.evaluate(() => (window as Window & { resumeTranslation?: () => void }).resumeTranslation?.())
+  await translatedHeading(d, fixture)
+  await expect.poll(() => d.guest("rows[0].querySelector('a').textContent")).toBe('42')
+  await expect.poll(() => d.guest('rows[0].textContent')).toContain('beautiful')
+  expect(await d.guest('rows.slice(1).map(row=>row.textContent)')).toEqual([
+    'La vie est belle.',
+    'La vie est belle.',
+    'Life is beautiful.',
+  ])
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect
+    .poll(() => d.guest('rows.map(row=>row.textContent)'))
+    .toEqual(['La 42 est belle.', 'La vie est belle.', 'La vie est belle.', 'La vie est belle.'])
+})

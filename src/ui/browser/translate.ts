@@ -87,7 +87,11 @@ class Engine {
       this.worker.postMessage({ name, id, args }, transfer)
     })
   }
-  async process({ from, to }: Pick<Session, 'from' | 'to'>, lines: string[]) {
+  async process(
+    { from, to }: Pick<Session, 'from' | 'to'>,
+    lines: string[],
+    inline: readonly number[] = [],
+  ) {
     const models = translationRoute(from, to)
     if (!models.length) throw Error('Language pair unavailable')
     if (!this.loaded) {
@@ -114,7 +118,14 @@ class Engine {
       this.loaded = true
     }
     const translated = (await this.call('translate', [
-      { models, texts: lines.map((text) => ({ text, html: false, qualityScores: false })) },
+      {
+        models,
+        texts: lines.map((text, index) => ({
+          text,
+          html: inline.includes(index),
+          qualityScores: false,
+        })),
+      },
     ])) as { target: { text: string } }[]
     if (translated.length !== lines.length) throw Error('Incomplete result')
     return translated.map(({ target }) => target.text.trim())
@@ -349,7 +360,7 @@ export async function translateBatch(id: string, batch: TranslationBatch) {
   try {
     if (!batch.lines.length) throw Error('No translatable text')
     session.engine ??= engineFor(session)
-    const results = await session.engine.process(session, batch.lines)
+    const results = await session.engine.process(session, batch.lines, batch.inline)
     if (!active()) return
     session.finished = !batch.more
     session.idle = setTimeout(() => {
