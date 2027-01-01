@@ -1565,3 +1565,50 @@ test('deleting Air Traffic Control routes from the keyboard keeps the next field
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
 })
+
+test('Exit has the single Escape key in Default Shortcuts and the recorder can reset or clear it', async ({
+  desktop: d,
+}, info) => {
+  const panel = await open(d)
+  await panel.getByRole('tab', { name: 'Shortcuts' }).click()
+  const search = panel.getByRole('searchbox')
+  const record = panel.getByRole('button', { name: 'Record Exit', exact: true })
+  const glyph = mod === 'Meta' ? '⎋' : 'Escape'
+  for (const term of ['Escape', '⎋', 'esc']) {
+    await search.fill(term)
+    await expect(record).toHaveText(glyph)
+  }
+  await expect(panel.locator('.shortcut-rows h3').first()).toHaveText('Default Shortcuts')
+  const visible = panel.locator('.shortcut-rows .shortcut-name')
+  await expect(visible.first()).toHaveText('Exit')
+  expect((await visible.allTextContents()).slice(0, 8)).toEqual([
+    'Exit',
+    'Archive Tab',
+    'Enter/Exit Full Screen',
+    'Manage Spaces…',
+    'Network Inspector',
+    'New Space…',
+    'Next Space',
+    'Previous Space',
+  ])
+  expect((await visible.nth(7).boundingBox())!.y - (await visible.first().boundingBox())!.y).toBe(336)
+  await panel.screenshot({ path: info.outputPath('shortcuts-exit-filter.png') })
+  await record.click()
+  await panel.keyboard.press('Escape')
+  await expect(record).toHaveText(glyph)
+  await search.fill('Exit')
+  await panel.getByRole('button', { name: 'Exit', exact: true }).click()
+  await expect(panel.locator('.big-key')).toHaveCount(1)
+  await expect(panel.getByText('Exit the current context.', { exact: false })).toBeVisible()
+  await record.click()
+  await panel.keyboard.press(mod + '+Alt+Shift+U')
+  await expect(record).toHaveText(mod === 'Meta' ? '⌥⇧⌘U' : 'Ctrl+Alt+Shift+U')
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts.escape).toBe('Mod+Alt+Shift+U')
+  await record.click()
+  await panel.keyboard.press('Backspace')
+  await expect(record).toHaveText('---')
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts.escape).toBe('')
+  await panel.getByRole('button', { name: 'Reset Shortcut to Default', exact: true }).click()
+  await expect(record).toHaveText(glyph)
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts.escape).toBeUndefined()
+})

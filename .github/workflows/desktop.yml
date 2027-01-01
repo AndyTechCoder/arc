@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check History links, time zone and Command Bar ranking refreshes
+      - name: Check the Exit key in Peek and full screen and switching the global Little Arc key
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts extensionHistory.spec.ts historyImport.spec.ts historySearch.spec.ts -g 'Switch counts links|remaining links in the progress bar|approved extension history preserves|Stop during a large switch|most visited sites have|changes its rank|breaks close history ties|before a ranking reaches|a Command Bar ranking survives|known site order|reviewing frequent sites' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts settings.spec.ts peek.spec.ts windows.spec.ts -g 'Switch changes an existing global|Switch leaves an occupied|Switch previews Mac shortcut|Little Arc releases its system|a full-screen browser lets|Escape in Library|full-screen Escape hint|a Peek that uses Escape|a custom Exit key controls|a rebound Exit closes|Exit has the single Escape|shortcut details keep|the recorder previews held' --retries=0 --output=test-detail
       - name: Measure native window transmission on this desktop
         if: ${{ !cancelled() }}
         continue-on-error: true

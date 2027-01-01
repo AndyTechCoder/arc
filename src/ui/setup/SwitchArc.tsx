@@ -75,7 +75,7 @@ import {
   type WordSelection,
 } from '../common/WordReview'
 import { switchChanges } from '../../shared/arcPreferences'
-import { littleShortcut } from '../../shared/commands'
+import { canBindLittle, littleShortcut, shortcutText } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
 import { BlockListInvitation, ReviewBlockLists } from './ReviewBlocking'
@@ -368,17 +368,65 @@ function ProfileRow({
   )
 }
 
+function LittleKeyReview({
+  preview,
+  choice,
+  update,
+}: {
+  preview: SwitchPreview
+  choice: SwitchChoice
+  update: (value: SwitchChoice) => void
+}) {
+  const settings = useUI((s) => s.data.settings)
+  const global = choice.optional?.includes('globalLittle')
+    ? preview.optional?.values.globalLittle
+    : settings.globalLittle
+  const proposed = preview.littleKey
+  if (!global || proposed === undefined || !choice.categories.includes('shortcuts')) return null
+  const old = littleShortcut(settings.shortcuts, isMac())
+  if (proposed === old) return null
+  const eligible = canBindLittle(proposed, true) && canBindLittle(proposed, isMac())
+  const name = shortcutText(proposed, isMac())
+  const offer = choice.optional?.includes('globalLittle')
+    ? 'Use Arc’s saved shortcut'
+    : 'Use ' + name + ' for Little Arc in any app'
+  const help = proposed
+    ? 'This shortcut can’t be used in other apps. Change it in Settings → Shortcuts.'
+    : 'Arc left the shortcut unassigned. Turn off global access in Settings → Links to remove it.'
+  return (
+    <CheckBox
+      checked={eligible && choice.rebindLittle === proposed}
+      disabled={!eligible}
+      onChange={(on) => update({ ...choice, rebindLittle: on ? proposed : undefined })}
+      label={
+        <span>
+          <strong>{eligible ? offer : 'Keep the Little Arc shortcut'}</strong>
+          <small>
+            {eligible
+              ? old
+                ? 'Replaces ' + shortcutText(old, isMac()) + ' with ' + name + ' if available.'
+                : 'Applies only if the new shortcut is available.'
+              : help}
+          </small>
+        </span>
+      }
+    />
+  )
+}
+
 function AdditionalSettings({
   optional,
+  littleReview,
   choice,
   update,
 }: {
   optional: NonNullable<SwitchPreview['optional']>
+  littleReview: ReactNode
   choice: SwitchChoice
   update: (choice: SwitchChoice) => void
 }) {
   const current = useUI((s) => s.data.settings)
-  const labels = useSettingLabels(optional)
+  const labels = useSettingLabels(optional, choice.rebindLittle)
   const changes = switchChanges(current, optional.values)
   if (!changes.length) return null
   return (
@@ -389,21 +437,29 @@ function AdditionalSettings({
           const [name, help] = labels[key]
           const on = optional.values[key]
           return (
-            <CheckBox
-              key={key}
-              disabled={key === 'globalLittle' && on && !littleShortcut(current.shortcuts, isMac())}
-              checked={choice.optional?.includes(key) ?? false}
-              onChange={() => update({ ...choice, optional: change(choice.optional ?? [], key) })}
-              label={
-                <>
-                  <span>
-                    <strong>{name}</strong>
-                    {help && <small>{help}</small>}
-                  </span>
-                  <b>{on ? 'On in Arc' : 'Off in Arc'}</b>
-                </>
-              }
-            />
+            <Fragment key={key}>
+              <CheckBox
+                disabled={key === 'globalLittle' && on && !littleShortcut(current.shortcuts, isMac())}
+                checked={choice.optional?.includes(key) ?? false}
+                onChange={() =>
+                  update({
+                    ...choice,
+                    optional: change(choice.optional ?? [], key),
+                    ...(key === 'globalLittle' && { rebindLittle: undefined }),
+                  })
+                }
+                label={
+                  <>
+                    <span>
+                      <strong>{name}</strong>
+                      {help && <small>{help}</small>}
+                    </span>
+                    <b>{on ? 'On in Arc' : 'Off in Arc'}</b>
+                  </>
+                }
+              />
+              {key === 'globalLittle' && choice.optional?.includes(key) && littleReview}
+            </Fragment>
           )
         })}
       </section>
@@ -427,6 +483,7 @@ function Options({
   const selected = preview.profiles
     .filter((p) => choice.profiles.includes(p.id))
     .map((p) => ({ ...p, name: switchCopyName(p, choice), spaces: assignedSpaces(preview, choice, p) }))
+  const littleReview = <LittleKeyReview preview={preview} choice={choice} update={update} />
   const sync = preview.syncEnabled && (
     <section className="switch-card switch-list">
       <CheckBox
@@ -567,6 +624,7 @@ function Options({
                       ? { defaultSearchProfiles: [], preloadProfiles: [], pausedSearches: [] }
                       : {}),
                     ...(id === 'bookmarks' && { bookmarkBackups: undefined }),
+                    ...(id === 'shortcuts' && { rebindLittle: undefined }),
                     ...((id === 'boostScripts' || id === 'boostCSS') && { [id]: undefined }),
                     ...((id === 'navigation' || id === 'history') && { resumePins: undefined }),
                   })
@@ -763,7 +821,12 @@ function Options({
                     />
                   )
                 })}
-              {id === 'shortcuts' && <Notes items={preview.shortcuts} summary="Review shortcuts" />}
+              {id === 'shortcuts' && (
+                <>
+                  <Notes items={preview.shortcuts} summary="Review shortcuts" />
+                  {!choice.optional?.includes('globalLittle') && littleReview}
+                </>
+              )}
               {id === 'bookmarks' &&
                 choice.categories.includes(id) &&
                 backups.map((profile) => (
@@ -1034,7 +1097,12 @@ function Options({
         />
       )}
       {preview.optional && (
-        <AdditionalSettings optional={preview.optional} choice={choice} update={update} />
+        <AdditionalSettings
+          optional={preview.optional}
+          choice={choice}
+          update={update}
+          littleReview={littleReview}
+        />
       )}
       {choice.categories.includes('preferences') && (
         <Notes items={preview.settings} summary="Arc preferences to apply" />

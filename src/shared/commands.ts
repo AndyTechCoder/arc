@@ -305,7 +305,7 @@ export const shortcutActions = [
   alternate('forward', 'Mod+Right'),
   alternate('devtools', 'Mod+F12'),
   alternate('location'),
-  action('escape', 'Exit', 'Mod+Escape'),
+  action('escape', 'Exit', 'Escape'),
   minimize,
   hideArc,
   hideOthers,
@@ -372,7 +372,7 @@ const symbols: Record<string, string> = {
   Enter: '↵',
   Space: 'Space',
   Backspace: '⌫',
-  Escape: 'Esc',
+  Escape: '⎋',
 }
 export function modifierParts(parts: string[], mac: boolean) {
   if (mac)
@@ -530,19 +530,28 @@ export function menuShortcut(id: string, custom: Record<string, string>, mac: bo
   return key && bindingFor(key, custom, mac) === id ? accelerator(key, mac) : undefined
 }
 
+// A losing key in the shortcut editor must never be shown as an exit
+// route. A user can also remove Exit while keeping the fullscreen toggle.
+export function exitShortcut(custom: Record<string, string>, mac: boolean) {
+  const key = keyFor('escape', custom, mac)
+  return key && bindingFor(key, custom, mac) === 'escape' ? key : undefined
+}
+
 // A global Little Arc shortcut must also be the winning in-browser
 // assignment. A bare function key can still be used inside the browser.
+export function canBindLittle(key: string, mac: boolean) {
+  return (
+    !!key &&
+    validShortcut(key) &&
+    /^(Mod|Ctrl|Alt)\+/.test(key) &&
+    !(mac && key === 'Mod+Q') &&
+    !!accelerator(key, mac)
+  )
+}
+
 export function littleShortcut(custom: Record<string, string>, mac: boolean) {
   const key = keyFor('little', custom, mac)
-  if (
-    !key ||
-    !validShortcut(key) ||
-    !/^(Mod|Ctrl|Alt)\+/.test(key) ||
-    (mac && key === 'Mod+Q') ||
-    !menuShortcut('little', custom, mac)
-  )
-    return
-  return key
+  return canBindLittle(key, mac) && menuShortcut('little', custom, mac) ? key : undefined
 }
 
 export function shortcutConflicts(custom: Record<string, string>, mac: boolean) {

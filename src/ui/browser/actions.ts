@@ -20,6 +20,7 @@ import { openFind, findSelection, findInPage, stopFind } from './FindBar'
 import { openControl, toggleDeveloper, releaseControl } from './site'
 import {
   actionFor,
+  exitShortcut,
   keyStroke,
   keyFor,
   switcherModifier,
@@ -359,7 +360,7 @@ export function closePanel() {
   dismiss()
   focusContent()
 }
-export function escape() {
+export function escape(exit = true) {
   const s = get()
   if (s.permissions.length && !s.panel && !s.library) {
     const { page, status } = current(s)
@@ -398,7 +399,7 @@ export function escape() {
     return
   }
   if (s.library) {
-    if (s.fullscreen && !current(s).page) {
+    if (exit && s.fullscreen && !current(s).page) {
       void request('window', 'exitFullscreen')
       return
     }
@@ -415,7 +416,7 @@ export function escape() {
     return
   }
   if (s.peek && !s.mediaFullscreen) {
-    closePeek()
+    if (exit) closePeek()
     return
   }
   if (s.instant?.active && s.instant.spaceId === s.spaceId && !s.drag && !s.editing) {
@@ -432,8 +433,14 @@ export function escape() {
     return
   }
   if (s.fullscreen) {
+    const stroke = exit && exitShortcut(s.data.settings.shortcuts, isMac())
+    if (!stroke) return
     const { page } = current(s)
-    if (!page || (s.toast?.retry?.exitFullscreen && !s.toast.leaving)) {
+    const retry = s.toast?.retry
+    if (
+      !page ||
+      (retry?.exitFullscreen && retry.stroke === stroke && retry.pageId === page.id && !s.toast?.leaving)
+    ) {
       // A repeated key during the outgoing native transition must never
       // toggle the browser back into another full-screen Space.
       void request('window', 'exitFullscreen')
@@ -441,14 +448,14 @@ export function escape() {
       showToast({
         message: 'again to exit fullscreen',
         label: 'Edit the shortcut',
-        action: 'settings:Shortcuts/fullscreen',
-        retry: { pageId: page.id, stroke: 'Escape', exitFullscreen: true },
+        action: 'settings:Shortcuts/escape',
+        retry: { pageId: page.id, stroke, exitFullscreen: true },
       })
     }
     return
   }
   if (s.options.mode === 'little') {
-    closeCurrent()
+    if (exit) closeCurrent()
     return
   }
   if (s.options.mode === 'settings') {
@@ -645,8 +652,8 @@ export function execute(binding: string) {
     toggleDeveloper(page)
     return
   }
-  if (id === 'escape') {
-    if (!state.library) escape()
+  if (id === 'escape' || id === 'cancelPageUI') {
+    if (!state.library) escape(id === 'escape')
     return
   }
   if (state.options.mode === 'settings' && !id.startsWith('settings:') && id !== 'settings') {
@@ -1150,14 +1157,8 @@ export function handleKey(event: KeyboardEvent) {
   const editor =
     event.target instanceof HTMLElement &&
     (event.target.matches('input,textarea,select') || event.target.isContentEditable)
-  if (
-    event.key === 'Escape' &&
-    !event.shiftKey &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !editing
-  ) {
+  if (event.key === 'Escape' && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (editing) return
     event.preventDefault()
     if (get().fullscreen && (event.repeat || (editor && !panel && !get().library && !get().find))) return
     if (intro && !panel)
@@ -1165,7 +1166,7 @@ export function handleKey(event: KeyboardEvent) {
         s.data.onboarded = true
         s.intro = false
       })
-    else escape()
+    else escape(exitShortcut(get().data.settings.shortcuts, isMac()) === 'Escape')
     return
   }
   if (intro && panel?.kind !== 'switchArc') return

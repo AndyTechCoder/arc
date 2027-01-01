@@ -332,7 +332,7 @@ const keys = new Map(
     '+': '=',
   }),
 )
-function stroke(row: Dict) {
+function stroke(row: Dict, exit: boolean) {
   const key = string(unwrap(row.keyEquivalent))
   const flags = unwrap(row.deviceIndependentModifierFlags)
   const mask = dict(flags).rawValue ?? flags
@@ -365,6 +365,9 @@ function stroke(row: Dict) {
   ]
     .filter(Boolean)
     .join('+')
+  // Only Arc's Exit action has a plain Escape key. Other actions
+  // cannot take over the browser's cancellation key.
+  if (exit && value === 'Escape') return value
   return value !== 'Mod+Q' && validShortcut(value) ? value : undefined
 }
 
@@ -385,6 +388,7 @@ const priorityNames = { web: 'Prefer Websites', both: 'Use Both', browser: 'Pref
 function binding(
   raw: Dict,
   userOverride: boolean,
+  exit: boolean,
 ): { value?: string; preference?: keyof typeof priorityNames } | undefined {
   const row = dict(unwrap(raw.binding ?? raw))
   const state = Object.hasOwn(raw, 'state') ? raw.state : row.state
@@ -412,13 +416,13 @@ function binding(
       return
     }
     if (enumCase(state) !== 'valid') return
-    value = stroke(dict(unwrap(dict(state).valid)))
+    value = stroke(dict(unwrap(dict(state).valid)), exit)
   } else if (
     row.shortcut !== undefined ||
     row.keyEquivalent !== undefined ||
     raw.binding !== undefined
   ) {
-    value = stroke(dict(unwrap(row.shortcut ?? row)))
+    value = stroke(dict(unwrap(row.shortcut ?? row)), exit)
   } else if (preference) return { preference }
   if (!value) return
   return { value, preference }
@@ -458,7 +462,7 @@ export function readShortcuts(root: Dict) {
   }
   for (const [id, input] of unique) {
     if (!input) continue
-    const saved = binding(input, root.userOverrides !== undefined)
+    const saved = binding(input, root.userOverrides !== undefined, id === 'escape')
     if (!saved) {
       skipped++
       continue

@@ -1,4 +1,4 @@
-import { test, expect, primary } from './browser'
+import { test, expect, mod, primary } from './browser'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace } from '../../src/shared/workspace'
@@ -1234,4 +1234,52 @@ test('Peek lifts all four painted link edges at 90% page zoom', async ({ desktop
       await d.guestKey('Escape')
     }
   }
+})
+
+test('a rebound Exit closes Peek from the page or the sidebar while Escape can still cancel a field', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      { op: 'replace', path: ['settings', 'shortcuts'], value: { escape: 'Mod+Alt+Shift+U' } },
+    ])
+  })
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts.escape).toBe('Mod+Alt+Shift+U')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const card = p.locator('.page-frame.visible.peek')
+  const confirm = p.getByRole('button', { name: 'Confirm Close Peek' })
+  const open = async () => {
+    await d.guestClick('#link', ['shift'])
+    await d.ready('Italian Gardens')
+    await expect(card).toBeVisible()
+  }
+  await open()
+  await d.guest(`window.used=[];window.addEventListener('keydown',e=>{
+    if(e.key==='Escape'||e.code==='KeyU'){e.preventDefault();window.used.push(e.code)}
+  },true);true`)
+  await d.guestKey('Escape')
+  await expect.poll(() => d.guest('used')).toEqual(['Escape'])
+  await expect(confirm).toHaveCount(0)
+  await expect(card).toBeVisible()
+  await d.guestKey('U', [primary, 'alt', 'shift'])
+  await expect(confirm).toBeVisible()
+  await d.guestKey('U', [primary, 'alt', 'shift'])
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  await open()
+  await d.guestKey('L', [primary])
+  const field = p.locator('.command input')
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  await expect(field).toHaveCount(0)
+  await expect(card).toBeVisible()
+  await p.keyboard.press('Escape')
+  await expect(card).toBeVisible()
+  await p.keyboard.press(mod + '+Alt+Shift+U')
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
 })

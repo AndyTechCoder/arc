@@ -997,6 +997,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     previews: preferenceLabels(prefs.previews),
     ...(prefs.optional && { optional: prefs.optional }),
     shortcuts: keys.labels,
+    littleKey: keys.shortcuts.little,
     shortcutRemovals,
     defaults,
   }

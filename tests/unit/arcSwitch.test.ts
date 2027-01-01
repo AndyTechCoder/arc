@@ -5075,7 +5075,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
 
 test('global Little Arc import binds only at publication and rolls back a failed save', async (t) => {
   const { home, lib, store, stage } = fixture(t)
-  const calls: boolean[] = []
+  const calls: unknown[] = []
   const selected: Partial<SwitchChoice> = { categories: [], optional: ['globalLittle'] }
   const failed = stage(selected)
   const publish = store.publishSwitch
@@ -5086,21 +5086,21 @@ test('global Little Arc import binds only at publication and rolls back a failed
     () =>
       failed.tx.finish((enabled) => {
         calls.push(enabled)
-        return true
+        return (saved) => calls.push(saved ? 'enabled' : 'released')
       }),
     /Storage unavailable/,
   )
   store.publishSwitch = publish
-  assert.deepEqual(calls, [true, false])
+  assert.deepEqual(calls, [true, 'released'])
   assert.equal(store.data.settings.globalLittle, false)
   await failed.tx.cancel()
   const fresh = stage(selected)
   const report = fresh.tx.finish((enabled) => {
     calls.push(enabled)
-    return true
+    return (saved) => calls.push(saved ? 'enabled' : 'released')
   })
   assert.equal(report.counts.preferences, 1)
-  assert.deepEqual(calls, [true, false, true])
+  assert.deepEqual(calls, [true, 'released', true, 'enabled'])
   assert.equal(store.data.settings.globalLittle, true)
   assert.equal(new WorkspaceStore(home).data.settings.globalLittle, true)
   assert.equal(readReport(lib, store.data, report.id)?.id, report.id)
@@ -5110,7 +5110,7 @@ test('an unavailable global shortcut leaves local commands intact and does not l
   const { stage, store } = fixture(t)
   const source = store.data.settings.shortcuts
   const { tx } = stage({ categories: [], optional: ['globalLittle', 'tidyTitles'] })
-  const report = tx.finish(() => false)
+  const report = tx.finish(() => undefined)
   assert.equal(store.data.settings.globalLittle, false)
   assert.deepEqual(store.data.settings.shortcuts, source)
   assert.equal(store.data.settings.tidyTitles, true)
@@ -9168,4 +9168,176 @@ test('Switch ignores deleted, invalid, restricted and non-store formatter prefer
   assert.equal(plan.profiles[0].summary.counts.extensions, 1)
   assert.match(JSON.stringify(plan.preview), /Default · JSON Formatter/)
   assert.deepEqual(hash(), before)
+})
+
+function littleSwap(t: TestContext) {
+  const { root, hash, store, home, lib, read, choice } = fixture(t)
+  const shortcut = (keyEquivalent: string, deviceIndependentModifierFlags: number) => ({
+    shortcut: { deviceIndependentModifierFlags, keyEquivalent },
+    priority: 'overrideWebView',
+  })
+  writeFileSync(
+    join(root, 'StorableKeyBindings.json'),
+    JSON.stringify({
+      userOverrides: {
+        showLittleArc: shortcut('u', 0x1a0000),
+        toggleSidebar: shortcut('n', 0x180000),
+        newTab: shortcut('y', 0x1a0000),
+      },
+    }),
+  )
+  const before = hash()
+  store.data.settings.globalLittle = true
+  const plan = read()
+  assert.equal(plan.preview.littleKey, 'Mod+Alt+Shift+U')
+  const review: SwitchChoice = {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    archiveTargets: undefined,
+    categories: ['shortcuts'],
+    rebindLittle: plan.preview.littleKey,
+  }
+  const stage = (request = review) =>
+    new SwitchTransaction(home, store, lib, prepareSwitch(plan, request))
+  return { store, home, stage, plan, review, check: () => assert.deepEqual(hash(), before) }
+}
+
+test('Switch must see the exact Little Arc key again before replacing a system binding', (t) => {
+  const { store, plan, review, stage, check } = littleSwap(t)
+  for (const changes of [{ rebindLittle: 'Mod+Alt+Z' }, { categories: [] }, { rebindLittle: '' }])
+    assert.throws(() => prepareSwitch(plan, { ...review, ...changes }), /Little Arc shortcut/)
+  const tx = stage({ ...review, rebindLittle: undefined })
+  const report = tx.finish(() => assert.fail('Unexpected global reservation'))
+  assert.deepEqual(store.data.settings.shortcuts, { newTab: 'Mod+Alt+Shift+Y' })
+  assert.deepEqual(store.data.settings.priorities, { newTab: 'browser' })
+  assert.equal(report.counts.shortcuts, 1)
+  assert.ok(report.skipped.some((s) => s.includes('global shortcut')))
+  check()
+})
+
+test('an occupied global key also leaves its dependent shortcut and priority intact', (t) => {
+  const { store, home, stage, check } = littleSwap(t)
+  const report = stage().finish((enabled, keys) => {
+    assert.equal(enabled, true)
+    assert.equal(keys.little, 'Mod+Alt+Shift+U')
+    assert.equal(keys.sidebar, 'Mod+Alt+N')
+    return undefined
+  })
+  const reloaded = new WorkspaceStore(home).data.settings
+  assert.deepEqual(reloaded.shortcuts, { newTab: 'Mod+Alt+Shift+Y' })
+  assert.deepEqual(store.data.settings.priorities, { newTab: 'browser' })
+  assert.equal(reloaded.globalLittle, true)
+  assert.equal(report.counts.shortcuts, 1)
+  assert.ok(report.skipped.some((s) => s.includes('Little Arc shortcut')))
+  assert.ok(report.skipped.some((s) => s.includes('1 shortcut conflicts')))
+  check()
+})
+
+test('a saved global key swap takes effect only after publication, including retrying a failed write', async (t) => {
+  const { store, home, stage, check } = littleSwap(t)
+  const expected = { little: 'Mod+Alt+Shift+U', sidebar: 'Mod+Alt+N', newTab: 'Mod+Alt+Shift+Y' }
+  const calls: boolean[] = []
+  const reserve = (enabled: boolean, keys: Record<string, string>) => {
+    assert.equal(enabled, true)
+    assert.deepEqual(store.data.settings.shortcuts, {})
+    assert.deepEqual(keys, expected)
+    return (saved: boolean) => {
+      assert.deepEqual(store.data.settings.shortcuts, saved ? expected : {})
+      calls.push(saved)
+    }
+  }
+  const first = stage()
+  const publish = store.publishSwitch
+  store.publishSwitch = () => {
+    throw Error('Could not write')
+  }
+  assert.throws(() => first.finish(reserve), /Could not write/)
+  store.publishSwitch = publish
+  await first.cancel()
+  const report = stage().finish(reserve)
+  assert.equal(report.counts.shortcuts, 3)
+  assert.deepEqual(calls, [false, true])
+  assert.deepEqual(new WorkspaceStore(home).data.settings.shortcuts, expected)
+  assert.equal(store.data.settings.priorities.little, 'browser')
+  check()
+})
+
+test('turning off a global binding restores the local Little Arc key only after saving', (t) => {
+  const { root, read, choice, store, home, lib } = fixture(t)
+  store.data.settings.globalLittle = true
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>globalLittleBrowserHotkeyEnabled</key><false/></dict></plist>',
+  )
+  writeFileSync(
+    join(root, 'StorableKeyBindings.json'),
+    JSON.stringify({
+      userOverrides: {
+        showLittleArc: { shortcut: { deviceIndependentModifierFlags: 0x1a0000, keyEquivalent: 'u' } },
+      },
+    }),
+  )
+  const plan = read()
+  const bundle = prepareSwitch(plan, {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    archiveTargets: undefined,
+    categories: ['shortcuts'],
+    optional: ['globalLittle'],
+  })
+  const settled: boolean[] = []
+  const report = new SwitchTransaction(home, store, lib, bundle).finish((enabled, assignments) => {
+    assert.equal(enabled, false)
+    assert.equal(store.data.settings.globalLittle, true)
+    assert.equal(assignments.little, 'Mod+Alt+Shift+U')
+    return (saved) => {
+      settled.push(saved)
+      assert.equal(store.data.settings.globalLittle, false)
+    }
+  })
+  assert.deepEqual(settled, [true])
+  assert.equal(report.counts.shortcuts, 1)
+  assert.equal(report.counts.preferences, 1)
+  assert.equal(new WorkspaceStore(home).data.settings.shortcuts.little, 'Mod+Alt+Shift+U')
+})
+
+test('an in-browser collision cannot silently activate a different global shortcut', (t) => {
+  const { store, stage, review, check } = littleSwap(t)
+  store.data.settings.globalLittle = false
+  store.data.settings.shortcuts.history = 'Mod+Alt+Shift+U'
+  const report = stage({ ...review, optional: ['globalLittle'] }).finish(() =>
+    assert.fail('A different key would have been registered'),
+  )
+  assert.equal(report.counts.preferences, 0)
+  assert.equal(report.counts.shortcuts, 1)
+  assert.equal(store.data.settings.globalLittle, false)
+  assert.deepEqual(store.data.settings.shortcuts, {
+    history: 'Mod+Alt+Shift+U',
+    newTab: 'Mod+Alt+Shift+Y',
+  })
+  check()
+})
+
+test('Arc’s Exit key can keep Escape with a priority, change keys or be cleared without claiming it for other actions', () => {
+  const saved = (identifier: string, keyEquivalent: string, deviceIndependentModifierFlags: number) => ({
+    action: { identifier },
+    state: { valid: { _0: { keyEquivalent, deviceIndependentModifierFlags } } },
+    priority: 'promptAfterConsumedByWebView',
+  })
+  const original = readShortcuts({
+    userOverrides: [saved('exit', '\x1b', 0), saved('newTab', '\x1b', 0)],
+  })
+  assert.equal(original.skipped, 1)
+  assert.deepEqual(original.shortcuts, {})
+  assert.deepEqual(original.priorities, { escape: 'both' })
+  const changed = readShortcuts({ userOverrides: [saved('exit', '\x1b', 0x100000)] })
+  assert.equal(changed.skipped, 0)
+  assert.deepEqual(changed.shortcuts, { escape: 'Mod+Escape' })
+  assert.match(changed.labels[0], /Exit — ⌘⎋/)
+  const cleared = readShortcuts({
+    userOverrides: [{ action: { identifier: 'exit' }, state: { unset: {} } }],
+  })
+  assert.deepEqual(cleared.shortcuts, { escape: '' })
 })

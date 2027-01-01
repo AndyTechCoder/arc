@@ -20,7 +20,7 @@ import { runScriptAction } from './browser/scripting'
 import { createRoot } from 'react-dom/client'
 import { localFile } from '../shared/localFile'
 import type { Position } from '../shared/types'
-import { shortcutIndex } from '../shared/commands'
+import { exitShortcut, shortcutIndex, shortcutText } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { protectedHere } from './browser/protectedTabs'
 import { pagesToSleep } from '../shared/pageRetention'
@@ -60,6 +60,7 @@ import {
   canCopyFromBar,
   get,
   init,
+  isMac,
   request,
   subscribe,
   toast,
@@ -392,7 +393,7 @@ async function start() {
   )
   on('command', (id) => {
     if (modal()) {
-      if (id === 'escape' || id === 'closeWindow')
+      if (id === 'escape' || id === 'cancelPageUI' || id === 'closeWindow')
         document.querySelector<HTMLDialogElement>('dialog.dialog-sheet:modal')?.requestClose()
       return
     }
@@ -961,8 +962,12 @@ async function start() {
     update((s) => {
       s.fullscreen = active
     })
-    if (active && remind && !get().mediaFullscreen && !get().intro)
-      showToast({ message: 'To exit full screen, press Escape.', fullscreenWindow: true })
+    if (active && remind && !get().mediaFullscreen && !get().intro) {
+      const key = exitShortcut(get().data.settings.shortcuts, isMac())
+      if (!key) return
+      const name = key === 'Escape' ? 'Escape' : shortcutText(key, isMac())
+      showToast({ message: 'To exit full screen, press ' + name + '.', fullscreenWindow: key })
+    }
   })
   on('playerEntered', ({ guestId, priorFullscreen }) => {
     const { page, status } = current()

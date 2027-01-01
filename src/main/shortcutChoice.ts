@@ -65,8 +65,8 @@ export function pageShortcuts(
     const priority =
       arrows || editing
         ? 'web'
-        : escape && (options?.peekPage || (stroke === 'Escape' && browserFullScreen(ctx)))
-          ? 'both'
+        : escape && (options?.peekPage || browserFullScreen(ctx))
+          ? (ctx.store.data.settings.priorities.escape ?? 'both')
           : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
             ? 'browser'
             : (ctx.store.data.settings.priorities[cmd] ??
@@ -102,7 +102,7 @@ export function pageShortcuts(
       } satisfies PageKeyProbe)
       return
     }
-    if (!escape || force) event.preventDefault()
+    if (!escape || force || stroke !== 'Escape') event.preventDefault()
     if (!held) {
       if (force) send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled: false })
       else send(ctx, 'command', cmd)

@@ -245,6 +245,7 @@ export function serveIPC(
   main: (spaceId?: string, incoming?: 'tab') => WindowContext,
   updateMenu: () => void,
   registerLittle: (value: boolean) => boolean,
+  reserveLittle: import('./littleShortcut').ReserveLittle,
   syncLittleShortcut: () => void,
   applyAppearance: (value: import('../shared/types').Appearance) => void,
   showUpdates: () => void,
@@ -278,7 +279,7 @@ export function serveIPC(
           updateMenu()
         },
         open,
-        registerLittle,
+        reserveLittle,
       ),
     sidebarSync: syncRequest,
     sheetAnswer: answerSheet,

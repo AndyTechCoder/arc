@@ -721,6 +721,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
         mainBrowser,
         updateMenu,
         registerLittle,
+        littleKey.reserve,
         syncLittleShortcut,
         applyAppearance,
         showUpdates,

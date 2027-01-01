@@ -249,3 +249,60 @@ test('New Folder is unassigned on Mac until set, and can be replaced, cleared or
   assert.equal(bindingFor(stroke, { newSpace: stroke }, true), 'newSpace')
   assert.equal(bindingFor('Mod+Shift+N', {}, true), 'incognito')
 })
+
+test('Exit starts on plain Escape and its hints follow the winning shortcut', async () => {
+  const { exitShortcut } = await import('../../src/shared/commands')
+  const { matches } = await import('../../src/ui/settings/shortcutCatalog')
+  const exit = shortcutActions.find((a) => a.id === 'escape')!
+  assert.equal(shortcutText('Escape', true), '⎋')
+  assert.equal(shortcutText('Mod+Escape', true), '⌘⎋')
+  for (const mac of [true, false]) {
+    assert.equal(keyFor('escape', {}, mac), 'Escape')
+    assert.equal(actionFor('Escape', {}, mac), 'escape')
+    assert.equal(actionFor('Mod+Escape', {}, mac), undefined)
+    for (const query of ['esc', '⎋', 'Escape']) assert.equal(matches(exit, 'Escape', query, mac), true)
+    assert.equal(matches(exit, 'Mod+Alt+Shift+U', 'esc', mac), false)
+    const custom = { escape: 'Mod+Alt+Shift+U' }
+    assert.equal(actionFor('Escape', custom, mac), undefined)
+    assert.equal(exitShortcut(custom, mac), custom.escape)
+    assert.equal(actionFor(custom.escape, custom, mac), 'escape')
+    assert.equal(exitShortcut({ escape: '' }, mac), undefined)
+    assert.equal(exitShortcut({ history: custom.escape, ...custom }, mac), undefined)
+  }
+})
+
+test('Shortcuts shows an exact Escape key above ordered title matches, and understands the other menu names', async () => {
+  const { findShortcuts, shortcutCatalog } = await import('../../src/ui/settings/shortcutCatalog')
+  const rows = shortcutCatalog([{ name: 'Research' }])
+  const filter = (query: string) => findShortcuts(rows, {}, query, true).filter((item) => !item.more)
+  const expected = [
+    'Exit',
+    'Archive Tab',
+    'Enter/Exit Full Screen',
+    'Manage Spaces…',
+    'Network Inspector',
+    'New Space…',
+    'Next Space',
+    'Previous Space',
+  ]
+  assert.deepEqual(
+    filter('Esc')
+      .slice(0, 8)
+      .map((c) => c.title),
+    expected,
+  )
+  assert.deepEqual(
+    filter('command e').map((c) => c.id),
+    ['openExtensions'],
+  )
+  assert.deepEqual(
+    filter('⌘e').map((c) => c.id),
+    ['openExtensions'],
+  )
+  assert.equal(filter('nwki')[0].title, 'Network Inspector')
+  assert.equal(filter('toggle network panel')[0].title, 'Network Inspector')
+  assert.equal(filter('Open in Another Space')[0].title, 'Show Little Arc “Open In” Menu')
+  assert.equal(filter('Open In')[0].id, 'moveTo')
+  assert.ok(filter('rsc').some((item) => item.title.includes('Research')))
+  assert.ok(!findShortcuts(rows, {}, 'hide', false).some((item) => item.id === 'hideArc'))
+})

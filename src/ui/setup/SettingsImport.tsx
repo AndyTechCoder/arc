@@ -10,8 +10,8 @@ import {
 import { dismiss, get, isMac, notifyError, request, toast, useUI } from '../store'
 import { CheckBox, Modal } from '../common/Controls'
 
-export function useSettingLabels(preview: Omit<ArcSettingsPreview, 'ticket'>) {
-  const key = useUI((s) => littleShortcut(s.data.settings.shortcuts, isMac()))
+export function useSettingLabels(preview: Omit<ArcSettingsPreview, 'ticket'>, reviewedKey?: string) {
+  const key = useUI((s) => reviewedKey || littleShortcut(s.data.settings.shortcuts, isMac()))
   const labels: Record<ArcSwitch, [string, string?]> = {
     peek: ['Peek at links to other sites', 'From Favorites and Pinned Tabs'],
     shiftPeek: [

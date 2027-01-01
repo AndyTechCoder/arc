@@ -1,4 +1,10 @@
-import { commandForBinding, shortcutActions, shortcutText, type Command } from '../../shared/commands'
+import {
+  commandForBinding,
+  keyFor,
+  shortcutActions,
+  shortcutText,
+  type Command,
+} from '../../shared/commands'
 import type { Preferences } from '../../shared/types'
 
 // Keep the actions from the shortcut editor together. Commands added by
@@ -38,7 +44,7 @@ const descriptions: Record<string, string> = {
   minimize: 'Minimizes the current window.',
   pasteMatch: 'Pastes the selected text and matches the current text styling.',
   findReplace: 'Finds text on a page with the option to replace it.',
-  escape: 'Exit the current context, such as a Peek window or full screen.',
+  escape: 'Exit the current context. Such as closing a Peek window or exiting fullscreen.',
   find: 'Opens a search box to find words on the current page.',
   reveal: 'Reveals the current tab in your Sidebar.',
   forceReload: 'Refreshes the page and clears any local caching.',
@@ -143,6 +149,8 @@ export function shortcutCatalog(spaces: { name: string }[]): ShortcutAction[] {
   return shortcutActions
     .map((action) => {
       const { id, title } = action
+      if (id === 'network') return { ...action, title: 'Network Inspector', aliases: title }
+      if (id === 'moveTo') return { ...action, title: 'Show Little Arc “Open In” Menu', aliases: title }
       if (id.startsWith('space:')) {
         const name = spaces[Number(id.slice(6)) - 1]?.name
         if (name) return { ...action, title: 'Go to “' + name + '”', detail: name, aliases: title }
@@ -163,6 +171,8 @@ export function conflictMessage(key: string, names: string[]) {
 // Search in spoken names, physical keys, and the visible symbols, including
 // modifier orders that differ between a Mac menu and a key-down event.
 const keyNames: Record<string, string> = {
+  esc: 'escape',
+  '⎋': 'escape',
   cmd: 'command',
   '⌘': 'command',
   ctrl: 'control',
@@ -181,7 +191,7 @@ const keyNames: Record<string, string> = {
 function tokens(s: string) {
   return s
     .toLowerCase()
-    .replace(/([⌘⌃⌥⇧↵⇥←→↑↓])/g, ' $1 ')
+    .replace(/([⌘⌃⌥⇧↵⇥←→↑↓⎋])/g, ' $1 ')
     .split(/[+\s]+/)
     .filter(Boolean)
     .map((t) => keyNames[t] ?? t)
@@ -200,4 +210,39 @@ export function matches(c: Command, shortcut: string, query: string, mac: boolea
   const combo = tokens(shortcut.replace('Mod', mac ? 'command' : 'control'))
   if (keys === combo) return true
   return !keys.includes(' ') && keys.length > 1 && combo.split(' ').includes(keys)
+}
+
+// Shortcuts shows key and word matches first. A short sequence of
+// letters can also find a title across words, e.g. “esc” in Next Space.
+// Keep this second pass out of modifier combinations and searches for
+// physical keys, where unrelated actions would make the results noisy.
+export function findShortcuts(
+  catalog: ShortcutAction[],
+  custom: Record<string, string>,
+  query: string,
+  mac: boolean,
+) {
+  const found: ShortcutAction[] = []
+  const related: ShortcutAction[] = []
+  const term = query.trim().toLowerCase()
+  const letters =
+    /^\p{L}{3,}$/u.test(term) && !/^(?:cmd|command|ctrl|control|alt|option|shift)$/.test(term)
+  function ordered(title: string) {
+    const name = title.toLowerCase()
+    let position = -1
+    for (const char of term) {
+      position = name.indexOf(char, position + 1)
+      if (position === -1) return false
+    }
+    return true
+  }
+  for (const item of catalog) {
+    if (!mac && (item.id === 'hideArc' || item.id === 'hideOthers')) continue
+    if (matches(item, keyFor(item.id, custom, mac), term, mac)) found.push(item)
+    // Arc lists Archive Tab amongst the matches for “esc”. Also look
+    // under the name for what ⌘W does with multiple tabs selected.
+    else if (letters && (ordered(item.title) || (item.id === 'close' && ordered('Close Selected Tabs'))))
+      related.push(item)
+  }
+  return found.concat(related)
 }

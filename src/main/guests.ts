@@ -320,7 +320,13 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       send(ctx, 'shortcutPress', input.key)
     const key = keyStroke(input, mac, ctx.store.data.settings.shortcuts)
     guest.setIgnoreMenuShortcuts(false)
-    const cmd = key === 'Escape' ? 'escape' : bindingFor(key, ctx.store.data.settings.shortcuts, mac)
+    const cmd = bindingFor(key, ctx.store.data.settings.shortcuts, mac)
+    // Rebinding Exit leaves Escape available to the page and Chromium.
+    // The browser can still dismiss a panel, find bar or video overlay.
+    if (!cmd && key === 'Escape') {
+      if (!input.isAutoRepeat) send(ctx, 'command', 'cancelPageUI')
+      return
+    }
     if (cmd === 'findReplace') return
     if (cmd === 'hideArc' || cmd === 'hideOthers' || cmd === 'minimize') {
       event.preventDefault()

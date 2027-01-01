@@ -5,7 +5,8 @@ import { pageFormats } from '../../shared/pageFormats'
 import type { SwitchReport } from '../../shared/arcSwitch'
 import type { ImportedVisit, VisitReferral } from '../../shared/historyImport'
 import { availableSettings } from '../maxPolicy'
-import { combine, isStarter, type StagedSwitch } from './prepare'
+import type { ReserveLittle } from '../littleShortcut'
+import { assignSwitchKeys, combine, isStarter, type StagedSwitch } from './prepare'
 import { SwitchError } from './files'
 import { navigationSnapshot } from '../navigation'
 import { localPNG } from './extras'
@@ -116,7 +117,7 @@ export class SwitchTransaction {
     writeFileSync(join(dir, id + '.png'), bytes, { mode: 0o600, flag: 'wx' })
     this.assets.add(id)
   }
-  finish(registerLittle?: (enabled: boolean) => boolean) {
+  finish(reserveLittle?: ReserveLittle) {
     if (!this.active) throw new Error('Switch was closed.')
     const { store, library, bundle } = this
     const { report, choices, actions, downloads, navigation } = bundle
@@ -225,7 +226,12 @@ export class SwitchTransaction {
         )
     }
     const revision = store.revision
-    const next = combine(store.data, { ...bundle, settings: availableSettings(bundle.settings) })
+    // Defer all shortcut swaps until we can reserve the global key.
+    const next = combine(store.data, {
+      ...bundle,
+      keys: undefined,
+      settings: availableSettings(bundle.settings),
+    })
     if (!store.flush())
       throw new SwitchError('Couldn’t save your existing sidebar. Check available disk space.')
     // The example Profile disappears on first launch. Rebind the three
@@ -245,24 +251,22 @@ export class SwitchTransaction {
     if (!backup)
       throw new SwitchError('Couldn’t save the sidebar backup. Your current sidebar is unchanged.')
     report.backup = backup
-    // A global shortcut is a machine resource, separate from the sidebar.
-    // Bind only after the backup, and undo the binding if publication fails.
-    const changed = before.settings.globalLittle !== next.settings.globalLittle
-    const registered = changed && registerLittle?.(next.settings.globalLittle)
-    if (changed && !registered) {
-      next.settings.globalLittle = before.settings.globalLittle
-      report.skipped.push('The Little Arc shortcut could not be changed. Check its key in Settings.')
-      if (report.counts.preferences) report.counts.preferences--
-    }
+    const settle = assignSwitchKeys(
+      before.settings,
+      next.settings,
+      bundle,
+      reserveLittle ?? (() => undefined),
+    )
     try {
       this.marker.report = report
       this.marker.hiddenPaths = bundle.hiddenPaths
       library.put(pending, this.marker)
       store.publishSwitch(next, revision)
     } catch (error) {
-      if (registered) registerLittle?.(before.settings.globalLittle)
+      settle?.(false)
       throw error
     }
+    settle?.(true)
     this.active = false
     try {
       rememberSwitch(library, report, bundle.hiddenPaths)

@@ -75,3 +75,46 @@ test('a failed or occupied desktop shortcut neither retains the previous key nor
     assert.equal(keys.get('Alt+J'), other)
   }
 })
+
+test('reserving a replacement leaves the old key live through cancellation, competition and rollback', () => {
+  const { keys, service, count } = desktop()
+  assert.equal(service.set(true, {}), true)
+  const initial = 'CommandOrControl+Alt+N'
+  const first = keys.get(initial)!
+  const other = () => {}
+  keys.set('Alt+J', other)
+  for (const little of ['', 'F1', 'Mod+Q', 'Alt+J', 'Alt+B', 'Alt+F18']) {
+    assert.equal(service.reserve(true, { little }), undefined)
+    assert.equal(keys.get(initial), first)
+    assert.equal(keys.get('Alt+J'), other)
+  }
+  const trial = { little: 'Mod+Alt+Shift+U' }
+  const key = 'CommandOrControl+Alt+Shift+U'
+  const abandon = service.reserve(true, trial)!
+  const pending = keys.get(key)!
+  pending()
+  assert.equal(count(), 0)
+  first()
+  assert.equal(count(), 1)
+  abandon(false)
+  abandon(true)
+  assert.equal(keys.has(key), false)
+  assert.equal(keys.get(initial), first)
+  const save = service.reserve(true, trial)!
+  const active = keys.get(key)!
+  save(true)
+  save(false)
+  assert.equal(keys.has(initial), false)
+  assert.equal(keys.get(key), active)
+  first()
+  pending()
+  assert.equal(count(), 1)
+  active()
+  assert.equal(count(), 2)
+  service.reserve(false, {})!(false)
+  assert.equal(keys.get(key), active)
+  service.reserve(false, {})!(true)
+  active()
+  assert.equal(count(), 2)
+  assert.deepEqual([...keys], [['Alt+J', other]])
+})

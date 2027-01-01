@@ -270,7 +270,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     sidebarKey?: string
     fullscreenPage?: ID
     performanceProfile?: ID
-    fullscreenWindow?: boolean
+    fullscreenWindow?: string
     retry?: { pageId: ID; stroke: string; exitFullscreen?: boolean }
     sequence: number
     leaving?: boolean

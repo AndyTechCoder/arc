@@ -126,7 +126,9 @@ export function Toast({
     if (typeof note.action === 'function') note.action()
     else execute(note.action)
   }
-  if (note.retry)
+  if (note.retry) {
+    const bare = note.retry.exitFullscreen && note.retry.stroke === 'Escape'
+    const text = shortcutText(note.retry.stroke, state.platform === 'darwin')
     return (
       <div
         ref={ref}
@@ -138,16 +140,12 @@ export function Toast({
           ((note.retry.exitFullscreen ? dark : systemDark) ? ' deep' : '') +
           exit
         }
-        aria-label={note.retry.exitFullscreen ? 'Escape again to exit fullscreen' : undefined}
+        aria-label={
+          note.retry.exitFullscreen ? (bare ? 'Escape' : text) + ' again to exit fullscreen' : undefined
+        }
         style={style}
       >
-        <kbd>
-          {note.retry.exitFullscreen ? (
-            <EscapeGlyph />
-          ) : (
-            shortcutText(note.retry.stroke, state.platform === 'darwin')
-          )}
-        </kbd>
+        <kbd>{bare ? <EscapeGlyph /> : text}</kbd>
         <span>{note.message}</span>
         <button onClick={activate}>
           {note.label}
@@ -155,6 +153,7 @@ export function Toast({
         </button>
       </div>
     )
+  }
   const standalone = (!!note.action || note.click === 'dismiss') && !note.label
   return (
     <div
@@ -188,7 +187,13 @@ export function Toast({
         </button>
       ) : reminder ? (
         <span aria-hidden>
-          To exit full screen, press <EscapeGlyph />.
+          To exit full screen, press{' '}
+          {note.fullscreenWindow && note.fullscreenWindow !== 'Escape' ? (
+            shortcutText(note.fullscreenWindow, state.platform === 'darwin')
+          ) : (
+            <EscapeGlyph />
+          )}
+          .
         </span>
       ) : (
         <span>{note.message}</span>

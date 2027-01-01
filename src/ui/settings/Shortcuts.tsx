@@ -18,7 +18,7 @@ import {
   conflictMessage,
   shortcutCatalog,
   description,
-  matches,
+  findShortcuts,
   type ShortcutAction,
 } from './shortcutCatalog'
 import { ShortcutSmile } from './ShortcutSmile'
@@ -134,11 +134,7 @@ export function Shortcuts() {
     Object.hasOwn(prefs.shortcuts, id) || Object.hasOwn(prefs.priorities, id)
   const hasOverride = !!selected && customized(selected.id)
   const hasConflict = !!selected && conflicts.has(selected.id)
-  const visible = catalog.filter(
-    (c) =>
-      (isMac() || (c.id !== 'hideArc' && c.id !== 'hideOthers')) &&
-      matches(c, keyFor(c.id, prefs.shortcuts, isMac()), filter, isMac()),
-  )
+  const visible = findShortcuts(catalog, prefs.shortcuts, filter, isMac())
   const changes = visible.filter((c) => customized(c.id))
   const actions = visible.filter((c) => !c.more && !customized(c.id))
   const others = visible.filter((c) => c.more && !customized(c.id))

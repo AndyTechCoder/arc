@@ -1,4 +1,7 @@
 import { join } from 'node:path'
+import { createWorkspace } from '../../src/shared/workspace'
+import { desktopKey } from './desktopKey'
+import { hostedMac, virtualDisplay } from './windowCapture'
 import { localDay, membership } from '../../src/shared/membership'
 import { wave } from './sound'
 import { movieFixture } from './movieFixture'
@@ -6781,6 +6784,152 @@ test('Reading List opens in the chosen Switch Profile with its original titles a
   await expect(list().getByText('Sketches')).toHaveCount(0)
   expect(await bytes()).toEqual(before)
 })
+
+test('Switch changes an existing global Little Arc key only after review and keeps it through restart', async ({
+  desktop: d,
+}, info) => {
+  test.skip(!virtualDisplay && !hostedMac, 'Use only an isolated test desktop')
+  const root = join(d.profile, 'Little Arc keys')
+  writeArcFolder(root)
+  const file = join(root, 'StorableKeyBindings.json')
+  const source = JSON.stringify({
+    userOverrides: {
+      showLittleArc: {
+        shortcut: { deviceIndependentModifierFlags: 0x1a0000, keyEquivalent: 'u' },
+        priority: 'overrideWebView',
+      },
+    },
+  })
+  await writeFile(file, source)
+  const old = createWorkspace()
+  old.settings.globalLittle = true
+  old.settings.shortcuts.little = 'Mod+Alt+Shift+Y'
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(old))
+  await d.launch()
+  const registered = () =>
+    d.app.evaluate(({ globalShortcut }) =>
+      ['Y', 'U'].map((key) => globalShortcut.isRegistered('CommandOrControl+Alt+Shift+' + key)),
+    )
+  await expect.poll(registered).toEqual([true, false])
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  const dialog = modal(d)
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const keys = dialog.getByRole('checkbox', { name: /^Keyboard shortcuts\b/ })
+  await expect(keys).toBeVisible()
+  if (!(await keys.isChecked())) await keys.click()
+  const change = dialog.getByRole('checkbox', { name: /for Little Arc in any app/ })
+  const label = mod === 'Meta' ? '⌥⇧⌘' : 'Ctrl+Alt+Shift+'
+  await expect(change).toContainText('Use ' + label + 'U')
+  await expect(change).toContainText('Replaces ' + label + 'Y')
+  await expect(change).not.toBeChecked()
+  await change.click()
+  await expect(change).toBeChecked()
+  await keys.click()
+  await expect(change).toHaveCount(0)
+  await keys.click()
+  await expect(change).not.toBeChecked()
+  await change.click()
+  await expect(change).toBeChecked()
+  await expect(change).toBeInViewport({ ratio: 1 })
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-little-key.png'))
+  expect(await registered()).toEqual([true, false])
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect.poll(registered).toEqual([false, true])
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const { settings } = await d.snapshot()
+  expect(settings.globalLittle).toBe(true)
+  expect(settings.shortcuts.little).toBe('Mod+Alt+Shift+U')
+  expect(settings.priorities.little).toBe('browser')
+  await expect.poll(registered).toEqual([false, true])
+  expect(await readFile(file, 'utf8')).toBe(source)
+  if (virtualDisplay) {
+    const win = await d.app.browserWindow(d.page)
+    try {
+      await win.evaluate((w) => w.hide())
+      const next = d.app.waitForEvent('window', { timeout: 8000 })
+      desktopKey('little')
+      await expect((await next).locator('.app.little')).toBeVisible()
+      expect(await win.evaluate((w) => w.isVisible())).toBe(false)
+    } finally {
+      await win.evaluate((w) => w.show())
+      await win.dispose()
+    }
+  }
+})
+
+test('Switch leaves an occupied Little Arc key alone when turning on its use in other apps', async ({
+  desktop: d,
+}, info) => {
+  test.skip(!virtualDisplay && !hostedMac, 'Use only an isolated test desktop')
+  const root = join(d.profile, 'Unavailable Little Arc key')
+  writeArcFolder(root)
+  await writeFile(
+    join(root, 'StorableKeyBindings.json'),
+    JSON.stringify({
+      userOverrides: {
+        showLittleArc: {
+          shortcut: { deviceIndependentModifierFlags: 0x1a0000, keyEquivalent: 'u' },
+        },
+      },
+    }),
+  )
+  const held = await d.app.evaluate(({ globalShortcut }) =>
+    globalShortcut.register('CommandOrControl+Alt+Shift+U', () => {}),
+  )
+  expect(held).toBe(true)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  const dialog = modal(d)
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const settings = dialog.getByLabel('Additional Arc settings')
+  const scope = settings.getByRole('checkbox', { name: /^Little Arc shortcut/ })
+  await expect(scope).not.toBeChecked()
+  const change = settings.getByRole('checkbox', { name: /Use Arc’s saved shortcut/ })
+  await expect(change).toHaveCount(0)
+  await scope.click()
+  await expect(change).not.toBeChecked()
+  await change.click()
+  const label = mod === 'Meta' ? '⌥⇧⌘U' : 'Ctrl+Alt+Shift+U'
+  await expect(scope).toContainText('Use ' + label + ' in any app.')
+  await scope.click()
+  await expect(change).toHaveCount(0)
+  await scope.click()
+  await expect(change).not.toBeChecked()
+  await change.click()
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-little-global.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await dialog.getByText(/^Things to check/).click()
+  await expect(dialog.getByText(/Little Arc shortcut could not be changed/)).toBeVisible()
+  const registered = await d.app.evaluate(({ globalShortcut }) => {
+    const key = 'CommandOrControl+Alt+Shift+U'
+    const result = [
+      globalShortcut.isRegistered(key),
+      globalShortcut.isRegistered('CommandOrControl+Alt+N'),
+    ]
+    globalShortcut.unregister(key)
+    return result
+  })
+  expect(registered).toEqual([true, false])
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const { settings: saved } = await d.snapshot()
+  expect(saved.globalLittle).toBe(false)
+  expect(saved.shortcuts.little).toBeUndefined()
+})
+
 test('Switch previews Mac shortcut states and keeps the chosen keys and removals through restart', async ({
   desktop: d,
 }, info) => {

@@ -39,7 +39,9 @@ import { suggestRoutes, importRoutes, type RoutePlan } from '../../shared/arcRou
 import { importInto, type ImportItem } from '../../shared/transfer'
 import { importOpeners } from '../../shared/importOpeners'
 import { chooseEngine, setSearchActive, upsertSearch, validateSearch } from '../../shared/search'
-import type { ArcDocumentLink, Download, ID, Workspace } from '../../shared/types'
+import { canBindLittle } from '../../shared/commands'
+import type { ReserveLittle } from '../littleShortcut'
+import type { ArcDocumentLink, Download, ID, Preferences, Workspace } from '../../shared/types'
 import { archiveDocuments, mergeArchive } from '../arcArchive'
 import type { ActionUsage, CommandChoice } from '../commandChoices'
 import { SwitchError } from './files'
@@ -68,6 +70,7 @@ export type StagedSwitch = {
   card?: SourcePlan['preview']['card']
   cardDate?: string
   keys?: SourcePlan['keys']
+  rebindLittle?: string
   setup: boolean
   windows: ReturnType<typeof restoreLayouts>
   blankWindows: (SwitchWindow & {
@@ -193,6 +196,13 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     throw new SwitchError('Choose a selected Profile for your Boosts.')
   if (choice.captureTarget != null && !choice.profiles.includes(choice.captureTarget))
     throw new SwitchError('Choose a selected Profile for your Captures.')
+  if (
+    choice.rebindLittle !== undefined &&
+    (!choice.categories.includes('shortcuts') ||
+      choice.rebindLittle !== plan.keys.shortcuts.little ||
+      !canBindLittle(choice.rebindLittle, true))
+  )
+    throw new SwitchError('Review the Little Arc shortcut again.')
   if (
     choice.optional !== undefined &&
     !only(choice.optional, Object.keys(plan.preview.optional?.values ?? {}))
@@ -950,6 +960,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     blankWindows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,
+    rebindLittle: choice.rebindLittle,
     card,
     cardDate,
     settings: {
@@ -995,6 +1006,59 @@ export function isStarter(data: Workspace) {
     } else if (item.name || item.pages.length !== 1 || !urls.delete(item.pages[0].url)) return false
   }
   return urls.size === 0
+}
+
+// Recompute the entire assignment from the old set on failure. A swap
+// can make a second command depend on Little Arc giving up its old key.
+function keyPlan(before: Preferences, keys: StagedSwitch['keys'], protectLittle: boolean) {
+  const values = {
+    ...before,
+    shortcuts: { ...before.shortcuts },
+    priorities: { ...before.priorities },
+  }
+  if (!keys) return { values, count: 0, conflicts: 0, protected: false }
+  const incoming = { ...keys, shortcuts: { ...keys.shortcuts }, priorities: { ...keys.priorities } }
+  const kept = protectLittle && Object.hasOwn(incoming.shortcuts, 'little')
+  if (kept) {
+    delete incoming.shortcuts.little
+    delete incoming.priorities.little
+  }
+  const count = applyShortcuts(values, incoming)
+  return { values, count, conflicts: keys.labels.length - Number(kept) - count, protected: kept }
+}
+
+export function assignSwitchKeys(
+  before: Preferences,
+  next: Preferences,
+  { keys, report, rebindLittle }: StagedSwitch,
+  reserve?: ReserveLittle,
+) {
+  const reviewed = !!rebindLittle && rebindLittle === keys?.shortcuts.little
+  const differentKey = keys?.shortcuts.little !== before.shortcuts.little
+  let plan = keyPlan(before, keys, next.globalLittle && differentKey && !reviewed)
+  const changed = before.globalLittle !== next.globalLittle
+  const moved = next.globalLittle && before.shortcuts.little !== plan.values.shortcuts.little
+  const conflict = next.globalLittle && reviewed && rebindLittle !== plan.values.shortcuts.little
+  const attempt = reserve && (moved || changed)
+  const finish = attempt && !conflict ? reserve(next.globalLittle, plan.values.shortcuts) : undefined
+  if (attempt && !finish) {
+    next.globalLittle = before.globalLittle
+    if (changed && report.counts.preferences) report.counts.preferences--
+    if (moved || before.globalLittle) plan = keyPlan(before, keys, true)
+    report.skipped.push('The Little Arc shortcut could not be changed. Check its key in Settings.')
+  } else if (plan.protected) {
+    report.skipped.push('Little Arc uses a global shortcut. Change its key in Settings.')
+  }
+  next.shortcuts = plan.values.shortcuts
+  next.priorities = plan.values.priorities
+  if (keys) report.counts.shortcuts = plan.count
+  if (plan.conflicts > 0)
+    report.skipped.push(
+      plan.conflicts === 1
+        ? '1 shortcut conflicts with an existing shortcut.'
+        : plan.conflicts + ' shortcuts conflict with existing shortcuts.',
+    )
+  return finish
 }
 
 export function combine(current: Workspace, bundle: StagedSwitch) {
@@ -1053,28 +1117,7 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
     (report.counts.previews ?? 0) +
     Object.keys(report.device ?? {}).length
   if (appliedSettings) report.counts.preferences = appliedSettings
-  if (keys) {
-    // A global action is bound separately in macOS. Leave it unchanged.
-    let expected = keys.labels.length
-    const incoming = { ...keys, shortcuts: { ...keys.shortcuts }, priorities: { ...keys.priorities } }
-    if (
-      (current.settings.globalLittle || next.settings.globalLittle) &&
-      Object.hasOwn(incoming.shortcuts, 'little')
-    ) {
-      delete incoming.shortcuts.little
-      delete incoming.priorities.little
-      expected--
-      report.skipped.push('Little Arc uses a global shortcut. Change its key in Settings.')
-    }
-    report.counts.shortcuts = applyShortcuts(next.settings, incoming)
-    const skipped = expected - report.counts.shortcuts
-    if (skipped > 0)
-      report.skipped.push(
-        skipped === 1
-          ? '1 shortcut conflicts with an existing shortcut.'
-          : skipped + ' shortcuts conflict with existing shortcuts.',
-      )
-  }
+  if (keys) assignSwitchKeys(current.settings, next.settings, bundle)
   if (routes) {
     // Match only the newly created Spaces. Earlier imports may share
     // source UUIDs and must never become new routing destinations.

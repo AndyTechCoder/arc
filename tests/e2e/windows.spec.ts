@@ -933,9 +933,10 @@ test('the full-screen Escape hint opens the shortcut and keeps the browser in it
       'aria-selected',
       'true',
     )
-    await expect(
-      settings.getByRole('button', { name: 'Enter/Exit Full Screen', exact: true }),
-    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(settings.getByRole('button', { name: 'Exit', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await closeNative(d, settings)
     await expect(p.locator('.app')).toHaveClass(/fullscreen/)
     await expect(p.locator('.exit-hint')).toHaveCount(0)
@@ -1027,4 +1028,58 @@ test('a sidebar capped by the window follows the visible divider and keeps its w
   await p.keyboard.press('ArrowLeft')
   await expect(handle).toHaveAttribute('aria-valuenow', '344')
   await win.dispose()
+})
+
+test('a custom Exit key controls both full-screen hints while plain Escape still reaches the site', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const editor = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await editor
+  await settings.getByRole('tab', { name: 'Shortcuts' }).click()
+  await settings.getByRole('searchbox').fill('Exit')
+  await settings.getByRole('button', { name: 'Record Exit', exact: true }).click()
+  await settings.keyboard.press(mod + '+Alt+Shift+U')
+  await expect.poll(async () => (await d.snapshot()).settings.shortcuts.escape).toBe('Mod+Alt+Shift+U')
+  await closeNative(d, settings)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const root = p.locator('.app')
+  const label = mod === 'Meta' ? '⌥⇧⌘U' : 'Ctrl+Alt+Shift+U'
+  const hint = p.locator('.exit-hint')
+  const exitKey = () => d.guestKey('U', [primary, 'alt', 'shift'])
+  try {
+    await d.guest(`window.escapes=0;window.consume=false
+      window.addEventListener('keydown',e=>{
+        if(e.key==='Escape')window.escapes++
+        if(e.code==='KeyU'&&window.consume)e.preventDefault()
+      },true);true`)
+    await d.setWindowFullScreen(true)
+    await expect(root).toHaveClass(/fullscreen/)
+    const entry = p.locator('.fullscreen-reminder.window-entry')
+    await expect(entry).toHaveAccessibleName('To exit full screen, press ' + label + '.')
+    await expect(entry).toContainText(label)
+    await d.guestKey('Escape')
+    await d.guestKey('Escape')
+    await expect.poll(() => d.guest('escapes')).toBe(2)
+    await expect(hint).toHaveCount(0)
+    await expect(root).toHaveClass(/fullscreen/)
+    await exitKey()
+    await expect(hint).toHaveAccessibleName(label + ' again to exit fullscreen')
+    await expect(hint.locator('kbd')).toHaveText(label)
+    await d.snap(info.outputPath('exit-custom-hint.png'))
+    await d.guest('window.consume = true;true')
+    await exitKey()
+    await expect(hint).toHaveCount(0)
+    await expect(root).toHaveClass(/fullscreen/)
+    await d.guest('window.consume = false;true')
+    await exitKey()
+    await expect(hint).toBeVisible()
+    await exitKey()
+    await expect(root).not.toHaveClass(/fullscreen/)
+  } finally {
+    await d.setWindowFullScreen(false)
+  }
 })

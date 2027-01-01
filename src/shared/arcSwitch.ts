@@ -268,6 +268,7 @@ export interface SwitchPreview {
   optional?: Omit<import('./arcPreferences').ArcSettingsPreview, 'ticket'>
   shortcuts: string[]
   shortcutRemovals: number
+  littleKey?: string
   archiveGroups: {
     index: number
     needsChoice?: true
@@ -320,6 +321,8 @@ export interface SwitchChoice {
   reviewGraphics?: boolean
   reviewCookieProfiles?: ID[]
   optional?: import('./arcPreferences').ArcSwitch[]
+  // The exact key shown to the user, never a new shortcut supplied by the UI.
+  rebindLittle?: string
   otherWindows?: boolean
   pinBookmarks?: boolean
   bookmarkBackups?: ID[]

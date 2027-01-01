@@ -132,7 +132,7 @@ class Job {
     readonly location: Location,
     private refresh: () => void,
     private open: Open,
-    private registerLittle: (enabled: boolean) => boolean,
+    private reserveLittle: import('../littleShortcut').ReserveLittle,
   ) {
     jobs.set(ctx.store, this)
     ctx.window.once('closed', this.cancel)
@@ -403,7 +403,7 @@ class Job {
         const commit = (paused: boolean) => {
           const before = store.data
           if (paused) tx.bundle.report.pausedSync = true
-          const report = tx.finish(this.registerLittle)
+          const report = tx.finish(this.reserveLittle)
           lastSource.set(store, {
             ticket: report.id,
             root: this.location.root,
@@ -528,7 +528,7 @@ export async function switchArc(
   action: SwitchRequest,
   refresh: () => void,
   open: Open,
-  registerLittle: (enabled: boolean) => boolean,
+  reserveLittle: import('../littleShortcut').ReserveLittle,
 ): Promise<SwitchResult> {
   if (ctx.options.mode !== 'browser' || ctx.shared !== ctx.store || ctx.window.isDestroyed())
     return error('Use a regular window to switch from Arc.')
@@ -599,7 +599,7 @@ export async function switchArc(
         },
         refresh,
         open,
-        registerLittle,
+        reserveLittle,
       )
       return { stage: 'chosen', ticket }
     }
