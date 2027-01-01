@@ -1,5 +1,5 @@
 import type { Locator } from 'playwright'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 
 // Use the running browser's actual CSS variables. Each of the three bands
 // has a continuous row above its circular control, as in corner-samples.swift.
@@ -102,6 +102,55 @@ test('the address and selected row each paint one continuous edge behind their c
     [7, 8, 9, 10, 12, 16, 19],
     [38, 93, 138, 174, 216, 247, 255],
     [0, 0, 21, 90, 176, 238, 255],
+  )
+})
+
+test('the return button on a pin rounds both sides until the tab is active', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const pin = d.page.locator('.side-row.tab.away')
+  const button = pin.locator('.return-pin')
+  await d.page.addStyleTag({
+    content: `
+    .app .sidebar {
+      background: black !important;
+      --active-shadow: none;
+      --hover-fill: white;
+      --active-fill: white;
+      --rgb: 0 0 0;
+    }
+    .app .sidebar .developer-outline { visibility: hidden; }
+  `,
+  })
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await button.hover()
+  await checkEdges(
+    d,
+    info.outputPath('return-pin.png'),
+    { button },
+    [7, 8, 9, 10, 12, 16, 25, 30, 35, 18],
+    [38, 93, 138, 174, 216, 247, 172, 0, 0, 252],
+    [0, 0, 21, 90, 176, 238, 118, 0, 0, 251],
+  )
+  await pin.locator('.row-title').click()
+  await expect(pin).toHaveClass(/current/)
+  await button.hover()
+  // The left corners follow the active fill with a 4.8% darkening.
+  // The last covered column is 35. The next one is solid white.
+  await checkEdges(
+    d,
+    info.outputPath('return-pin-active.png'),
+    { button },
+    [7, 8, 9, 10, 12, 16, 25, 30, 35, 36],
+    [38, 91, 134, 168, 207, 236, 243, 243, 243, 255],
+    [0, 0, 21, 88, 170, 227, 243, 243, 243, 255],
   )
 })
 

@@ -5644,3 +5644,9 @@ The French model received “Il ne faut pas” and “traverser le pont.” as s
 With the words “ne faut pas” inside a span, bold text and a link, translating the pieces separately produced “He Don't have to through the Bridge.” The [article reader](../src/preload/translationSentence.ts) now keeps up to four layers of inline styling on one phrase. The local model returns “You should not cross the bridge.” Each wrapper must still contain the same single child when the result arrives. A link with several children stays on the separate text path.
 
 [Desktop tests](../tests/e2e/translation.spec.ts) click the innermost span after translation and again after restoring French. They check that the original listener runs each time and that all elements and text nodes survive both changes. A second check turns an inner phrase into an editor while the translation is pending and verifies that the reader’s edit survives.
+
+### 0.212.0 · The two hover areas on a background pin
+
+[Arc’s pinned tab behavior](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L1853) separates the 36 pt icon from the rest of the tab. Hovering either half of a background tab hides its navigation slash. Only the icon shows “Back to Pinned URL”. The [tab check](../tests/e2e/sidebarDetails.spec.ts) follows the pointer from the icon to the title and then onto another pin.
+
+The [button](../src/ui/sidebar/sidebar.css) uses the same Core Animation corner samples as its row. The open tab keeps a straight inner edge at 36 pt with a 4.8% shade. In the [high contrast check](../tests/e2e/corners.spec.ts), the old leading corner gave 0 at column 7 at 1× and 0 at column 18 at 2×. The Mac samples give 38 and 21. The check covers both scales and both sides of the join with the title. The 90 ms fill transition follows the row and remains an estimate.

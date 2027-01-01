@@ -1111,6 +1111,7 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
     expect(await nested.boundingBox()).toMatchObject({ x: 24, width: 197, height: 36 })
     const slash = pin.locator('.pin-slash')
     await expect(slash).toHaveCSS('color', 'rgba(255, 255, 255, 0.3)')
+    await expect(slash).toHaveCSS('opacity', '1')
     expect(await slash.boundingBox()).toEqual({ x: 38, y: bounds.y + 10.5, width: 4, height: 15 })
     if (process.platform === 'darwin') {
       await expect(label).toHaveCSS('font-weight', '390')
@@ -1160,7 +1161,9 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
     expect(await pin.evaluate((row) => getComputedStyle(row, '::before').left)).toBe('30px')
     await expect(label).toHaveCSS('transform', 'none')
     await expect(subtitle).toBeHidden()
-    await expect(slash).toHaveCSS('opacity', '1')
+    // Both halves hide the navigation mark. Only the icon shifts
+    // the title and replaces the trailing control with a subtitle.
+    await expect(slash).toHaveCSS('opacity', '0')
     const button = (await pin.locator('.row-close').boundingBox())!
     const body = (await label.boundingBox())!
     expect(button.x - body.x - body.width).toBe(13)
@@ -1177,6 +1180,7 @@ test('a pinned tab marks navigation with a slash and slides its title for the re
     const childLabel = nested.locator('.row-title')
     const y = (await childLabel.boundingBox())!.y
     await nested.locator('.return-pin').hover()
+    await expect(slash).toHaveCSS('opacity', '1')
     await expect(host).toBeHidden()
     await expect(nested.locator('.pin-subtitle')).toBeVisible()
     expect((await childLabel.boundingBox())!.y).toBe(y)
