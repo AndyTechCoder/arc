@@ -9,61 +9,8 @@ async function command(d: Desktop, id: string) {
 test('reopening an unloaded pin restores its previous navigation before earlier archive entries', async ({
   desktop: d,
 }) => {
-  test.setTimeout(60_000)
-  const p = d.page
-  const started = Date.now()
-  const t = () => Date.now()-started
-  let draws = 0, top = 0, renderer = 0, main = 0, lastRenderer = 0, lastMain = 0
-  const stats:number[][]=[]
-  const pulse=setInterval(()=>{
-    if (renderer===0){
-      renderer=t()
-      void p.evaluate(()=>[Number(document.timeline.currentTime), Number(document.hidden),
-        Number(!!document.querySelector('.command input')), Number(!!document.querySelector('.side-row.new-tab'))])
-        .then(s=>{lastRenderer=t()-renderer;renderer=0;draws++;stats.push([t(),lastRenderer,...s])}).catch(()=>undefined)
-    }
-    if(!main){
-      main=t()
-      void d.app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().map(w=>Number(w.isFocused())))
-       .then(()=>{lastMain=t()-main;main=0;top++}).catch(()=>undefined)
-    }
-    if(t()>4000&&t()<15000) console.log('pending',t(),draws,top,renderer?t()-renderer:lastRenderer,main?t()-main:lastMain,stats.at(-1)?.slice(-3))
-  },700)
-  await p.evaluate(()=>{
-     const record = (e:Event)=>console.log('tickTest',Date.now(),e.type,(e.target as HTMLElement)?.classList?.[0])
-     for(const name of ['pointermove','pointerdown','mousedown','mouseup','click','focusin'])
-       window.addEventListener(name,record,true)
-  })
-  p.on('console',m=>{if(m.text().startsWith('tickTest')) console.log('Event',t(),m.text().slice(0,68))})
-  try{
-    await d.skip()
-    console.log('skip',t(),Date.now())
-    const button=p.locator('button.new-tab,.side-row.new-tab').first()
-    const b=(await button.boundingBox())!
-    const h=await d.app.browserWindow(p)
-    console.log("readyNative",t(),Math.round(b.x+12),Math.round(b.y+12))
-    const timings=await h.evaluate(async(win,box)=>{
-      const x=Math.floor(box.x+12),y=Math.floor(box.y+12)
-      const wc=win.webContents
-      const times=[Date.now()]
-      wc.sendInputEvent({type:'mouseMove',x,y})
-      times.push(Date.now())
-      await new Promise(resolve=>setImmediate(resolve))
-      wc.sendInputEvent({type:'mouseDown',x,y,button:'left',clickCount:1})
-      times.push(Date.now())
-      wc.sendInputEvent({type:'mouseUp',x,y,button:'left',clickCount:1})
-      times.push(Date.now())
-      return times
-    },b)
-    await h.dispose()
-    console.log("sentNative",t(),timings)
-    await p.locator('.command input').waitFor({timeout:22000})
-    console.log('clicked',t())
-    await d.enter(d.url+'elsewhere')
-  }finally{
-    clearInterval(pulse)
-    console.log('start sequence',t(),JSON.stringify(stats).slice(0,1010))
-  }
+  await d.skip()
+  await d.open(d.url + 'elsewhere')
   await d.ready('Around Rome')
   await d.open()
   await d.ready('Hotel de Russie')

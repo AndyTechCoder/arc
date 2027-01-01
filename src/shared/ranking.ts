@@ -2,7 +2,7 @@ import { typedLink } from './typedLink'
 import { recentSearches, siteCompletion, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
 import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
-import { firstKey, letterMask, searchFields, tabIndex } from './tabSearch'
+import { firstKey, groupByTitle, groupKey, letterMask, preparedTabs, searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
@@ -136,25 +136,6 @@ function scoreText(q: string, hay: string, words?: string[]) {
     next = at + 1
   }
   return Math.max(0, 26 - (next - start - q.length) * 2)
-}
-
-// Arc 1.177 groups repeat visits to the same named item on these hosts
-// even when its path changes (e.g. a Figma document at different nodes).
-const groupByTitle = new Set([
-  'figma.com',
-  'maps.google.com',
-  'notion.so',
-  'app.notion.com',
-  'zoom.us',
-  'opentable.com',
-  'zillow.com',
-  'github.com',
-  'app.mode.com',
-  'console.cloud.google.com',
-])
-
-function groupKey(host: string, title: string) {
-  return title && groupByTitle.has(host) ? host + '\n' + title.trim().toLowerCase() : undefined
 }
 
 function distinctPages(rows: Result[], choice?: string) {
@@ -644,7 +625,7 @@ interface TabLeaders {
 }
 
 interface TabMatches {
-  urls: string[]
+  index: ReturnType<typeof tabIndex>
   ranks: Float64Array
 }
 
@@ -652,8 +633,15 @@ interface TabMatches {
 // takes one pass over the matching links, without allocating a set of
 // the entire sidebar. Repeated addresses can have different scores.
 function markTabURLs(matches: TabMatches[], needed: Set<string>, used: Set<string>) {
-  for (const { urls, ranks } of matches) {
-    if (needed.size > 8) {
+  for (const { index, ranks } of matches) {
+    const { urls } = index
+    const positions = preparedTabs(index)?.positions
+    if (positions && needed.size <= urls.length) {
+      for (const url of needed) {
+        const at = positions.get(url)
+        if (typeof at === 'number' ? ranks[at] : at?.some((i) => ranks[i])) used.add(url)
+      }
+    } else if (needed.size > 8) {
       for (let i = 0; i < ranks.length; i++) {
         if (ranks[i] && needed.has(urls[i])) used.add(urls[i])
       }
@@ -780,7 +768,6 @@ function bestTabs(
   // those, and any change to pane eligibility, weights or a saved pick.
   const reuse =
     args.comparisons &&
-    !historyGroups.size &&
     Object.isFrozen(data) &&
     Object.isFrozen(space) &&
     tabIndex(data, space).rows.length >= 256
@@ -795,6 +782,14 @@ function bestTabs(
     previous.typed === typed &&
     previous.phrase === phrase &&
     previous.split === split &&
+    (!historyGroups.size ||
+      previous.matches.every(({ index }) => {
+        if (!index.rows.length) return true
+        const prepared = preparedTabs(index)
+        if (!prepared) return false
+        for (const key of historyGroups) if (prepared.groups.has(key)) return false
+        return true
+      })) &&
     (q
       ? previous.choice === memory?.choice &&
         previous.recentPages.size === (recentPages?.size ?? 0) &&
@@ -832,7 +827,7 @@ function bestTabs(
       weights,
       choice,
     )
-    collected.push({ urls: index.urls, ranks })
+    collected.push({ index, ranks })
     for (let i = here ? 0 : favorites; i < rows.length; i++) {
       const rank = ranks[i]
       if (!rank) continue
@@ -887,7 +882,7 @@ function bestTabs(
   }
   for (const row of also) if (!best.includes(row)) best.push(row)
   markTabURLs(collected, needed, used)
-  if (reuse) {
+  if (reuse && !also.length) {
     reuse.set(data, {
       space,
       currentId,

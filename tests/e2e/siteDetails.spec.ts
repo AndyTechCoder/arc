@@ -190,6 +190,38 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
   await p.mouse.move(810, 380)
   await d.snap(info.outputPath('site-two-boosts.png'))
   const box = (await card.boundingBox())!
+  await card.evaluate((card) => {
+    const layer = document.createElement('div')
+    layer.id = 'zoomed'
+    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:flex'
+    const clone = (side:string) => {
+      const holder = document.createElement('div')
+      holder.className=side
+      holder.style.cssText='padding:8px;flex-shrink:0;zoom:2;background:'+(side==='dark'?'#383839':'#f1f1f2')
+      const panel = document.createElement('div')
+      panel.className='popover site-card'
+      panel.style.cssText='margin:0;padding:10px;width:236px;min-width:236px;max-width:236px;position:relative;inset:0;animation:none'
+      for (const q of ['.site-tools','.site-preferences .site-setting','footer']) {
+        for(const row of card.querySelectorAll(q)){
+          const copy = row.cloneNode(true) as HTMLElement
+          copy.style.marginTop='0'
+          panel.appendChild(copy)
+        }
+      }
+      holder.appendChild(panel)
+      layer.appendChild(holder)
+    }
+    clone('dark')
+    clone('light')
+    document.body.appendChild(layer)
+    console.log('zoom')
+  })
+  console.log('zoom rectangles',await p.evaluate(()=>Array.from(document.querySelectorAll('#zoomed .dark :is(.icon-btn,.site-setting>i,footer button,[data-system-symbol])'),el=> {
+    const {x,y,width,height}=el.getBoundingClientRect()
+    return [el.getAttribute('data-system-symbol')||el.tagName,x,y,width,height]
+  })))
+  await p.screenshot({path:info.outputPath('site-zoomed.png')})
+  await p.evaluate(()=>document.querySelector('#zoomed')?.remove())
   expect(box).toMatchObject({ width: 236, height: 458 })
   const geometry = (selector: string) =>
     card.locator(selector).evaluateAll(

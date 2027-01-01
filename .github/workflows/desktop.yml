@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the first Electron mouse event, Developer Mode and Site Control symbols
+      - name: Check the cold first tab, prepared history and Site Control symbols
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts commandSpaces.spec.ts sidebarDetails.spec.ts splitDrop.spec.ts siteSymbolSample.spec.ts -g 'unloaded pin restores|pin notices follow|a pinned tab marks navigation|Developer Mode dashes|the original row size|Compare Site Control sizes' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts commandSpaces.spec.ts largeSidebar.spec.ts siteDetails.spec.ts extensionPins.spec.ts sidebarDetails.spec.ts -g 'unloaded pin restores|the pin reset target swaps|pin notices follow|a large Space|the sidebar search ring|Site Control fits two|Site Control pins|Developer Mode dashes' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -1,5 +1,5 @@
 import { sound } from './sound'
-import { captureNative, captureViews } from './windowCapture'
+import { captureNative, captureViews, hostedMac } from './windowCapture'
 import { test as base, expect } from '@playwright/test'
 import { _electron as electron, type ElectronApplication, type Locator, type Page } from 'playwright'
 import { createRequire } from 'node:module'
@@ -41,6 +41,7 @@ const webpage = (title: string) =>
 export class Desktop {
   app!: ElectronApplication
   private child?: ReturnType<ElectronApplication['process']>
+  private firstTabAfterSetup = false
   page!: Page
   errors: string[] = []
   constructor(
@@ -272,6 +273,7 @@ export class Desktop {
   async skip() {
     await this.page.getByRole('button', { name: 'Skip Setup' }).click()
     await expect(this.page.locator('.side-row.current')).toContainText('Getting Started')
+    this.firstTabAfterSetup = hostedMac
   }
   async snap(file: string, page = this.page) {
     // Capture the settled state. Keep production motion on for these runs.
@@ -329,7 +331,12 @@ export class Desktop {
     // Opening the Command Bar doesn't navigate the test window. A
     // startup navigation can still be pending in a guest. Wait for the
     // actual combobox in enter() instead of that unrelated document.
-    await this.page.locator('button.new-tab,.side-row.new-tab').first().click({ noWaitAfter: true })
+    // On a cold hosted Mac the first Playwright click after setup can
+    // spend over 7 s in dispatch before the renderer receives pointermove.
+    // Give that one dispatch the startup budget. Keep enter() independent.
+    const timeout = this.firstTabAfterSetup ? 20_000 : undefined
+    this.firstTabAfterSetup = false
+    await this.page.locator('button.new-tab,.side-row.new-tab').first().click({ noWaitAfter: true, timeout })
     await this.enter(url)
   }
   async enter(value: string) {
