@@ -9,11 +9,13 @@ type Entry = {
   clientRedirect?: boolean
   child?: { frame: number; url: string }
 }
-export type NavigationIntent = VisitKind | 'client_redirect'
-type Navigation = {
+export type NavigationIntent = {
+  intent?: VisitKind | 'client_redirect'
+  push?: boolean
+}
+type Navigation = NavigationIntent & {
   committed: boolean
   redirected?: boolean
-  intent?: NavigationIntent
   urlAt?: (index: number) => string | undefined
 }
 
@@ -126,29 +128,34 @@ export class NavigationKinds {
     return manual ? 'manual_subframe' : 'auto_subframe'
   }
 
-  update(current: Position, { committed, redirected, intent, urlAt }: Navigation) {
+  update(current: Position, { committed, redirected, intent, push, urlAt }: Navigation) {
     const { index, count, url } = current
     const previous = this.previous
     const valid = index >= 0 && index < count
-    // At Chromium's limit, appending and replacing both leave the same
-    // index and length. Check just the preceding URL when ambiguous.
+    // A site can push the same path that is already in Forward. The
+    // length, position and every address can agree with a traversal.
+    // The Navigation API also distinguishes pushes from replacements
+    // at Chromium's entry limit when the index stops increasing.
     if (
       valid &&
       index > 0 &&
       index === count - 1 &&
       index === previous.index &&
       count === previous.count &&
-      previous.url &&
-      previous.url !== url &&
-      this.entries[index - 1]?.url !== previous.url &&
-      urlAt?.(index - 1) === previous.url
-    )
-      this.entries.shift()
+      previous.url
+    ) {
+      const changed = previous.url !== url
+      const appended = push
+        ? !committed || changed
+        : changed && this.entries[index - 1]?.url !== previous.url && urlAt?.(index - 1) === previous.url
+      if (appended) this.entries.shift()
+    }
 
     const existing = this.entries[index]
     const traversal =
       valid &&
       !intent &&
+      !push &&
       previous.index >= 0 &&
       previous.count === count &&
       previous.index !== index &&
@@ -167,7 +174,7 @@ export class NavigationKinds {
       this.entries.length = !traversal && index > previous.index ? index + 1 : count
       // replaceState and fragment replacements emit a new event but keep
       // the original visit type if we return to that slot later.
-      const replace = !committed && index === previous.index && existing
+      const replace = !committed && !push && index === previous.index && existing
       this.entries[index] = url
         ? replace
           ? { ...existing, url }
