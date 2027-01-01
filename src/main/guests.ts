@@ -29,7 +29,7 @@ import { editFromBar } from './commandEditing'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { littleTabTarget, openSourceTab, watchChildLinks } from './childLinks'
-import { quoteSelection } from '../shared/quotes'
+import { pageSelection, quoteSelection } from '../shared/quotes'
 import { extensionDocumentId } from '../shared/extensionOptions'
 import { watchExtensionView } from './extensionViews'
 import { extensionPage } from '../shared/extensionPanel'
@@ -1027,22 +1027,66 @@ export async function fetchIcon(ctx: WindowContext, id: number, url: string) {
 
 // Scroll the current range without changing focus, selection, or the
 // clipboard. A tall enclosing paragraph may itself span many screens.
-function jumpToSelection() {
-  const field = document.activeElement
+function jumpToSelection(range: Range | undefined) {
+  let field = document.activeElement
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement
   if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
     field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
     return
   }
-  const selection = document.getSelection()
-  if (!selection?.rangeCount || selection.isCollapsed) return
-  const range = selection.getRangeAt(0).cloneRange()
-  range.collapse(true)
+  if (!range) return
   const container = range.startContainer
-  const element = container instanceof Element ? container : container.parentElement
-  element?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
-  const rect = range.getBoundingClientRect()
-  if (rect.y < 0 || rect.bottom > innerHeight)
-    window.scrollBy({ top: rect.y - innerHeight / 2, behavior: 'instant' })
+  let element = container instanceof Element ? container : container.parentElement
+  const firstLine = () => range.getClientRects()[0]
+  if (!firstLine()) {
+    element?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    return
+  }
+  // Bring the first selected line into view, not its whole paragraph.
+  // Leave either axis alone if the target already fits on that axis.
+  const shift = (start: number, length: number, origin: number, size: number) => {
+    const offset = start - origin
+    const span = length > size ? 0 : length
+    return offset >= 0 && offset + span <= size ? 0 : offset + (span - size) / 2
+  }
+  // Scroll from the inside out. Measure again after each move because
+  // a scroll container can clamp at its limit or snap to a nearer stop.
+  while (element && element !== document.scrollingElement) {
+    if (
+      element instanceof HTMLElement &&
+      element.offsetWidth &&
+      element.offsetHeight &&
+      (element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth)
+    ) {
+      const rect = firstLine()
+      if (!rect) return
+      const box = element.getBoundingClientRect()
+      const sx = box.width / element.offsetWidth,
+        sy = box.height / element.offsetHeight
+      if (sx && sy) {
+        const left =
+          shift(rect.left, rect.width, box.left + element.clientLeft * sx, element.clientWidth * sx) / sx
+        const top =
+          shift(rect.top, rect.height, box.top + element.clientTop * sy, element.clientHeight * sy) / sy
+        if (left || top) element.scrollBy({ left, top, behavior: 'instant' })
+      }
+    }
+    const root = element.getRootNode()
+    element =
+      element.assignedSlot ?? element.parentElement ?? (root instanceof ShadowRoot ? root.host : null)
+  }
+  const rect = firstLine()
+  if (!rect) return
+  const viewport = window.visualViewport
+  const left = shift(rect.left, rect.width, viewport?.offsetLeft ?? 0, viewport?.width ?? innerWidth)
+  const top = shift(rect.top, rect.height, viewport?.offsetTop ?? 0, viewport?.height ?? innerHeight)
+  if (left || top) window.scrollBy({ left, top, behavior: 'instant' })
+}
+
+// Only function bodies cross into the page. A live Range stays inside
+// the same isolated world for the whole command.
+function withSelection(action: (range: Range | undefined) => unknown) {
+  return { code: '(' + action.toString() + ')((' + pageSelection.toString() + ')())' }
 }
 
 export async function operateGuest(
@@ -1134,14 +1178,10 @@ export async function operateGuest(
       await developerTools(guest, op, nativeEnabled(ctx))
       break
     case 'jumpSelection':
-      await guest.executeJavaScriptInIsolatedWorld(218, [
-        { code: '(' + jumpToSelection.toString() + ')()' },
-      ])
+      await guest.executeJavaScriptInIsolatedWorld(218, [withSelection(jumpToSelection)])
       break
     case 'selection': {
-      const result = await guest.executeJavaScriptInIsolatedWorld(218, [
-        { code: '(' + quoteSelection.toString() + ')()' },
-      ])
+      const result = await guest.executeJavaScriptInIsolatedWorld(218, [withSelection(quoteSelection)])
       return typeof result === 'string' ? result : ''
     }
     case 'cutSelection':

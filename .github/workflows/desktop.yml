@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure large route sheets and verify keyboard navigation, icons and Switch
+      - name: Check native Find commands in nested views and verify pin and location fixes
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test routeImport.spec.ts settings.spec.ts routesProbe5628.spec.ts arcSwitch.spec.ts extensionFavicon.spec.ts -g 'Air Traffic Control|direct Profile routes|Little Arc imports|routes map only|reviewing a long route file|route timings|load an imported bookmark icon|Switch restores bookmark icons offline|Switch previews Mac shortcut states' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test find.spec.ts quotes.spec.ts location.spec.ts closing.spec.ts -g 'Jump to Selection|word double-clicked|Find positions itself|Use Selection to Find|Shared Quotes|quote in three formats|pin close, Archive|Return in the current address|untouched addresses use|editing an address stays|pressing Location again|a new search ignores late results' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

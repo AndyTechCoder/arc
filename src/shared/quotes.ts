@@ -48,30 +48,48 @@ export function quoteURL(address: string, quote: string) {
   return target.href
 }
 
-// Executed only in Chromium's isolated world. Keep this function self-
-// contained so its serialized function body never needs access to the app.
-export function quoteSelection() {
-  const selection = document.getSelection()
-  if (!selection?.rangeCount || selection.isCollapsed) return ''
+// Chromium can expose a mouse selection inside a web component as a
+// caret before its host. Follow just that boundary into open roots.
+// Keep both functions self-contained for the guest's isolated world.
+export function pageSelection() {
+  let selection = document.getSelection()
+  let root: ShadowRoot | undefined
+  while (selection?.rangeCount) {
+    const range = selection.getRangeAt(0)
+    if (root && range.startContainer.getRootNode() !== root) return
+    if (!range.collapsed) return range
+    const host = range.startContainer.childNodes[range.startOffset]
+    if (!(host instanceof Element) || !host.shadowRoot) return
+    root = host.shadowRoot
+    // Blink's per-root selection preserves the real endpoints and
+    // does not expose a range in a closed root to its parent.
+    selection = (root as ShadowRoot & { getSelection?(): Selection | null }).getSelection?.() ?? null
+  }
+  return undefined
+}
+
+export function quoteSelection(range: Range | undefined) {
+  if (!range) return ''
   const fields = 'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role=textbox]'
   const editable = (node: Node | null) => {
-    const el = node instanceof Element ? node : node?.parentElement
-    return el?.closest(fields)
+    while (node) {
+      if (node instanceof ShadowRoot && node.mode !== 'open') return true
+      if (node instanceof Element && node.matches(fields)) return true
+      const slot = node instanceof Element || node instanceof Text ? node.assignedSlot : null
+      node = slot ?? (node instanceof ShadowRoot ? node.host : node.parentNode)
+    }
+    return false
   }
-  if (
-    editable(document.activeElement) ||
-    editable(selection.anchorNode) ||
-    editable(selection.focusNode)
-  )
-    return ''
-  const range = selection.getRangeAt(0)
+  let field = document.activeElement
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement
+  if (editable(field) || editable(range.startContainer) || editable(range.endContainer)) return ''
   const container = range.commonAncestorContainer
-  if (container instanceof Element) {
+  if (container instanceof Element || container instanceof ShadowRoot) {
     for (const field of container.querySelectorAll(fields)) {
       if (range.intersectsNode(field)) return ''
     }
   }
-  return selection.toString().trim().slice(0, 8000)
+  return document.getSelection()?.toString().trim().slice(0, 8000) ?? ''
 }
 
 export function quoteHTML(text: string, title: string, url: string) {
