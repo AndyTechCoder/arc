@@ -403,3 +403,45 @@ test('Jump and Find follow the focused article through nested frames without bor
   await expect(field(d)).toHaveValue('Piazza Navona')
   await expect(count(d)).toHaveText('1/1')
 })
+
+test('Find selects a restored query before the first edit and never reselects it on the next frame', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("p").textContent="Rome, Rome, and Rome"')
+  const input = field(d)
+  await d.guestKey('F', [primary])
+  await input.fill('Rome')
+  await expect(count(d)).toHaveText(/\/3$/)
+  await input.press('Escape')
+  await expect(input).toHaveCount(0)
+  // Place the caret as soon as the field is mounted. A deferred select()
+  // can otherwise overwrite input received before the next paint.
+  await d.page.evaluate(() => {
+    const watch = new MutationObserver(() => {
+      const el = document.querySelector<HTMLInputElement>('.find input')
+      if (!el) return
+      watch.disconnect()
+      el.dataset.restored = JSON.stringify([el.value, el.selectionStart, el.selectionEnd])
+      el.setSelectionRange(2, 2)
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          el.dataset.painted = 'yes'
+        }),
+      )
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+  })
+  await d.guestKey('F', [primary])
+  await expect(input).toHaveAttribute('data-painted', 'yes')
+  expect(await input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
+    2, 2,
+  ])
+  await expect(input).toHaveAttribute('data-restored', '["Rome",0,4]')
+  await input.press(mod + '+f')
+  await expect
+    .poll(() => input.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]))
+    .toEqual([0, 4])
+})

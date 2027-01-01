@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { ID } from '../../shared/types'
 import { current, get, liveViews, update, useUI } from '../store'
 import { clearNoticeSearch, noticeFrame, searchNotices } from '../webui/noticeSearch'
@@ -13,26 +14,21 @@ export function forgetSearch(profileId: ID) {
   if (get().find && current().profile.id === profileId) stopFind()
 }
 
-function selectInput() {
-  requestAnimationFrame(() => {
-    const field = document.querySelector<HTMLInputElement>('.find input')
-    field?.focus()
-    field?.select()
-  })
-}
-
 export async function findSelection() {
   const { page } = current()
   if (!page) return
   const result = await guestAction('findSelection', page)
   if (current().page?.id !== page.id || typeof result !== 'string' || !result) return
-  findInPage(undefined, result.replace(/[\r\n]+/g, ' ').slice(0, 2048))
-  selectInput()
+  openFind(result.replace(/[\r\n]+/g, ' ').slice(0, 2048))
 }
 
-export function openFind() {
-  if (!get().find) findInPage()
-  selectInput()
+export function openFind(query?: string) {
+  // Select the restored or replacement query in the opening command.
+  // Waiting for the next paint could overwrite a click or an early edit.
+  if (!get().find || query !== undefined) flushSync(() => findInPage(undefined, query))
+  const field = document.querySelector<HTMLInputElement>('.find input')
+  field?.focus()
+  field?.select()
 }
 
 export function findInPage(next?: boolean, query?: string) {

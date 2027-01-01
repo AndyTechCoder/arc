@@ -5706,3 +5706,9 @@ The [Mac route run](https://github.com/AndyTechCoder/arc/actions/runs/5307830028
 [Jump to Selection](../src/shared/jumpSelection.ts) now follows a line through the focused frame and its parents. A frame can be taller than the window, so the parent uses the coordinates of the visible line inside it. Use Selection to Find can read the same selection. Both commands follow only the active chain of visible frames with a browser-accessible document. An inaccessible or invisible frame stops the command. Shared Quotes stays with the top-level page.
 
 The [nested article test](../tests/e2e/find.spec.ts) puts a second selection in a neighboring frame. It checks that Jump reveals the text through two embedded documents and the scrolling parent, the neighbor stays put, the text is unavailable while the frame is transparent and Find uses the expected phrase.
+
+### 0.222.0 · Keeping the first edit in Find
+
+On [the Mac runner](https://github.com/AndyTechCoder/arc/actions/runs/53079364232) the caret inside a new search went back to position zero after reopening Find and pressing Down. In the [local reproduction](../tests/e2e/find.spec.ts), a caret placed between the middle letters of “Rome” changed into a selection of the whole word on the next paint.
+
+[Opening Find](../src/ui/browser/FindBar.tsx) now places the restored or replacement query and selects it during the same command. An early click or keystroke can move the caret without a second selection overwriting it. Pressing ⌘F with the field open still selects all of the query.
