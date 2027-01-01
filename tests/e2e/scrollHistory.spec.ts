@@ -340,7 +340,7 @@ async function readingServer(cache = 'private, max-age=86400') {
     const headers = { 'Cache-Control': cache, ETag: tag }
     if (validator === tag) return res.writeHead(304, headers).end()
     res.writeHead(200, { ...headers, 'Content-Type': 'text/html' })
-    res.end(
+    return res.end(
       '<title>' +
         title +
         '</title><link rel="icon" href="data:,"><body style="height:3000px"><input value="Testing"><h1>' +
