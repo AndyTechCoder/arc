@@ -1280,7 +1280,7 @@ export function matches(args: Query): Result[] {
   const needed = new Set(history.map((row) => row.url))
   for (const entry of previous) for (const url of entry.urls) needed.add(url)
   for (const row of saved) needed.add(row.url)
-  for (const item of suggestions) if (typeof item !== 'string') needed.add(item.url)
+  for (const item of suggestions) if (typeof item !== 'string' && 'url' in item) needed.add(item.url)
   if (typed) needed.add(typed)
   for (const { host, url } of sites) {
     needed.add(url)
@@ -1397,6 +1397,19 @@ export function matches(args: Query): Result[] {
     })
     for (const [i, word] of suggestions.entries()) {
       if (typeof word !== 'string') {
+        if ('calculator' in word) {
+          // A late answer must not take Return away from the typed
+          // search or replace a local calculation.
+          if (!answer && !provider?.site && profile.engine === 'Google')
+            add(83, {
+              kind: 'answer',
+              value: word.calculator,
+              title: word.calculator,
+              subtitle: 'Google Calculator',
+              trailing: 'Copy',
+            })
+          continue
+        }
         const { url, title } = word
         if (used.has(url) || !webURL(url)) continue
         used.add(url)

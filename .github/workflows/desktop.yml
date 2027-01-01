@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac labels and native icons alongside realistic long Boost titles
+      - name: Verify calculator suggestions, focus and Site Control title truncation
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts siteDetails.spec.ts siteControls.spec.ts extensionPins.spec.ts sidebarDetails.spec.ts commandSpaces.spec.ts -g 'unloaded pin restores|the pin reset target swaps|Site Control fits two|Site Control follows Peek|Site Control grows from|site controls mirror|Site Control pins|Developer Mode dashes|a fresh navigation and switch|pin notices follow' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts siteDetails.spec.ts searchProvider.spec.ts littleSearch.spec.ts command.spec.ts -g 'unloaded pin restores|Site Control fits two|opt-in suggestions|another letter keeps|optional calculator|calculator result|calculator copy|Escape restoration, calculator' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -1158,3 +1158,56 @@ test('closing the Command Bar cancels a pending local address and an explicit se
   expect(search.searchParams.get('q')).toBe('demohost/look')
   expect((await calls()).queries).toEqual([])
 })
+
+test('an optional calculator answer copies only on selection and disappears on the next edit', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/search')
+  const toggle = p.getByRole('switch', { name: 'Include search engine suggestions' })
+  if (!(await toggle.isChecked())) await toggle.click()
+  const { id } = (await d.snapshot()).profiles[0]
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    ses.protocol.handle('https', (req) => {
+      const url = new URL(req.url)
+      if (url.hostname !== 'suggestqueries.google.com') return new Response('Unexpected request')
+      const q = url.searchParams.get('q')
+      const text = q === '5 miles to km' ? '= 8.04672 kilometers' : '= 32'
+      return Response.json([
+        q,
+        [text, q + ' calculator'],
+        ['Calculator', ''],
+        [],
+        { 'google:suggesttype': ['CALCULATOR', 'QUERY'] },
+      ])
+    })
+  }, id)
+  const field = p.locator('.command input')
+  const rows = p.locator('.command .result')
+  const answer = rows.filter({ hasText: 'Google Calculator' })
+  await p.keyboard.press(mod + '+t')
+  await field.fill('5 miles to km')
+  await expect(answer).toContainText('8.04672 kilometers')
+  await expect(rows.first()).toHaveClass(/selected/)
+  await expect(rows.first().locator('strong')).toHaveText('5 miles to km')
+  await field.press('End')
+  await field.press('h')
+  await expect(answer.filter({ hasText: '8.04672' })).toHaveCount(0)
+  await field.fill('7 * 12')
+  await expect(rows.filter({ hasText: '7 * 12 calculator' })).toHaveCount(1)
+  await expect(answer).toHaveCount(0)
+  await expect(rows.first().locator('strong')).toHaveText('84')
+  await field.fill('5 miles to km')
+  await expect(answer).toContainText('8.04672 kilometers')
+  await d.snap(info.outputPath('calculator-suggestion.png'))
+  await field.press('ArrowDown')
+  await expect(answer).toHaveClass(/selected/)
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect
+    .poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText()))
+    .toBe('8.04672 kilometers')
+  await expect(toggle).toBeVisible()
+})
