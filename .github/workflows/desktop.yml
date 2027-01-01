@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Site Control Center hover and repeat unloaded pin on Apple Silicon
+      - name: Measure the first New Tab click on Apple Silicon and check the visible pin notice
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts siteSymbolSample.spec.ts siteDetails.spec.ts site.spec.ts extensionPins.spec.ts filters.spec.ts -g 'unloaded pin restores|Site Control |Developer bar, site' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts commandSpaces.spec.ts largeSidebar.spec.ts -g 'unloaded pin restores|the pin reset target swaps|pin notices follow|a large Space preserves two' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
