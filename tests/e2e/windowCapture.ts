@@ -9,7 +9,7 @@ export const virtualDisplay =
   process.platform === 'linux' &&
   process.env.ARC_TEST_VIRTUAL_SCREEN === '1' &&
   process.env.XAUTHORITY?.includes('/xvfb-run.')
-const hostedMac =
+export const hostedMac =
   process.platform === 'darwin' &&
   process.env.GITHUB_ACTIONS === 'true' &&
   process.env.RUNNER_ENVIRONMENT === 'github-hosted'
