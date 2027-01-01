@@ -131,6 +131,40 @@ test('the Capture checkmark omits one image and does not change the default for 
   expect(easel?.type === 'easel' && easel.objects[0].href).toBe('arc-media://' + data.media[0].id)
 })
 
+test('Save… and the keyboard shortcut suggest only a Capture filename and leave the folder to the system', async ({
+  desktop: d,
+}) => {
+  const { menu, mark, begin, select } = await enabled(d)
+  const p = d.page
+  const files = [join(d.profile, 'Selection one.png'), join(d.profile, 'Selection two.png')]
+  await d.app.evaluate(({ dialog }, files) => {
+    // NSSavePanel chooses its own directory only when given a bare file name.
+    dialog.showSaveDialog = async (_win, options?: Electron.SaveDialogOptions) =>
+      options?.defaultPath === 'Hotel de Russie.png' && files.length
+        ? { canceled: false, filePath: files.shift()! }
+        : { canceled: true, filePath: '' }
+  }, files)
+  await begin()
+  await select()
+  await mark.click()
+  await expect(mark).toHaveAttribute('aria-pressed', 'false')
+  const original = await p.getByAltText('Selected area').getAttribute('src')
+  const bitmap = Buffer.from(original!.split(',')[1], 'base64')
+  const matches = (file: string) =>
+    readFile(file).then(
+      (bytes) => bytes.equals(bitmap),
+      () => false,
+    )
+  const save = menu.getByRole('menuitem', { name: 'Save…', exact: true })
+  await save.click()
+  await expect.poll(() => matches(files[0])).toBe(true)
+  await expect(save).toBeEnabled()
+  await p.keyboard.press(mod + '+s')
+  await expect.poll(() => matches(files[1])).toBe(true)
+  await expect(save).toBeEnabled()
+  expect((await d.snapshot()).media).toEqual([])
+})
+
 test('a failed automatic save leaves the selected image ready to copy or save elsewhere', async ({
   desktop: d,
 }) => {

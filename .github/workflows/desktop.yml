@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check offline calculator inputs and the last visible Site Control letter
+      - name: Check Mac truncation and the selected Command Bar result
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts siteDetails.spec.ts searchProvider.spec.ts littleSearch.spec.ts command.spec.ts siteSymbolSample.spec.ts -g 'unloaded pin restores|Site Control fits two|optional calculator|calculator result|calculator copy|Escape restoration, calculator|Measure truncation in' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts siteDetails.spec.ts command.spec.ts commandSpaces.spec.ts searchProvider.spec.ts captureLibrary.spec.ts -g 'unloaded pin restores|the pin reset target swaps|Site Control fits two|Site Control follows Peek|optional calculator|Escape restoration, calculator|switching to a lower pin|a fresh navigation and switch|suggest only a Capture filename' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

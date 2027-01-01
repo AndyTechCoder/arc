@@ -543,6 +543,11 @@
   position: relative;
   top: 0.5px;
 }
+/* At 168 pt this fits “Automatic Picture-In-P…” at both Mac scales.
+   Boost names use the wider row and keep their original weight. */
+.mac .site-settings .site-setting strong {
+  font-weight: 668;
+}
 .site-setting i {
   height: 32px;
   width: 32px;
