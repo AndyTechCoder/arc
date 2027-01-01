@@ -1,7 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freeze, produce } from 'immer'
-import { letterMask, prepareTabSearch, shareTabSearch, tabIndex } from '../../src/shared/tabSearch'
+import {
+  letterMask,
+  preparedTabs,
+  prepareTabSearch,
+  shareTabSearch,
+  tabIndex,
+} from '../../src/shared/tabSearch'
 import {
   recentlyNavigated,
   recordSwitch,
@@ -961,4 +967,142 @@ test('a late title group can still rescue a low-ranking open tab after a rename'
   shareTabSearch(data, renamed, new Map([[changed.id, changed]]))
   check(renamed)
   check(data)
+})
+
+test('a change next to a grouped pane updates the split title and preserves pane matches', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  for (let i = 0; i < 260; i++) {
+    const row = tabFor(pageFor('https://album.test/' + i, 'Album ' + i))
+    data.items[row.id] = row
+    space.today.push(row.id)
+  }
+  const split = tabFor(pageFor('https://github.com/org/octopus/tree/live', 'Octopus'))
+  split.pages[0].pane = { name: 'Marine' }
+  split.pages.push(pageFor('https://album.test/sea', 'Album'))
+  split.weights = [0.5, 0.5]
+  data.items[split.id] = split
+  space.today.push(split.id)
+  freeze(data, true)
+  const scores = new TabScores()
+  const visit = {
+    url: 'https://github.com/org/octopus',
+    title: 'Marine  /  Sea',
+    lastVisit: 200,
+    visits: 20,
+  }
+  function check(data: Workspace, showsVisit: boolean) {
+    for (const _ of prepareTabSearch(data, space.profileId)) {
+      /* finish both address and title lookups */
+    }
+    const args = {
+      data,
+      space: data.spaces[0],
+      mode: 'new' as const,
+      actionsOnly: false,
+      suggestions: [],
+      comparisons: scores,
+      recent: [],
+    }
+    for (const [input, title] of [
+      ['', visit.title],
+      ['marine', 'Marine'],
+    ]) {
+      matches({ ...args, input, history: [] })
+      const history = [{ ...visit, title }]
+      const late = matches({ ...args, input, history })
+      assert.deepEqual(late, run(data, input, history))
+      assert.equal(
+        late.some((row) => row.kind === 'history' && row.url === visit.url),
+        !input && showsVisit,
+      )
+    }
+  }
+  check(data, true)
+  const change = (prior: Workspace, update: (tab: Tab) => void) => {
+    const next = produce(prior, (draft) => {
+      const current = draft.items[split.id]
+      if (current.kind !== 'tab') throw Error('Expected split')
+      update(current)
+    })
+    const changed = next.items[split.id]
+    assert.ok(changed.kind === 'tab')
+    shareTabSearch(prior, next, new Map([[changed.id, changed]]))
+    return next
+  }
+  const old = preparedTabs(tabIndex(data, space))
+  assert.ok(old)
+  const slept = change(data, (tab) => {
+    tab.sleeping = true
+  })
+  assert.equal(preparedTabs(tabIndex(slept, slept.spaces[0])), old)
+  const renamed = change(slept, (tab) => {
+    tab.pages[1].title = 'Sea'
+  })
+  assert.equal(preparedTabs(tabIndex(renamed, renamed.spaces[0])), undefined)
+  check(renamed, false)
+  const icon = change(renamed, (tab) => {
+    tab.icon = '🌊'
+  })
+  check(icon, true)
+  check(renamed, false)
+  check(data, true)
+})
+
+test('related History visits follow the visible split label when the active Space is small', () => {
+  const data = createWorkspace()
+  const [active, other] = data.spaces
+  const visit = {
+    title: 'The Album',
+    url: 'https://github.com/archive/earlier',
+    visits: 50,
+    lastVisit: 300,
+  }
+  const split = tabFor(pageFor('https://github.com/team/octopus', 'Octopus'))
+  split.pages.push(pageFor('https://figma.com/file/a', 'Maps'))
+  split.name = visit.title
+  split.weights = [0.5, 0.5]
+  for (let i = 0; i < 320; i++) {
+    const row = tabFor(pageFor('https://atlas.test/' + i, 'Album ' + i))
+    data.items[row.id] = row
+    other.today.push(row.id)
+  }
+  data.items[split.id] = split
+  other.today.push(split.id)
+  freeze(data, true)
+  const history = [visit, { ...visit, url: 'https://figma.com/file/b', title: 'Maps' }]
+  const expected = run(data, 'album', history)
+  for (const _ of prepareTabSearch(data, active.profileId)) {
+    /* build the grouped titles in the second Space */
+  }
+  const sibling = produce(data, (draft) => {
+    draft.spaces[0].name = 'Empty'
+  })
+  shareTabSearch(data, sibling, new Map())
+  const comparisons = new TabScores()
+  function search(data: Workspace, input: string, history: HistoryEntry[] = []) {
+    return matches({
+      data,
+      space: data.spaces[0],
+      input,
+      mode: 'new',
+      recent: [],
+      history,
+      comparisons,
+      actionsOnly: false,
+      suggestions: [],
+    })
+  }
+  search(data, 'album')
+  // An unrelated window searches by the actual document name. Its
+  // comparisons must not turn a split-name match into a pane match.
+  search(sibling, 'octopus')
+  assert.deepEqual(search(data, 'album', history), expected)
+  const more = [...history, { ...visit, title: 'Octopus' }]
+  for (const input of ['', 'maps', 'album', 'the album', 'octopus', 'github']) {
+    search(data, input)
+    for (const rows of [more, history, [], more.toReversed()]) {
+      assert.deepEqual(search(data, input, rows), run(data, input, rows))
+    }
+  }
 })

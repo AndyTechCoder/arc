@@ -2,7 +2,15 @@ import { typedLink } from './typedLink'
 import { recentSearches, siteCompletion, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
 import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
-import { firstKey, groupByTitle, groupKey, letterMask, preparedTabs, searchFields, tabIndex } from './tabSearch'
+import {
+  firstKey,
+  groupByTitle,
+  groupKey,
+  letterMask,
+  preparedTabs,
+  searchFields,
+  tabIndex,
+} from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
@@ -627,6 +635,81 @@ interface TabLeaders {
 interface TabMatches {
   index: ReturnType<typeof tabIndex>
   ranks: Float64Array
+  named?: Uint8Array
+  target: Space
+  here: boolean
+}
+
+function tabCandidate({ index, named, ranks, here, target }: TabMatches, i: number, split: boolean) {
+  const { tab, page } = index.rows[i]
+  const multiple = tab.pages.length > 1
+  const asRow = !multiple || !named || !!named[i]
+  const title = asRow ? titleOf(tab) : pageLabel(page)
+  return {
+    score: ranks[i],
+    group: groupKey(pageCaption(page).host, title),
+    item: {
+      kind: 'tab',
+      id: tab.id,
+      page,
+      title,
+      spaceId: target.id,
+      icon: asRow ? tab.icon : page.pane?.icon,
+      subtitle: multiple && !here ? target.name : undefined,
+      trailing:
+        split && multiple
+          ? 'Add to Split'
+          : multiple
+            ? 'Switch to Split View'
+            : here
+              ? 'Switch to Tab'
+              : target.name,
+    },
+  } satisfies Candidate
+}
+
+// A title-grouped visit can bring a tab below the cutoff into consideration.
+// Keep the first matching pane in sidebar order, including across Spaces.
+// The index covers both split and pane titles. The query decides which one
+// is displayed, so verify that title before accepting a match.
+function includeTitleMatches(
+  best: Candidate[],
+  matches: TabMatches[],
+  groups: Set<string>,
+  split: boolean,
+) {
+  for (const match of matches) {
+    if (!groups.size) break
+    const { index, ranks } = match
+    const prepared = preparedTabs(index)
+    const extras: { at: number; entry: ReturnType<typeof tabCandidate> }[] = []
+    const consider = (at: number, key?: string) => {
+      if (!ranks[at]) return false
+      const entry = tabCandidate(match, at, split)
+      const group = entry.group
+      if (!group || (key && key !== group) || !groups.delete(group)) return false
+      extras.push({ at, entry })
+      return true
+    }
+    if (prepared) {
+      for (const key of groups) {
+        const offsets = prepared.groups.get(key)
+        if (typeof offsets === 'number') consider(offsets, key)
+        else offsets?.some((at) => consider(at, key))
+      }
+      extras.sort((a, b) => a.at - b.at)
+    } else {
+      for (let i = 0; groups.size && i < ranks.length; i++) {
+        if (ranks[i] && groupByTitle.has(pageCaption(index.rows[i].page).host)) consider(i)
+      }
+    }
+    for (const { entry } of extras) {
+      const { id, page } = entry.item
+      if (!best.some(({ item }) => item.kind === 'tab' && item.id === id && item.page === page))
+        best.push(entry)
+    }
+  }
+  return best
 }
 
 // A short history response only needs a few URL lookups. A larger one
@@ -762,15 +845,11 @@ function bestTabs(
     const key = groupKey(hostOf(row.url), row.title || displayURL(row.url))
     if (key) historyGroups.add(key)
   }
-  // A second pass after the history arrives usually needs just the
-  // leading tabs and URL membership, including matches below the cutoff.
-  // Title-grouped visits can promote an otherwise hidden row. Rerank
-  // those, and any change to pane eligibility, weights or a saved pick.
+  // Store the leaders before adding any extra title matches. A new
+  // History reply can then reconsider only its own titles. Changes to
+  // pane eligibility, weights or a saved pick still require a full pass.
   const reuse =
-    args.comparisons &&
-    Object.isFrozen(data) &&
-    Object.isFrozen(space) &&
-    tabIndex(data, space).rows.length >= 256
+    args.comparisons && Object.isFrozen(data) && Object.isFrozen(space)
       ? args.comparisons.leaders
       : undefined
   const previous = reuse?.get(data)
@@ -782,14 +861,6 @@ function bestTabs(
     previous.typed === typed &&
     previous.phrase === phrase &&
     previous.split === split &&
-    (!historyGroups.size ||
-      previous.matches.every(({ index }) => {
-        if (!index.rows.length) return true
-        const prepared = preparedTabs(index)
-        if (!prepared) return false
-        for (const key of historyGroups) if (prepared.groups.has(key)) return false
-        return true
-      })) &&
     (q
       ? previous.choice === memory?.choice &&
         previous.recentPages.size === (recentPages?.size ?? 0) &&
@@ -799,12 +870,12 @@ function bestTabs(
       : recent.length === previous.recent.length && recent.every((id, i) => previous.recent[i] === id))
   ) {
     markTabURLs(previous.matches, needed, used)
-    return previous.best.map((row) => ({ ...row, item: { ...row.item } }))
+    const leaders = previous.best.map((row) => ({ ...row, item: { ...row.item } }))
+    return includeTitleMatches(leaders, previous.matches, historyGroups, split)
   }
   const scores = args.comparisons ?? new TabScores()
   const collected: TabMatches[] = []
   const splitCapacity = split ? MAX_PANES - (active?.pages.length ?? 1) : undefined
-  const also: Candidate[] = []
   for (const target of [
     space,
     ...data.spaces.filter((s) => s.id !== space.id && s.profileId === space.profileId && !split),
@@ -827,46 +898,17 @@ function bestTabs(
       weights,
       choice,
     )
-    collected.push({ index, ranks })
+    // forSpace reuses the named buffer on the next query, even when a
+    // different workspace shares this Space. Keep the saved choice intact.
+    const named = reuse ? comparisons?.named.slice() : comparisons?.named
+    const match = { index, ranks, named, target, here }
+    collected.push(match)
     for (let i = here ? 0 : favorites; i < rows.length; i++) {
       const rank = ranks[i]
       if (!rank) continue
-      const eligible = best.length < limit || rank > best[limit - 1].score
-      if (!eligible && !historyGroups.size) continue
-      const { tab, page } = rows[i]
-      const { id } = tab
-      const multiple = tab.pages.length > 1
-      const byName = !!comparisons?.named[i]
-      const caption = pageCaption(page)
-      if (!eligible && !groupByTitle.has(caption.host)) continue
-      const asRow = !multiple || byName || !q
-      const title = asRow ? titleOf(tab) : page.pane?.name || caption.label
-      const group = groupKey(caption.host, title)
-      const keep = group && historyGroups.delete(group)
-      if (!eligible && !keep) continue
-      const entry: Candidate = {
-        score: rank,
-        group,
-        item: {
-          kind: 'tab',
-          id,
-          page,
-          title,
-          spaceId: target.id,
-          icon: asRow ? tab.icon : page.pane?.icon,
-          subtitle: multiple && !here ? target.name : undefined,
-          trailing:
-            split && multiple
-              ? 'Add to Split'
-              : multiple
-                ? 'Switch to Split View'
-                : here
-                  ? 'Switch to Tab'
-                  : target.name,
-        },
-      }
-      if (keep) also.push(entry)
-      if (!eligible) continue
+      if (best.length >= limit && rank <= best[limit - 1].score) continue
+      const entry = tabCandidate(match, i, split)
+      const { group } = entry
       if (group) {
         const old = best.findIndex((row) => row.group === group)
         if (old >= 0) {
@@ -880,9 +922,9 @@ function bestTabs(
       if (best.length > limit) best.pop()
     }
   }
-  for (const row of also) if (!best.includes(row)) best.push(row)
   markTabURLs(collected, needed, used)
-  if (reuse && !also.length) {
+  // A nearly empty active Space can still search a large Profile.
+  if (reuse && collected.reduce((sum, { ranks }) => sum + ranks.length, 0) >= 256) {
     reuse.set(data, {
       space,
       currentId,
@@ -898,7 +940,7 @@ function bestTabs(
       best: best.map((row) => ({ ...row, item: { ...row.item } })),
     })
   }
-  return best
+  return includeTitleMatches(best, collected, historyGroups, split)
 }
 
 // Arc's SearchNullStateProvider supplies local destinations for otherwise

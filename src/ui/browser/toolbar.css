@@ -409,6 +409,13 @@
     0 0 0 0.55px #141115,
     0 1.5px 3px #0003;
 }
+/* Align the ink with the raised rim, including the half-point baseline
+   of the Share arrow. Leave the hit rectangle on the 48 pt grid. */
+.site-tools [data-system-symbol='siteShare'],
+.site-lock [data-system-symbol='siteLock'] {
+  position: relative;
+  top: -0.5px;
+}
 .site-tools .icon-btn:focus-visible {
   outline-width: 3px;
   outline-offset: 0;

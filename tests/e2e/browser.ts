@@ -336,7 +336,10 @@ export class Desktop {
     // Give that one dispatch the startup budget. Keep enter() independent.
     const timeout = this.firstTabAfterSetup ? 20_000 : undefined
     this.firstTabAfterSetup = false
-    await this.page.locator('button.new-tab,.side-row.new-tab').first().click({ noWaitAfter: true, timeout })
+    await this.page
+      .locator('button.new-tab,.side-row.new-tab')
+      .first()
+      .click({ noWaitAfter: true, timeout })
     await this.enter(url)
   }
   async enter(value: string) {

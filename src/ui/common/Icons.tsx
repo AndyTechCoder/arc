@@ -321,11 +321,36 @@ export const CreateBoostIcon = (props: Shape) => (
   </Symbol>
 )
 export const BoostBrushIcon = (props: Shape) => (
-  <Symbol {...props} strokeWidth="1.45">
-    <path d="M3.6 1.4v4.4M1.4 3.6h4.4" />
-    <path d="M8.1 6.4l1.05-4.1a.89.89 0 0 1 1.47-.46l7.52 7.54a1 1 0 0 1 0 1.4l-3.68 3.68L5.8 6.92l.38-.38c.65-.65 1.1-.63 1.92-.14Z" />
-    <path d="m6.15 6.57-1.77 1.78a.9.9 0 0 0 0 1.27l1.86 1.86-3.99 3.05a2.31 2.31 0 1 0 3.2 3.2l3.08-4 1.86 1.88a.9.9 0 0 0 1.27 0l1.77-1.78M15.89 7.15l-2.26 2.26" />
+  <Symbol {...props} viewBox="0 0 36 36" strokeWidth="2.45">
+    <path
+      stroke="none"
+      fill="currentColor"
+      d="M5.88 2.8q.4-1.6.96 0c.94 3.2 1.03 3.4 4.3 4.03q1.42.45 0 1.03c-3.16.6-3.35.9-4.3 4.26q-.5 1.37-.96 0C5 8.86 4.9 8.5 1.76 7.86q-1.6-.5 0-1.03C4.8 6.14 5.1 6 5.88 2.8Z"
+    />
+    <path d="m15.28 13.65 3.38-9.36a1.1 1.1 0 0 1 1.84-.38L31.15 14.6q2.16 2.3-.16 4.6l-6.12 6.14M13.9 13.9l11.65 11.7M29 12.63l-3.86 4.08" />
+    <path d="M15.33 13.7q-1.38-1.72-3.01-.18l-1.24 1.4q-1.39 1.43.17 3.06l3.04 3.04-6.26 4.46c-5.67 4.27.22 10.6 4.48 5.28l4.85-6.34 2.85 2.94q1.8 1.71 3.12.2l2.26-2.36" />
+    <circle cx="10.37" cy="28.51" r="1.36" fill="currentColor" stroke="none" />
   </Symbol>
+)
+
+// Full-page capture has a tall open frame and three compact lines. The
+// text.viewfinder system symbol spaces its corners and lines differently.
+export const FullPageIcon = () => (
+  <svg
+    width="15"
+    height="18"
+    viewBox="0 0 30 36"
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    aria-hidden
+  >
+    <path
+      strokeWidth="3.2"
+      d="M2.38 8.48V5.18Q2.38 1.63 5.94 1.63H9M21 1.63h3.06q3.56 0 3.56 3.55v3.3M2.38 27.52v3.3q0 3.55 3.56 3.55H9M21 34.37h3.06q3.56 0 3.56-3.55v-3.3"
+    />
+    <path strokeWidth="2.18" d="M7.8 12.53h14.4M7.8 17.98h14.4M7.8 23.38h9.05" />
+  </svg>
 )
 
 export const PortionIcon = (props: Shape) => (

@@ -187,7 +187,6 @@ export const systemSymbols = {
   siteTranslateBadge: ['textformat.alt', 13, 'medium', 17, 10],
   siteShare: ['square.and.arrow.up', 18, 'regular', 14, 17.5],
   sitePhoto: ['camera', 11.5, 'regular', 19.5, 15],
-  siteScan: ['text.viewfinder', 14, 'medium', 14.5, 18],
   siteHammer: ['hammer.fill', 13, 'medium', 16, 15],
   sitePreview: ['eye.fill', 12, 'medium', 15, 10.5],
   incognitoBadge: ['eye.slash', 11, 'medium', 15, 11],
