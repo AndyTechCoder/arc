@@ -348,6 +348,7 @@ export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
   private topReader?: TopSitesReader
+  private unopened?: Set<ID>
   private checkpoint?: HistoryCheckpoint
   private readonly transfers = new Map<ID, (before?: Download, after?: Download) => void>()
   private file?: string
@@ -725,6 +726,12 @@ export class LibraryDB {
     return row ? JSON.parse(row.payload as string) : undefined
   }
 
+  // Pruning already visits every page at startup. Consume that set as
+  // saved tabs first open, without keeping any URLs or adding new IDs.
+  takeStartupPage(id: ID) {
+    return this.unopened?.delete(id) ?? false
+  }
+
   // Removed items are undoable for this session. Trim their records when
   // the browser next starts and only durable tabs and archives can return.
   pruneNavigation(workspace: Workspace) {
@@ -739,6 +746,7 @@ export class LibraryDB {
     }
     for (const item of Object.values(workspace.items)) if (item.kind === 'tab') item.pages.forEach(add)
     for (const entry of workspace.archive) entry.tab.pages.forEach(add)
+    this.unopened = live
     this.db
       .prepare('DELETE FROM documents WHERE id NOT IN (SELECT value FROM json_each(?))')
       .run(JSON.stringify([...files]))

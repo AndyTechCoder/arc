@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the active split on both sides and compare sidebar shapes on Apple Silicon
+      - name: Check returning pages and compare sidebar text and active pane light on Intel
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts paneDrag.spec.ts switcher.spec.ts windows.spec.ts -g 'the last Space fills the plus|inactive split rows draw|the active dark split|the assigned Duplicate shortcut|own recent order|a new window inherits|split resizing previews|split bars reveal|Option over a split|double-click and Return on a three-pane|expanding, focusing, moving|split rows distribute backing|balancing an 84 pt split|a split has one thumbnail' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts scrollHistory.spec.ts history.spec.ts extensionHistory.spec.ts -g 'the last Space fills the plus|inactive split rows draw|the active dark split|a relaunched middle page|a pinned page with no Back|an uncached restore|a saved one-page Today|restarting a one-page tab twice|typed redirects|repeated URLs|Duplicate keeps the original|Back and Forward remember separate|the site.s manual scroll mode' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

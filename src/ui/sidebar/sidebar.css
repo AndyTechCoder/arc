@@ -2132,6 +2132,9 @@
     border-radius: 24.5%;
     corner-shape: round;
   }
+  .mac .side-row.split-tab:not(.developer) .pane-chip .truncate {
+    font-weight: 390;
+  }
   .light-ink .side-row.tab > .row-icon > .favicon-placeholder {
     background: rgb(255 255 255 / 25.8%);
     opacity: 1;

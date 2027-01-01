@@ -3,6 +3,7 @@ import { whenMainCommit, whenMoved, windows } from './windows'
 import { webContents, type WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
+import { findPage } from '../shared/workspace'
 import { liveKinds } from './navigationKinds'
 import { forgetTransfers, ownsPage, type Handoff } from './ownership'
 import { fromGuest, type WindowContext } from './windows'
@@ -84,6 +85,7 @@ export function startNavigation(
   const { library } = ctx
   const { pageId, profileId, url } = launch
   const reopening = ctx.restoredPages?.delete(pageId)
+  const cold = library.takeStartupPage(pageId)
   const pending = ctx.pendingNavigation?.get(pageId)
   if (pending) ctx.pendingNavigation?.delete(pageId)
   const saved =
@@ -183,5 +185,22 @@ export function startNavigation(
       if (!guest.isDestroyed() && !guest.getURL() && !guest.isLoading())
         void loadDocument(guest, url).catch(() => {})
     })
-  } else void loadDocument(guest, url, launch.transition).catch(() => {})
+    // Chromium restores the list synchronously but normally lets the
+    // selected entry skip validation. Replace that pending load with a
+    // normal reload before the first request can leave. Our saved entries
+    // contain URLs and titles only. Leave live handoffs (including form
+    // state) and Back / Forward traversals to Chromium.
+    if (!handoff) guest.reload()
+  } else {
+    // A single page often has no saved history stack. A cold launch, a
+    // discard or reopening a pin can still return it to a stale document.
+    const recheck =
+      !!webURL(url) &&
+      (!!saved ||
+        cold ||
+        !!reopening ||
+        !!launch.discard ||
+        !!findPage(ctx.store.data, pageId)?.page.home)
+    void loadDocument(guest, url, launch.transition, recheck).catch(() => {})
+  }
 }

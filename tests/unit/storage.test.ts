@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LibraryDB, WorkspaceStore, atomicWrite } from '../../src/main/storage'
+import { createWorkspace, openTab, combine, closeItem } from '../../src/shared/workspace'
 
 test('serializes revisions and recovers the last good sidebar on corruption', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sidebar-'))
@@ -487,5 +488,33 @@ test('recent document lookups keep only successful visits in this Profile and tr
     assert.deepEqual(await titles('notion', 'home'), ['Home'])
   } finally {
     db.close()
+  }
+})
+
+test('cold opens are consumed once per saved pane, including archived entries, and stay local to the Library', () => {
+  const data = createWorkspace('blank')
+  const spaceId = data.spaces[0].id
+  const destination = { spaceId, zone: 'today' as const }
+  const add = () => openTab(data, 'https://reader.example/story', destination)
+  const left = add(),
+    right = add(),
+    archived = add()
+  assert.ok(combine(data, left.id, right.id, 'horizontal', false, spaceId))
+  closeItem(data, archived.id, spaceId)
+  const library = new LibraryDB()
+  const other = new LibraryDB()
+  try {
+    library.pruneNavigation(data)
+    other.pruneNavigation(createWorkspace('blank'))
+    const fresh = add().pages[0].id
+    assert.equal(library.takeStartupPage(fresh), false)
+    for (const entry of [...left.pages, ...archived.pages]) {
+      assert.equal(other.takeStartupPage(entry.id), false)
+      assert.equal(library.takeStartupPage(entry.id), true)
+      assert.equal(library.takeStartupPage(entry.id), false)
+    }
+  } finally {
+    library.close()
+    other.close()
   }
 })
