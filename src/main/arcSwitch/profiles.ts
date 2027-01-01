@@ -5,6 +5,7 @@ import { timePeriod } from '../../shared/browsingData'
 import { profilePalette, profileSeed, type ProfileColor } from '../../shared/profileColor'
 import { builtInAvatar } from '../../shared/profileAvatar'
 import { readRestrictions } from './restrictions'
+import { formatterID, readFormatter } from './formatter'
 import { savedFillBlocks } from '../../shared/fillBlocks'
 import { engagementScores } from './engagement'
 import { customSearch, installedEngine } from './engines'
@@ -188,6 +189,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   // restriction exists. Never copy site lists or runtime grants.
   const restricted = inputs.some((data) => list(dict(data.user_permissions).restricted_sites).length > 0)
   const result: SwitchExtension[] = []
+  let jsonFormatter: ReturnType<typeof readFormatter>
   const pages = new Map<string, string | undefined>()
   for (const id of ids) {
     if (!storeID.test(id) || removed.has(id)) continue
@@ -195,25 +197,15 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
     // Prefer protected metadata, but respect restrictions in either file.
     // Do not blend manifests across versions.
     const rows = settings.map((table) => dict(table[id]))
+    const installedByDefault = rows.some((r) => r.was_installed_by_default === true)
+    if (installedByDefault && id !== formatterID) continue
     if (
-      rows.some(
-        (r) =>
-          r.state === 2 ||
-          r.location === 5 ||
-          r.location === 10 ||
-          r.was_installed_by_default === true ||
-          dict(r.manifest).theme,
-      )
+      rows.some((r) => r.state === 2 || r.location === 5 || r.location === 10 || dict(r.manifest).theme)
     )
       continue
     const row = { ...rows[0], ...rows[1] }
     const manifest = dict(row.manifest)
     if (!row.path && !manifest.name) continue
-    const version = label(manifest.version, 40)
-    const name = savedExtensionTitle(files, directory, id, manifest, version, row.path)
-    // Keep an in-memory path for comparison, never a launch address.
-    const options = dict(manifest.options_ui).page ?? manifest.options_page
-    pages.set(id, panelURL(id, options)?.pathname)
     const limitedSites = restricted || rows.some((r) => r.withholding_permissions === true)
     const safetyWarning = rows.some(extensionWarning)
     const enabled = !safetyWarning && rows.every(activeExtensionRow)
@@ -223,6 +215,16 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       !rows.some((r) => r.location === 4 || r.location === 8) &&
       (row.from_webstore === true ||
         manifest.update_url === 'https://clients2.google.com/service/update2/crx')
+    // Arc could install the formatter automatically. That setting is
+    // useful even when there is no extension to list for reinstallation.
+    if (id === formatterID && store && !limitedSites)
+      jsonFormatter = readFormatter(files, directory, enabled)
+    if (installedByDefault) continue
+    const version = label(manifest.version, 40)
+    const name = savedExtensionTitle(files, directory, id, manifest, version, row.path)
+    // Keep an in-memory path for comparison, never a launch address.
+    const options = dict(manifest.options_ui).page ?? manifest.options_page
+    pages.set(id, panelURL(id, options)?.pathname)
     // Chromium stores the action preference on the extension entry, not
     // inside its private storage. A newly installed copy must still
     // declare sidePanel and be enabled to use the preference.
@@ -248,7 +250,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
     }
   }
   const listByPin = result.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
-  return { list: listByPin, extensionPages: pages }
+  return { list: listByPin, extensionPages: pages, jsonFormatter }
 }
 
 function commandTarget(id: string, command: string) {
@@ -923,7 +925,7 @@ export function readProfile(
     32 * 1024 * 1024,
     directory + ' extension list',
   )
-  const { list, extensionPages } = extensions(files, directory, p, s, arc?.locale)
+  const { list, extensionPages, jsonFormatter } = extensions(files, directory, p, s, arc?.locale)
   // Both are display choices. A present preference, including false,
   // takes precedence over a stale copy in the other file.
   const normal = dict(p.extensions)
@@ -938,6 +940,7 @@ export function readProfile(
     engagement: engagementScores(p),
     extensions: list,
     extensionPages,
+    jsonFormatter,
     pinNewExtensions: pin === true,
     extensionDeveloperMode: tools === true,
     ...extensionBindings(list, p, s),

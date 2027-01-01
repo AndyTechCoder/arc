@@ -205,9 +205,10 @@ export function liveValues(
   folder: SourceFolder,
   identify: (key: Buffer) => string | undefined,
   maxKeys = 5000,
+  maxBytes = 128 * MB,
 ) {
   const stamps = new Map<string, Stats>([[folder.root, lstatSync(folder.root)]])
-  let remaining = 128 * MB
+  let remaining = maxBytes
   const read = (file: string, limit = 64 * MB) => {
     const path = folder.path([file])
     requireValid(path)
@@ -247,7 +248,7 @@ export function liveValues(
     active.set(id, { sequence, value: value && Buffer.from(value) })
     requireValid(active.size <= maxKeys)
   }
-  const budget = { left: 192 * MB, keyBytes: 128 * MB }
+  const budget = { left: maxBytes * 1.5, keyBytes: maxBytes }
   for (const [id, size] of tables) {
     const prefix = String(id).padStart(6, '0')
     const bytes = read(names.has(prefix + '.ldb') ? prefix + '.ldb' : prefix + '.sst')

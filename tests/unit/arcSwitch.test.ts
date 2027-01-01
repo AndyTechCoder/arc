@@ -1,4 +1,5 @@
 import { test, type TestContext } from 'node:test'
+import { addFormatter } from '../arcFormatter'
 import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -8988,5 +8989,77 @@ test('a picture-only Easel must have normalized pixels to reconnect a pin during
     missing: 0,
     imageBoards: 1,
   })
+  assert.deepEqual(hash(), before)
+})
+
+test('Switch previews the live JSON Formatter theme in each Profile and can apply it without installing an extension', (t) => {
+  const { root, read, hash } = fixture(t)
+  addFormatter(root, 'Default', 'force_dark')
+  addFormatter(root, 'Profile 2', 'force_light')
+  const before = hash()
+  const plan = read()
+  const [a, b] = plan.profiles
+  assert.ok(!plan.preview.defaults.includes('jsonFormatter'))
+  assert.equal(a.summary.jsonFormatter, 'dark')
+  assert.equal(b.summary.jsonFormatter, 'light')
+  assert.equal(a.summary.counts.jsonFormatter, 1)
+  assert.equal(b.summary.counts.jsonFormatter, 1)
+  const choices = { ticket: plan.preview.ticket, profiles: [a.id, b.id], reopen: false }
+  const ordinary = prepareSwitch(plan, { ...choices, categories: ['extensions', 'profile'] })
+  assert.equal(ordinary.data.profiles[0].jsonDisplay, undefined)
+  assert.equal(ordinary.report.counts.jsonFormatter, undefined)
+  const only = prepareSwitch(plan, { ...choices, categories: ['jsonFormatter'] })
+  assert.equal(only.report.counts.jsonFormatter, 2)
+  assert.deepEqual(
+    only.data.profiles.map((p) => p.jsonDisplay),
+    ['dark', 'light'],
+  )
+  assert.deepEqual(
+    only.report.profiles.map((p) => p.extensions),
+    [[], []],
+  )
+  const one = prepareSwitch(plan, { ...choices, profiles: [b.id], categories: ['jsonFormatter'] })
+  assert.equal(one.report.counts.jsonFormatter, 1)
+  assert.deepEqual(
+    one.data.profiles.map((p) => p.jsonDisplay),
+    ['light'],
+  )
+  assert.doesNotMatch(
+    JSON.stringify([plan.preview, only.data, only.report]),
+    /only in the fixture|unrelated formatter data|user_prefs_v3|force_dark|force_light/,
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('Switch ignores deleted, invalid, restricted and non-store formatter preferences and never repairs a damaged database', (t) => {
+  const { root, read, hash } = fixture(t)
+  const selection = () => read().profiles[0].summary.jsonFormatter
+  for (const [mode, row, expected] of [
+    ['system', {}, 'device'],
+    ['force_dark', { state: 0 }, 'off'],
+    ['force_dark', { state: 2 }, undefined],
+    ['force_dark', { location: 4 }, undefined],
+    ['force_light', { withholding_permissions: true }, undefined],
+    [undefined, {}, undefined],
+    ['not_a_theme', {}, undefined],
+    [true, {}, undefined],
+  ] as const) {
+    addFormatter(root, 'Default', mode, row)
+    assert.equal(selection(), expected)
+  }
+  addFormatter(root, 'Default', 'force_light', { was_installed_by_default: true })
+  const bundled = read().profiles[0].summary
+  assert.equal(bundled.jsonFormatter, 'light')
+  assert.equal(bundled.counts.extensions, 0)
+  addFormatter(root, 'Default', 'force_dark', { was_installed_by_default: true, blacklist_state: 1 })
+  assert.equal(selection(), undefined)
+  const folder = addFormatter(root, 'Default', 'force_light')
+  writeFileSync(join(folder, 'CURRENT'), 'bad')
+  const before = hash()
+  const plan = read()
+  assert.equal(plan.profiles[0].summary.jsonFormatter, undefined)
+  assert.equal(plan.profiles[0].summary.counts.jsonFormatter, undefined)
+  assert.equal(plan.profiles[0].summary.counts.extensions, 1)
+  assert.match(JSON.stringify(plan.preview), /Default · JSON Formatter/)
   assert.deepEqual(hash(), before)
 })

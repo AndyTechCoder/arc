@@ -788,6 +788,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       }),
       cookieReview: profile.cookieReview,
       preloadPages: profile.preloadPages,
+      jsonFormatter: profile.jsonFormatter,
       rtcPolicy: profile.changes.rtcPolicy,
       archiveHours: profile.changes.archiveHours,
       downloadFolder: profile.downloadFolder,
@@ -821,6 +822,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         downloads: tables.downloads.length,
         icons: cachedIcons.size + littleIcons + blankIcons,
         extensions: profile.extensions.length,
+        ...(profile.jsonFormatter && { jsonFormatter: 1 }),
         ...(profile.pinNewExtensions && { pinNewExtensions: 1 }),
         ...(profile.extensionDeveloperMode && { extensionDeveloperMode: 1 }),
         extensionKeys: Object.keys(profile.extensionKeys).length,
@@ -901,6 +903,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'globalKeyHints' ||
     k === 'boostScripts' ||
     k === 'boostCSS' ||
+    k === 'jsonFormatter' ||
     k === 'extensionDeveloperMode' ||
     (k === 'archive' && archiveBackup) ||
     (k === 'layout' && windowBackup) ||

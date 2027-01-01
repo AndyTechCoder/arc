@@ -182,6 +182,8 @@ Website icons are optional. The switch can read small local PNGs embedded in Arc
 
 **Keyboard shortcuts** reads the local `StorableKeyBindings.json`. The preview uses action names from this app and shows the supported Mac keys, removals and website priorities. It skips ambiguous, invalid and conflicting assignments. A shortcut change can affect what happens when you type on a site. Review any **Prefer Arc** choices and check the switch receipt for conflicts with existing keys. An active system-wide Little Arc shortcut stays unchanged.
 
+For **JSON Formatter in Developer Mode**, Switch looks for the known store extension and previews its current display setting in each Profile. The reader checks one local preference key in that extension’s folder. Only Device, Light, Dark or Off can be copied, and only if you check the option. A disabled copy offers Off without a storage read. Switch skips restricted copies and those with safety warnings. It leaves extension files, other stored values and permissions behind.
+
 The Extensions page has two independent choices. **Pin new extensions to Toolbar** applies to future installations. Existing pins come with the **Extensions** list. **Developer mode in Manage Extensions** starts unchecked and reveals controls for working with extensions. It does not import folders, run extensions or turn on Developer Mode for websites. You still confirm each local installation.
 
 The switch records whether an old extension offered search. Only the installed package supplies an address for **Use for search…**. Installing it alone leaves search settings untouched. Check the new destination on the native confirmation, especially if the package has changed.
