@@ -5852,3 +5852,9 @@ The [timing exercise](../tests/stress/tabSearch.ts) also sends a set of visits t
 The [light](https://github.com/crabrowser/cra/issues/1215) and [dark](https://github.com/crabrowser/cra/issues/723) Mac examples show a four-point glint on New Boost, a round hole in the handle and three lines inside a tall capture frame. [The drawings](../src/ui/common/Icons.tsx) use separate outlines for those two silhouettes. Their centers stay at 90 and 202 pt from the left edge of the card. The last line of the full-page symbol is shorter than the first two.
 
 At 2×, Share starts 18 pixels above its button center and ends 17 below. The hammer’s cutout sits half a point below the center of the Developer Mode disc. [The other Mac masks](../src/shared/systemSymbols.ts) use the weights and sizes closest to both appearances in comparisons with AppKit. [The pointer test](../tests/e2e/siteDetails.spec.ts) checks their placement and the 48 × 32 pt buttons independently.
+
+### 0.247.0 · Mac labels in Site Control Center
+
+I compared Developer Mode, Off and Secure against the [light panel](https://github.com/crabrowser/cra/issues/1215) and [dark panel](https://github.com/crabrowser/cra/issues/723), using 384 combinations of weight and character spacing on Apple Silicon. In the 2× sample Developer Mode spans 216 pixels, up from 208, and Off spans 37 pixels. Both match the horizontal bounds in the two examples. Secure starts one pixel later and ends at the same position. The lock sits 10 pt from the left edge of the button.
+
+[The desktop check](../tests/e2e/siteDetails.spec.ts) opens the panel with two long Boost names and three settings. It checks which names can expand, the ellipsis on Automatic Picture-In-Picture and the location of the button that opens the Boost editor.
