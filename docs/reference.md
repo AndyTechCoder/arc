@@ -5588,3 +5588,9 @@ The [article test](../tests/e2e/translation.spec.ts) switches back and forth, in
 In a French article, translating each piece of a sentence independently gave “I would like to reserve a room for Two people.” The [local translator](../src/preload/translationSentence.ts) now sends the surrounding text with numbered markers for short inline phrases. The same model produced “I would like to **book** a room for _two people_.” The number on each marker refers to a position in the sentence. The link destination and the site’s markup stay in the document.
 
 The [article checks](../tests/e2e/translation.spec.ts) verify node identity, a click listener, new paragraphs, restoration and page changes between dispatch and the model reply. The worker can omit a marker, split it in two or return phrases in a different order. The [alignment tests](../tests/unit/translationSentence.test.ts) exercise the cases that require translation of each piece individually. The browser only writes to existing text nodes.
+
+### 0.203.0 · Sites saving their own position on every scroll tick
+
+The [browser test](../tests/e2e/scrollHistory.spec.ts) fills the Back list with copies of the same address. Twenty calls to `replaceState` formerly read the entire list twenty times. With the new [check](../src/main/navigationGuest.ts), the same calls read just the current entry. The browser remembers its address, bounded title, index and list length after a successful save. It keeps the site’s private state out of the saved list.
+
+A title change, a new tab history entry at the 50-entry limit, a child navigation or a deletion can invalidate that comparison. Real scroll reports still save their offsets. The test reopens the browser at 987 px, returns to 544 px with Back and checks that no draft from `history.state` came along.

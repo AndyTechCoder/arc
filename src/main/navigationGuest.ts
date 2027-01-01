@@ -10,7 +10,12 @@ import { returningFromWarning } from './secureConnection'
 import { navigationSnapshot, ReadingPositions, type ScrollOffset } from './navigation'
 
 type Launch = Requests['prepareGuest'][0]
-const live = new WeakMap<WebContents, { profileId: string; positions: ReadingPositions }>()
+type Tracked = {
+  profileId: string
+  positions: ReadingPositions
+  last?: { index: number; count: number; url: string; title: string }
+}
+const live = new WeakMap<WebContents, Tracked>()
 
 // Mouse buttons only move inside this document's Back/Forward list.
 // A caller that also supports returning to an opener handles false itself.
@@ -29,7 +34,11 @@ export function stepPageHistory(guest: WebContents, direction: 'back' | 'forward
 }
 
 export function forgetNavigationEntry(guest: WebContents, index: number) {
-  live.get(guest)?.positions.forget(index)
+  const tracked = live.get(guest)
+  if (tracked) {
+    tracked.last = undefined
+    tracked.positions.forget(index)
+  }
   liveKinds.get(guest)?.forget(index)
 }
 
@@ -45,6 +54,7 @@ export function clearNavigation(ctx: WindowContext, profileId: string, urls?: Se
   for (const guest of webContents.getAllWebContents()) {
     const tracked = live.get(guest)
     if (tracked?.profileId !== profileId || fromGuest(guest)?.library !== ctx.library) continue
+    tracked.last = undefined
     const history = guest.navigationHistory
     if (!urls) {
       tracked.positions.forget()
@@ -84,10 +94,11 @@ export function startNavigation(
       : undefined
   const history = guest.navigationHistory
   const positions = new ReadingPositions(saved)
-  live.set(guest, { profileId, positions })
+  const tracked: Tracked = { profileId, positions }
+  live.set(guest, tracked)
   let restoring = !adopted
   // Only a settled, top-level web document can update its own record.
-  function record(position?: ScrollOffset) {
+  function record(position?: ScrollOffset, inPage = false) {
     if (guest.isDestroyed() || ctx.window.isDestroyed() || !ownsPage(ctx, launch)) return
     const current = guest.getURL()
     if (!webURL(current)) return
@@ -97,12 +108,35 @@ export function startNavigation(
     const index =
       position && guest.isLoadingMainFrame() ? positions.committedIndex : history.getActiveIndex()
     if (index < 0) return
+    const evicted = liveKinds.get(guest)?.takeEviction()
+    const previous = tracked.last
+    // A site may replace its own history.state on every scroll tick.
+    // The state is private to Chromium. Only compare the public fields
+    // that can enter our snapshot. At the history limit a push can leave
+    // the index, count and every URL unchanged but shift the offsets.
+    if (
+      inPage &&
+      evicted === false &&
+      previous?.index === index &&
+      previous.url === current &&
+      history.length() === previous.count
+    ) {
+      const active = history.getEntryAtIndex(index)
+      if (active?.url === current && active.title.slice(0, 512) === previous.title) return current
+    }
+    tracked.last = undefined
     const entries = replayableEntries(guest, index, history.getAllEntries())
     if (entries[index]?.url !== current) return
-    const evicted = liveKinds.get(guest)?.takeEviction()
     const offsets = positions.update(entries, index, position, evicted)
     try {
       library.saveNavigation(profileId, pageId, current, { index, entries, ...offsets })
+      if (current.length <= 8192)
+        tracked.last = {
+          index,
+          count: entries.length,
+          url: current,
+          title: entries[index].title.slice(0, 512),
+        }
     } catch {
       // Running out of disk space must not interrupt navigation.
       console.warn('Could not save tab history')
@@ -113,8 +147,14 @@ export function startNavigation(
     committedSource(guest)
     record()
   })
+  // Embedded navigations can update the joint session history even when
+  // the top-level address stays put.
+  guest.on('did-frame-navigate', (_, _url, _code, _status, main) => {
+    if (!main) tracked.last = undefined
+  })
   guest.on('did-navigate-in-page', (_, _url, main) => {
-    if (main) record()
+    if (main) record(undefined, true)
+    else tracked.last = undefined
   })
   guest.on('did-finish-load', () => {
     const current = record()
