@@ -5818,3 +5818,7 @@ The optional type samples now include the two-pane title from [the Split View co
 The Mac app’s messages for pinning and unpinning include the Space name inside curly double quotes. The [shortcut and folder comparison](https://github.com/crabrowser/cra/issues/1503) distinguishes a pin in a Space from a move into a folder. [The command](../src/ui/browser/navigation.ts) checks the result after the move, including after a Profile confirmation. A nested target such as Work / Design / Release shows **Pinned to “Release”**.
 
 [Window checks](../tests/e2e/commandSpaces.spec.ts) cover the menu, keyboard, Command Bar, a nested folder, Peek and canceling a Profile change. The input on the live page still has the draft after all three ways to toggle the pin. [Dragging the tab into a folder](../tests/e2e/splitDrop.spec.ts) remains quiet.
+
+### 0.241.0 · Split View titles at standard density
+
+For the clipped first title in [the sidebar comparison](https://github.com/crabrowser/cra/issues/1817), [Apple Silicon](https://github.com/AndyTechCoder/arc/actions/runs/53093725431) and [Intel](https://github.com/AndyTechCoder/arc/actions/runs/53094904121) both favored the 390 weight with default tracking and word spacing. In an 87 × 20 pt crop at 1×, the root mean square brightness difference above the background fell from 10.23 to 7.68 levels on Apple Silicon and from 10.18 to 7.63 on Intel. The actual Intel row measured 7.49. The right edge of the ellipsis still falls one pixel short in that row. Retina and the developer row keep their existing weights.
