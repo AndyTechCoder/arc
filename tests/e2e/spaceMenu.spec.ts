@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
+import { createWorkspace, newFolder, newSpace, openTab } from '../../src/shared/workspace'
 import { test, expect, mod, primary } from './browser'
 import { focusNativeWindow, pick } from './nativeMenu'
 
@@ -54,10 +54,19 @@ test('the Space header changes symbols without shifting rows and renames in plac
   await expect(d.page.locator('.space-name')).toHaveText('Holidays')
 })
 
-test('the dock renames the correct inactive Space and its destructive sheet can cancel', async ({
+test('the dock renames the correct inactive Space and keeps confirmation even for an empty folder', async ({
   desktop: d,
 }, info) => {
-  await d.skip()
+  const data = createWorkspace()
+  data.onboarded = true
+  const folder = newFolder('Postcards')
+  data.items[folder.id] = folder
+  data.spaces[1].pinned.push(folder.id)
+  openTab(data, d.url, { spaceId: data.spaces[0].id, zone: 'today' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
   const p = d.page
   const work = p.getByLabel('Switch to Work', { exact: true })
   await pick(d, work, ['Rename Space…'])
@@ -598,8 +607,7 @@ test('deleting the active empty Space offers Undo and restores the original iden
   expect(before.spaces[1].today).toEqual([])
   expect(before.spaces[1].pinned).toEqual([])
   await pick(d, work, ['Delete Space'])
-  const dialog = p.getByRole('dialog', { name: 'Delete your “Work” Space?' })
-  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(p.getByRole('dialog', { name: 'Delete your “Work” Space?' })).toHaveCount(0)
   const notice = p.locator('.toast.undo-notice')
   await expect(notice).toContainText('Space deleted! Use')
   await expect(notice.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌘Z' : 'Ctrl+Z')
@@ -1114,8 +1122,7 @@ for (const shared of [false, true]) {
       if (await second.locator('.command').count()) await second.keyboard.press('Escape')
       const target = second.getByLabel('Switch to Trips', { exact: true })
       await pick(d, target, ['Delete Space'])
-      const sheet = second.getByRole('dialog', { name: 'Delete your “Trips” Space?' })
-      await sheet.getByRole('button', { name: 'Delete', exact: true }).click()
+      await expect(second.getByRole('dialog', { name: 'Delete your “Trips” Space?' })).toHaveCount(0)
       await expect(second.locator('.space-name')).toHaveText('Work')
       await expect(first.locator('.space-name')).toHaveText('Work')
       await d.ready(shared ? 'Hotel de Russie' : 'Italian Gardens')
@@ -1294,4 +1301,44 @@ test('keyboard reordering keeps the Space handle focused and in view across the 
   await expect
     .poll(async () => (await d.snapshot()).spaces.map((s) => s.id))
     .toEqual(data.spaces.map((s) => s.id))
+})
+
+test('Undo for an inactive empty Space brings back its routes without moving a shared Favorite', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const [first, work] = data.spaces
+  const favorite = openTab(data, d.url, { spaceId: first.id, zone: 'favorites' })
+  data.settings.defaultSpace = work.id
+  data.settings.defaultLittleSpace = work.id
+  data.settings.routes = [
+    { id: 'elsewhere', match: 'host', pattern: 'elsewhere.example', target: first.id },
+    { id: 'studio', match: 'host', pattern: 'example.org', target: work.id },
+  ]
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const workIcon = p.getByLabel('Switch to Work', { exact: true })
+  await d.guest("document.querySelector('input').value = 'a shared draft'")
+  const before = await d.snapshot()
+  expect(before.settings.routes).toEqual(data.settings.routes)
+  await pick(d, workIcon, ['Delete Space'])
+  await expect(workIcon).toHaveCount(0)
+  await expect(p.locator('.toast.undo-notice')).toContainText('Space deleted!')
+  const during = await d.snapshot()
+  expect(during.settings.routes).toEqual([data.settings.routes[0]])
+  expect(during.settings.defaultSpace).toBeUndefined()
+  expect(during.settings.defaultLittleSpace).toBeUndefined()
+  await p.keyboard.press(mod + '+z')
+  await expect(workIcon).toHaveCount(1)
+  const restored = await d.snapshot()
+  expect(restored.settings.routes).toEqual(before.settings.routes)
+  expect(restored.settings.defaultSpace).toBe(work.id)
+  expect(restored.settings.defaultLittleSpace).toBe(work.id)
+  expect(restored.profiles[0].favorites).toContain(favorite.id)
+  expect(restored.spaces[0].activeId).toBe(favorite.id)
+  expect(await d.guest("document.querySelector('input').value")).toBe('a shared draft')
 })

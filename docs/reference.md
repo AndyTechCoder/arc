@@ -5776,3 +5776,9 @@ A local run with [84 short videos](../tests/e2e/libraryMedia.spec.ts) opened 14 
 [Arc’s Library](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#library-measured-arc-11721-victors-arc-8-nov-2026) offers an in-place rename in the Boost list. Its field now takes the place of the preview button. Return saves and Escape cancels. Both keys give focus back to the row without moving the viewport. Clicking Search finishes the edit and leaves the cursor in Search. Without handling Return before the button regains focus, Chromium could also click the newly focused button and open the editor.
 
 The [2,400-Boost fixture](../tests/e2e/boostLibrary.spec.ts) scrolls to the last row, starts editing and goes back to the top without dismissing the field. Sharing the [56 pt list layout](../src/ui/library/LibraryRows.tsx) with Archive and Downloads keeps the full scroll height and row positions. On a 640 pt Linux test window the first paint used 21 rows. Boosts retain their own type and spacing and have no date headers.
+
+### 0.234.0 · Delete Space on an empty sidebar
+
+[Side-by-side recordings](https://github.com/crabrowser/cra/issues/1944) show an empty Space going straight to [the Undo notice](https://github.com/crabrowser/cra/issues/2320). The [Space menu](../src/ui/spaces/menu.ts) now uses the same undoable deletion as the confirmation sheet. A pin, Today tab, folder or Favorite losing its last Space in the Profile still takes the confirmation path. Every retry checks the name, Profile and current contents before committing.
+
+[Window checks](../tests/e2e/spaceMenu.spec.ts) cover both neighbors’ live drafts, an empty folder and Undo with a shared Favorite. Removing the destination clears the affected routes and defaults. Undo restores those choices and the original Space without reloading the Favorite. The [leave checks](../tests/e2e/unload.spec.ts) cover Cancel and new tabs arriving from another window.

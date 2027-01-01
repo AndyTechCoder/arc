@@ -48,6 +48,8 @@ With ⌘T open, use ⌥⌘← or ⌥⌘→ to switch Spaces. Your query stays wi
 
 In **Library → Spaces**, use **Clear** on a card to archive its unused Today tabs. The page behind the Library and tabs in use in other windows stay open. Choose **Undo** to restore the group. Drag a tab between cards, onto a folder or along the edge to reach a Space offscreen. Drag a card by its bottom handle to reorder Spaces. Escape cancels the drag.
 
+Choose **Delete Space** to remove an empty Space immediately. Press ⌘Z to bring it back, including any Air Traffic Control rules that sent links there. A Space with tabs or folders asks for confirmation first.
+
 Press Tab in an empty Command Bar or type a slash followed by a space to enter Actions. Type **keyboard** for the floating shortcut guide or **Edit Keyboard Shortcuts** to change a binding. Try **Note** for a new document and **Note Split** to open one alongside a page. Other actions include **Favorite Tab**, **Undo**, **New Google Sheet** and **Manage Search Settings**. Selecting a document provider opens its creation page in the active Profile. The service may ask you to sign in. Set the default for **New Note** under **Settings → Profiles → New documents**.
 
 A page can start a muted video on its own. If a site is silent, click its Play button to start sound. Switching windows keeps a playing tab live. If the browser has to reload the tab during a move, **Playback paused → Resume** can continue a matching recording at its previous position, volume and speed.

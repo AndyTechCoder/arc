@@ -4,6 +4,7 @@ import { optionalSpaceHeader } from '../../shared/workspace'
 import { get, notifyError, present, request, update } from '../store'
 import { editItem, focusSpace } from '../browser/navigation'
 import { createFolder, execute } from '../browser/actions'
+import { deleteSpace } from './Spaces'
 
 export async function openSpaceMenu(
   id: ID,
@@ -69,7 +70,7 @@ export async function openSpaceMenu(
         execute('manageSpaces')
         break
       case 'delete':
-        present({ kind: 'spaceDialog', id, action: 'delete' })
+        if (!deleteSpace(data, id)) present({ kind: 'spaceDialog', id, action: 'delete' })
         break
       default:
         if (choice.startsWith('profile:') && choice.slice(8) !== actual.profileId)
