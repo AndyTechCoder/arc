@@ -63,14 +63,21 @@ for (const length of process.argv.length > 2 ? process.argv.slice(2).map(Number)
     lastVisit: 10,
     visits: 2,
   }))
+  const sameTitle = history.map((row, i) => ({
+    ...row,
+    url: 'https://github.com/archive/reading/' + i,
+    title: 'Review ' + (8 * i + 1) + ' ⎯ Analysis',
+  }))
   const timed = (input: string) => {
     const args = { ...query, input, comparisons }
     const start = performance.now()
     matches(args)
     const mid = performance.now()
     matches({ ...args, history })
+    const again = performance.now()
+    matches({ ...args, history: sameTitle })
     const end = performance.now()
-    return [mid - start, end - mid].map((ms) => Math.round(ms * 100) / 100)
+    return [mid - start, again - mid, end - again].map((ms) => Math.round(ms * 100) / 100)
   }
   const keys = [
     '',
@@ -87,7 +94,7 @@ for (const length of process.argv.length > 2 ? process.argv.slice(2).map(Number)
   console.log('tabs', length, 'first', timed(''), 'first key', timed('r'))
   const runs = keys.map(() => [] as number[][])
   for (let k = 0; k < 7; k++) for (let i = 0; i < keys.length; i++) runs[i].push(timed(keys[i]))
-  for (const [phase, label] of ['input', 'history'].entries()) {
+  for (const [phase, label] of ['input', 'history', 'same title'].entries()) {
     console.log(
       label,
       'median ms',

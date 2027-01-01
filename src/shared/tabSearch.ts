@@ -320,10 +320,20 @@ export function groupKey(host: string, title: string) {
 
 // Work on a whole snapshot, including every pane. A pending lookup must
 // never hide a visit to a different address with the same title.
+type Positions = Map<string, number | number[]>
 interface Lookup {
   next: number
-  positions?: Map<string, number | number[]>
-  groups: Set<string>
+  positions?: Positions
+  groups: Positions
+}
+
+// Most addresses and titles occur once. Store a list only when a second
+// tab or split pane uses the same key, preserving sidebar order.
+function record(map: Positions, key: string, at: number) {
+  const before = map.get(key)
+  if (before === undefined) map.set(key, at)
+  else if (typeof before === 'number') map.set(key, [before, at])
+  else before.push(at)
 }
 
 export function preparedTabs({ rows, lookup }: SpaceIndex) {
@@ -335,24 +345,19 @@ function* prepareLookup(index: SpaceIndex) {
   const built: Lookup = (index.lookup ??= {
     next: 0,
     positions: rows.length >= 512 ? new Map() : undefined,
-    groups: new Set(),
+    groups: new Map(),
   })
   while (built.next < rows.length) {
     const at = built.next++
     const { page, tab } = rows[at]
-    if (built.positions) {
-      const before = built.positions.get(page.url)
-      if (before === undefined) built.positions.set(page.url, at)
-      else if (typeof before === 'number') built.positions.set(page.url, [before, at])
-      else before.push(at)
-    }
+    if (built.positions) record(built.positions, page.url, at)
     const { host, label } = pageCaption(page)
     if (groupByTitle.has(host)) {
       // A split can match by its combined title or an individual pane.
       const key = groupKey(host, titleOf(tab))
-      if (key) built.groups.add(key)
+      if (key) record(built.groups, key, at)
       const pane = tab.pages.length > 1 && groupKey(host, page.pane?.name || label)
-      if (pane) built.groups.add(pane)
+      if (pane && pane !== key) record(built.groups, pane, at)
     }
     if (built.next % 128 === 0) yield
   }

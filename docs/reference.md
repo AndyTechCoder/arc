@@ -5840,3 +5840,9 @@ In one local run the median warm handler took 72.5 ms before this change and 44 
 A visit to a GitHub repository or Figma document can refer to an open tab with the same title at a different address. [The Command Bar](../src/shared/ranking.ts) now checks the prepared titles in this Profile before ranking the sidebar again. It checks every copy of a repeated address, including inactive split panes. An incomplete list still uses the full search. [The tests](../tests/unit/tabSearch.test.ts) cover typing while that list builds, changing either side of a split and going back to the original workspace.
 
 [The timing exercise](../tests/stress/tabSearch.ts) measures the input and the History reply separately. In a local comparison across ten Spaces with 20,000 tabs, the sum of ten median reply times for visits with unrelated titles fell from 213 ms to 8 ms. The two versions returned the same rows in the same order. Times vary with the hardware and the matches.
+
+### 0.245.0 · One document at several addresses
+
+[Command Bar search](../src/shared/ranking.ts) keeps the position of each tab sharing a document title. When History returns a new URL for the same document, search checks the first eligible match in sidebar order. It uses the pane or Split View name shown for that query. It can reuse those positions when most of the tabs are in other Spaces in this Profile.
+
+The [timing exercise](../tests/stress/tabSearch.ts) also sends a set of visits that share titles with open documents. With 20,000 tabs in ten Spaces, ten such replies took 7.7 ms in total in a local run, down from 156 ms summed across the same median times. A separate comparison with 3,840 searches included repeated titles, saved picks, split panes, bookmarks and incomplete lists. It returned the same rows in the same order as 0.243.0.

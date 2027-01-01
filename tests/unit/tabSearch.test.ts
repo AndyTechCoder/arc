@@ -1048,3 +1048,61 @@ test('a change next to a grouped pane updates the split title and preserves pane
   check(renamed, false)
   check(data, true)
 })
+
+test('related History visits follow the visible split label when the active Space is small', () => {
+  const data = createWorkspace()
+  const [active, other] = data.spaces
+  const visit = {
+    title: 'The Album',
+    url: 'https://github.com/archive/earlier',
+    visits: 50,
+    lastVisit: 300,
+  }
+  const split = tabFor(pageFor('https://github.com/team/octopus', 'Octopus'))
+  split.pages.push(pageFor('https://figma.com/file/a', 'Maps'))
+  split.name = visit.title
+  split.weights = [0.5, 0.5]
+  for (let i = 0; i < 320; i++) {
+    const row = tabFor(pageFor('https://atlas.test/' + i, 'Album ' + i))
+    data.items[row.id] = row
+    other.today.push(row.id)
+  }
+  data.items[split.id] = split
+  other.today.push(split.id)
+  freeze(data, true)
+  const history = [visit, { ...visit, url: 'https://figma.com/file/b', title: 'Maps' }]
+  const expected = run(data, 'album', history)
+  for (const _ of prepareTabSearch(data, active.profileId)) {
+    /* build the grouped titles in the second Space */
+  }
+  const sibling = produce(data, (draft) => {
+    draft.spaces[0].name = 'Empty'
+  })
+  shareTabSearch(data, sibling, new Map())
+  const comparisons = new TabScores()
+  function search(data: Workspace, input: string, history: HistoryEntry[] = []) {
+    return matches({
+      data,
+      space: data.spaces[0],
+      input,
+      mode: 'new',
+      recent: [],
+      history,
+      comparisons,
+      actionsOnly: false,
+      suggestions: [],
+    })
+  }
+  search(data, 'album')
+  // An unrelated window searches by the actual document name. Its
+  // comparisons must not turn a split-name match into a pane match.
+  search(sibling, 'octopus')
+  assert.deepEqual(search(data, 'album', history), expected)
+  const more = [...history, { ...visit, title: 'Octopus' }]
+  for (const input of ['', 'maps', 'album', 'the album', 'octopus', 'github']) {
+    search(data, input)
+    for (const rows of [more, history, [], more.toReversed()]) {
+      assert.deepEqual(search(data, input, rows), run(data, input, rows))
+    }
+  }
+})
