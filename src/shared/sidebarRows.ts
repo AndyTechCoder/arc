@@ -21,6 +21,7 @@ export function sidebarIndex(
   today: readonly ID[],
   layout: FolderLayout,
   active?: ID,
+  surface: 'sidebar' | 'library' = 'sidebar',
 ) {
   const lines: Line[] = []
   const byID = new Map<ID, number>()
@@ -44,7 +45,7 @@ export function sidebarIndex(
   for (const id of today) {
     const item = data.items[id]
     if (item?.kind !== 'tab') continue
-    const heading = item.todayGroup
+    const heading = surface === 'library' ? undefined : item.todayGroup
     if (heading && previous !== heading.id)
       lines.push({ id, parent: -1, depth: 0, end: lines.length + 1, children: 0, heading })
     previous = heading?.id

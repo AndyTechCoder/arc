@@ -5742,3 +5742,9 @@ On an isolated X display the cases use the US, French and Russian layouts. The s
 Opening Manage Spaces with 64 different three-color gradients and two standard Spaces took 1,349 ms in a local Linux window. The [same run](../tests/e2e/spaceMenu.spec.ts) took 129–221 ms on three repetitions after the change. These measurements cover the command through the first frame with cards in the strip. Timing depends on the system, window size and work running alongside the browser.
 
 The Library keeps one position for each Space, with the original 240 pt width and 24 pt gap. Only nearby and interactive cards load their lists and gradients. A [Space preview](../src/shared/themes.ts) reuses the visible colors without generating separate images for a floating sidebar and a translucent window. Scrolling away and back restores each card’s vertical reading position. A focused rename or drag remains attached. The arrow keys on a Move handle also keep that Space in view from one end of the strip to the other.
+
+### 0.228.0 · Long folders in Manage Spaces
+
+A Space card keeps the tab under the pointer, its parent folders and the rows near the visible area. Tab and Shift-Tab can reach the first and last tab, including after scrolling with the keyboard focus elsewhere. An empty open folder still has a 22 pt drop target. A drop in the 5 pt gap between tabs now looks up the following tab’s position in the entire folder.
+
+The [Library checks](../tests/e2e/libraryRows.spec.ts) compare five positions against the fully rendered list. In a 2,000-tab Space with two nested folders, the content height stayed at 82,092 pt and 28 rows remained mounted at the bottom. The local first-frame measurement went from 715 ms to 81–175 ms across runs. These are Linux observations. The tests verify layout and saved order independently of timing.

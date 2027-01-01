@@ -1,9 +1,20 @@
 import { SymbolMark } from '../common/SymbolMark'
-import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  type ReactNode,
+  type RefObject,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import { flushSync } from 'react-dom'
 import { ClearTodayButton } from '../sidebar/Today'
 import { SpaceDisc } from '../spaces/SpaceDisc'
 import { Ellipsis, GripHorizontal, Minus, Paintbrush } from 'lucide-react'
+import type { SidebarSlice } from '../../shared/sidebarRows'
+import { cardIndex, cardBand } from '../../shared/cardRows'
 import type { Position, Space } from '../../shared/types'
 import { activePage, renameSpace, titleOf } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
@@ -17,63 +28,128 @@ import { moveSpaceAt } from '../spaces/Spaces'
 import { CardStrip } from './CardStrip'
 import { beginCardDrag } from './cardDrag'
 
-function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
+// The first child follows its folder without a gap. Use the actual
+// cumulative heights to choose rows and leave the scrollbar unchanged.
+function CardBody({ space, scroll }: { space: Space; scroll: RefObject<number> }) {
   const s = useUI()
-  const selected = current({ ...s, spaceId: pos.spaceId }).tab?.id
-  return (
-    <div className="manager-list" data-zone={pos.zone} data-folder={pos.folderId}>
-      {ids.map((id) => {
-        const item = s.data.items[id]
-        const folder = item.kind === 'folder'
-        const keep = !folder && cardCloseAction(item, pos.zone, selected) === 'keep'
-        const title = titleOf(item)
-        const into = { spaceId: pos.spaceId, zone: 'pinned', folderId: id } as const
-        return (
-          <div key={id} className="manager-entry">
-            <button
-              data-entry={id}
-              aria-expanded={folder ? (s.layout.folders[id] ?? item.open) : undefined}
-              onPointerDown={(e) => beginCardDrag(e, id)}
-              className="manager-item"
-              onAuxClick={(e) => {
-                if (!folder && e.button === 1) void closeCardTab(id, pos)
-              }}
-              onClick={() => {
-                if (folder)
-                  update((s) => {
-                    const f = s.data.items[id]
-                    if (f.kind === 'folder') s.layout.folders[id] = !(s.layout.folders[id] ?? f.open)
-                  })
-                else focusTab(id, undefined, pos.spaceId)
-              }}
-            >
-              {folder ? (
-                item.icon && !item.icon.startsWith('symbol:') ? (
-                  <span>{item.icon}</span>
-                ) : (
-                  <FolderIcon icon={item.icon} size={19} open={s.layout.folders[id] ?? item.open} />
-                )
-              ) : (
-                <Favicon {...activePage(item)} icon={item.icon} />
-              )}
-              <span className="truncate">{title}</span>
-            </button>
-            {!folder && (
+  const selected = current({ ...s, spaceId: space.id }).tab?.id
+  const index = useMemo(
+    () => cardIndex(s.data, space, s.layout.folders),
+    [s.data.items, space.pinned, space.today, s.layout.folders],
+  )
+  const list = useRef<HTMLDivElement>(null)
+  const [focus, setFocus] = useState<string>()
+  const [drag, setDrag] = useState<string>()
+  const [band, setBand] = useState(() => cardBand(scroll.current, innerHeight))
+  useLayoutEffect(() => {
+    const box = list.current!
+    box.scrollTop = scroll.current
+    if (!index.large) return
+    const refresh = () => {
+      const next = cardBand(box.scrollTop, box.clientHeight)
+      setBand((prev) => (prev.from === next.from && prev.end === next.end ? prev : next))
+    }
+    const observer = new ResizeObserver(refresh)
+    observer.observe(box)
+    refresh()
+    return () => observer.disconnect()
+  }, [index.large, scroll])
+  const { pinned, today } = index.rows(band.from, band.end, focus, drag)
+  function entries(rows: SidebarSlice[], pos: Position): ReactNode {
+    return (
+      <div className="manager-list" data-zone={pos.zone} data-folder={pos.folderId}>
+        {rows.map((part) => {
+          if ('from' in part) {
+            const height = index.gapHeight(part.from, part.count)
+            return <div key={'gap:' + part.from} aria-hidden="true" style={{ flex: 'none', height }} />
+          }
+          const { id } = part.line
+          const item = s.data.items[id]
+          const folder = item.kind === 'folder'
+          const keep = !folder && cardCloseAction(item, pos.zone, selected) === 'keep'
+          const title = titleOf(item)
+          const into = { spaceId: pos.spaceId, zone: 'pinned', folderId: id } as const
+          return (
+            <div key={id} className="manager-entry">
               <button
-                className="manager-close"
-                aria-label={(keep ? 'Close ' : 'Archive ') + title}
-                data-tip={keep ? 'Close and Keep Pinned' : 'Archive this tab'}
-                onClick={() => void closeCardTab(id, pos)}
+                data-entry={id}
+                aria-expanded={folder ? (s.layout.folders[id] ?? item.open) : undefined}
+                onPointerDown={(e) => beginCardDrag(e, id)}
+                className="manager-item"
+                onAuxClick={(e) => {
+                  if (!folder && e.button === 1) void closeCardTab(id, pos)
+                }}
+                onClick={() => {
+                  if (folder)
+                    update((s) => {
+                      const f = s.data.items[id]
+                      if (f.kind === 'folder') s.layout.folders[id] = !(s.layout.folders[id] ?? f.open)
+                    })
+                  else focusTab(id, undefined, pos.spaceId)
+                }}
               >
-                {keep ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}
+                {folder ? (
+                  item.icon && !item.icon.startsWith('symbol:') ? (
+                    <span>{item.icon}</span>
+                  ) : (
+                    <FolderIcon icon={item.icon} size={19} open={s.layout.folders[id] ?? item.open} />
+                  )
+                ) : (
+                  <Favicon {...activePage(item)} icon={item.icon} />
+                )}
+                <span className="truncate">{title}</span>
               </button>
-            )}
-            {folder && (s.layout.folders[id] ?? item.open) && (
-              <CardList ids={item.children} pos={into} />
-            )}
-          </div>
-        )
-      })}
+              {!folder && (
+                <button
+                  className="manager-close"
+                  aria-label={(keep ? 'Close ' : 'Archive ') + title}
+                  data-tip={keep ? 'Close and Keep Pinned' : 'Archive this tab'}
+                  onClick={() => void closeCardTab(id, pos)}
+                >
+                  {keep ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}
+                </button>
+              )}
+              {folder && (s.layout.folders[id] ?? item.open) && entries(part.nested, into)}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+  function entry(target: EventTarget | null) {
+    return target instanceof Element
+      ? target.closest('.manager-entry')?.querySelector<HTMLElement>(':scope > [data-entry]')?.dataset
+          .entry
+      : undefined
+  }
+  return (
+    <div
+      className="manager-body"
+      ref={list}
+      onFocusCapture={(e) => {
+        if (index.large) setFocus(entry(e.target))
+      }}
+      onBlurCapture={(e) => {
+        if (index.large) setFocus(entry(e.relatedTarget))
+      }}
+      onGotPointerCapture={(e) => {
+        if (index.large) setDrag(entry(e.target))
+      }}
+      onLostPointerCapture={() => setDrag(undefined)}
+      onScroll={(e) => {
+        const box = e.currentTarget
+        scroll.current = box.scrollTop
+        if (!index.large) return
+        const next = cardBand(box.scrollTop, box.clientHeight)
+        if (next.from !== band.from || next.end !== band.end) flushSync(() => setBand(next))
+      }}
+    >
+      {entries(pinned, { spaceId: space.id, zone: 'pinned' })}
+      <div className="manager-divider rule">
+        <i />
+        {space.today.length > 0 && <ClearTodayButton space={space} card />}
+      </div>
+      {entries(today, { spaceId: space.id, zone: 'today' })}
     </div>
   )
 }
@@ -89,12 +165,7 @@ const Card = memo(function Card({ space, near }: { space: Space; near: boolean }
     if (s.panel?.kind === 'icon' && s.panel.id === space.id) return s
     return undefined
   })
-  const render = !!s
   const scroll = useRef(0)
-  const list = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (render && list.current && scroll.current) list.current.scrollTop = scroll.current
-  }, [render])
   const slot = {
     className: 'manager-card space-preview',
     'data-id': space.id,
@@ -194,20 +265,7 @@ const Card = memo(function Card({ space, near }: { space: Space; near: boolean }
           <Paintbrush size={15} />
         </IconButton>
       </header>
-      <div
-        className="manager-body"
-        ref={list}
-        onScroll={(e) => {
-          scroll.current = e.currentTarget.scrollTop
-        }}
-      >
-        <CardList ids={space.pinned} pos={{ spaceId: space.id, zone: 'pinned' }} />
-        <div className="manager-divider rule">
-          <i />
-          {space.today.length > 0 && <ClearTodayButton space={space} card />}
-        </div>
-        <CardList ids={space.today} pos={{ spaceId: space.id, zone: 'today' }} />
-      </div>
+      <CardBody space={space} scroll={scroll} />
       <footer>
         <button
           className="grip"
