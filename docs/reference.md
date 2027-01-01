@@ -5766,3 +5766,7 @@ The [encoder](../src/shared/rampPNG.ts) reuses the color conversion for adjacent
 Opening a [collection of 480 Easels and 480 Notes](../tests/e2e/libraryDocuments.spec.ts) produced its first preview in 166–287 ms in four Linux runs, compared with 2,576 ms when every board drew on entry. Six thumbnails were present after opening. The grid retained all 960 keyboard stops, two 132 pt columns and its 67,338 pt scroll height. These figures are for a 1,024 × 640 pt window with motion off.
 
 The grid releases previews away from the viewport and drops pending drawings that have already scrolled away. Full-text Note matching runs only for a search. New searches in Documents, Media and Boosts start at the first result. Export All Easels still uses the entire Profile.
+
+### 0.232.0 · Media in folders with many movies
+
+A local run with [84 short videos](../tests/e2e/libraryMedia.spec.ts) opened 14 thumbnail players in place of 84. The Library keeps buttons for every file and loads pictures and movies near the visible rows. Moving left or right inside Preview still returns focus to the last file viewed. Searching starts at the top even when the new query also matches the entire folder.

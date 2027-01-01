@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { memo, type RefObject, useId, useMemo } from 'react'
+import { useTilePreview } from './useTilePreview'
 import { Image, ShieldCheck, X } from 'lucide-react'
 import type { MediaItem } from '../../shared/types'
 import { mediaAction, mediaMenu } from './captureItems'
@@ -113,20 +114,69 @@ function Thumbnail({ item }: { item: Item }) {
     )
   return <img alt={item.name} src={mediaUrl(item, true)} loading="lazy" draggable={false} />
 }
+const MediaTile = memo(function MediaTile({
+  item,
+  select,
+  origin,
+  defer,
+}: {
+  item: Item
+  select: (id: string) => void
+  origin?: RefObject<HTMLButtonElement | null>
+  defer: boolean
+}) {
+  const { button, visible } = useTilePreview(defer)
+  return (
+    <button
+      className="collection-tile capture-tile"
+      title={item.name}
+      aria-label={item.name}
+      data-source={'source' in item ? item.source : 'captures'}
+      ref={(el) => {
+        button.current = el
+        // The preview uses the new tile as its return address after
+        // each arrow-key move, including while its image loads.
+        if (el && origin) origin.current = el
+      }}
+      onClick={() => select(item.id)}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        menu(item)
+      }}
+      draggable
+      onDragStart={(e) => {
+        e.preventDefault()
+        action(item, 'drag')
+      }}
+    >
+      {(visible || !!origin) && <Thumbnail item={item} />}
+      {visible && movie(item) && (
+        <svg className="movie-play" width="18" height="20" viewBox="0 0 18 20" fill="white" aria-hidden>
+          <path d="M0 2.5C0 .3 1.9-.6 3.8.5l12.7 7.4c2 1.2 2 3 0 4.2L3.8 19.5C1.9 20.6 0 19.7 0 17.5Z" />
+        </svg>
+      )}
+    </button>
+  )
+})
+
 export function Media({ query }: { query: string }) {
   const s = useUI()
   const local = useComputerMedia()
   const profile = current(s).profile.id
-  const captures = local?.sources.includes('captures')
-    ? s.data.media.filter((item) => item.profileId === profile)
-    : []
-  const items: Item[] = [...captures, ...(local?.files ?? [])]
-    .filter((item) =>
-      (item.name + ' ' + ('url' in item ? item.url : mediaSources[item.source]))
-        .toLowerCase()
-        .includes(query),
-    )
-    .sort((a, b) => b.created - a.created)
+  const items = useMemo(() => {
+    const captures = local?.sources.includes('captures')
+      ? s.data.media.filter((item) => item.profileId === profile)
+      : []
+    const all: Item[] = [...captures, ...(local?.files ?? [])]
+    const results = query
+      ? all.filter((item) =>
+          (item.name + ' ' + ('url' in item ? item.url : mediaSources[item.source]))
+            .toLowerCase()
+            .includes(query),
+        )
+      : all
+    return results.sort((a, b) => b.created - a.created)
+  }, [s.data.media, local, profile, query])
   const { selected, select, origin, preview } = useMediaPreview(items, menu, action)
   if (s.options.mode === 'incognito')
     return (
@@ -170,44 +220,13 @@ export function Media({ query }: { query: string }) {
       {!!items.length && (
         <div className="collection-grid">
           {items.map((item) => (
-            <button
-              className="collection-tile capture-tile"
+            <MediaTile
+              item={item}
               key={item.id}
-              title={item.name}
-              aria-label={item.name}
-              data-source={'source' in item ? item.source : 'captures'}
-              ref={
-                item.id === selected
-                  ? (el) => {
-                      if (el) origin.current = el
-                    }
-                  : undefined
-              }
-              onClick={() => select(item.id)}
-              onContextMenu={(e) => {
-                e.preventDefault()
-                menu(item)
-              }}
-              draggable
-              onDragStart={(e) => {
-                e.preventDefault()
-                action(item, 'drag')
-              }}
-            >
-              <Thumbnail item={item} />
-              {movie(item) && (
-                <svg
-                  className="movie-play"
-                  width="18"
-                  height="20"
-                  viewBox="0 0 18 20"
-                  fill="white"
-                  aria-hidden
-                >
-                  <path d="M0 2.5C0 .3 1.9-.6 3.8.5l12.7 7.4c2 1.2 2 3 0 4.2L3.8 19.5C1.9 20.6 0 19.7 0 17.5Z" />
-                </svg>
-              )}
-            </button>
+              select={select}
+              origin={selected === item.id ? origin : undefined}
+              defer={items.length > 32}
+            />
           ))}
         </div>
       )}
