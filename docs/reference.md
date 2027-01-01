@@ -274,7 +274,7 @@ The [Arc 1.178 click measurements](https://github.com/VictorKildahl/cra/blob/mai
 
 The URL comes from Chromium. [Electron’s mouse event conversion](https://github.com/electron/electron/blob/v45.8.2/shell/common/gin_converters/blink_converter.cc) omits modifier flags on the way out. A mouse move therefore leaves the keyboard state alone. The isolated preload also reports changes from trusted pointer moves in the visible main document, so a held modifier can take effect as the pointer enters. Script-dispatched events are ignored.
 
-When an embedded frame disappears without clearing it, the browser discards the preview. Chromium does not always identify which frame the pointer is over. In that case an unrelated frame unloading can also clear the preview.
+When the embedded frame under the pointer disappears, the browser discards the preview. A mouse position can identify the frame even when Chromium’s hover chain stops at the page body. If neither locates a frame, removing an unrelated frame can still clear the preview.
 
 ## Permission requests
 
@@ -5600,3 +5600,9 @@ A title change, a new tab history entry at the 50-entry limit, a child navigatio
 In a split, navigating one pane dismissed the link preview under the pointer in the other. Even saving `history.state` on the hovered page could remove its own preview. The [page listener](../src/ui/browser/WebPage.tsx) now leaves other panes’ previews alone. If the address and title stay the same, it checks the Back and Forward buttons before asking the sidebar to change.
 
 The [tests](../tests/e2e/linkPreview.spec.ts) change the other pane’s address and document, hold Shift over a domain after twenty state saves and move across the width of one bottom link. The [pointer tracker](../src/main/guests.ts) cancels speculative work on a state update while keeping the position it needs to move the capsule to the opposite corner.
+
+### 0.205.0 · Keeping a preview over the right embedded page
+
+In an [opaque frame](../tests/e2e/linkPreview.spec.ts), Chromium showed the pointer over the main document’s body. It supplied a link address, one animation frame passed, then the host received mouse positions (34, 19) and (35, 16). Closing an unrelated frame could remove the preview. The [preview](../src/ui/browser/LinkPreview.tsx) now passes an available point and can refine the watch once when a move arrives shortly after the address.
+
+The [document listener](../src/preload/guest.ts) checks the top page at that point, accounting for page zoom, pinch and pan. It can follow the frame element through open components, without entering its document. In a separate check, a link inside a component stayed visible when a neighboring frame closed. Closing the hovered component or frame still removed the preview.

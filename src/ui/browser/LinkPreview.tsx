@@ -6,10 +6,47 @@ import { useUI } from '../store'
 
 // A single link is under the pointer in a window. Pointer motion within
 // that link should not commit an update to the whole workspace.
-let point: Events['linkPoint'] | undefined
+type LinkPoint = Events['linkPoint']
+let point: LinkPoint | undefined
+let pendingHit: { id: number; locate: (point?: LinkPoint) => void; timer: number } | undefined
+let movedAt = 0
+
+// An out-of-process frame can report its URL before the browser
+// receives its first mouse move. Refine the frame watch once when
+// the matching point arrives. Normal tracking remains in the shell.
+export function watchLinkFrame(view: Electron.WebviewTag, generation: number) {
+  const id = view.getWebContentsId()
+  if (pendingHit && (pendingHit.id === id || generation)) {
+    clearTimeout(pendingHit.timer)
+    pendingHit = undefined
+  }
+  function locate(hit?: LinkPoint) {
+    if (!view.isConnected) return
+    const scale = hit && view.getZoomFactor()
+    const cursor = hit && scale ? { x: hit.x / scale, y: hit.y / scale } : undefined
+    void view.send('watch-link-frame', generation, cursor).catch(() => {})
+  }
+  if (!generation) return locate()
+  const recent = point?.id === id && performance.now() - movedAt < 200 ? point : undefined
+  locate(recent)
+  pendingHit = {
+    id,
+    locate,
+    timer: window.setTimeout(() => {
+      pendingHit = undefined
+    }, 250),
+  }
+}
+
 let position: (() => void) | undefined
-export function moveLinkPreview(next: Events['linkPoint']) {
+export function moveLinkPreview(next: LinkPoint) {
   point = next
+  movedAt = performance.now()
+  if (pendingHit?.id === next.id) {
+    clearTimeout(pendingHit.timer)
+    pendingHit.locate(next)
+    pendingHit = undefined
+  }
   position?.()
 }
 

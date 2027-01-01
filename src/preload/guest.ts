@@ -176,18 +176,43 @@ window.addEventListener('pageshow', changedSelection)
 // parent sometimes has no :hover chain at all. Watch only existing frame
 // containers for as long as a preview is visible, without reading a frame.
 let releaseFrame: (() => void) | undefined
-ipcRenderer.on('watch-link-frame', (_, generation: number) => {
+function linkContainer(point?: { x: number; y: number }) {
+  if (window.length) {
+    const chain = document.querySelectorAll(':hover')
+    let last: Element | null = chain[chain.length - 1] ?? null
+    for (let depth = 0; last?.shadowRoot && depth < 32; depth++) {
+      const inner: NodeListOf<Element> = last.shadowRoot.querySelectorAll(':hover')
+      if (!inner.length) break
+      last = inner[inner.length - 1]
+    }
+    if (!point || last?.closest('a[href],area[href],iframe,frame')) return last
+  }
+  // An open shadow root can contain a frame absent from window.length.
+  if (!point) return null
+  const view = documentViewport()
+  const x = view.x + point.x / view.scale
+  const y = view.y + point.y / view.scale
+  let hit = document.elementFromPoint(x, y)
+  for (let depth = 0; hit?.shadowRoot && depth < 32; depth++) {
+    const inner = hit.shadowRoot.elementFromPoint(x, y)
+    if (!inner || inner === hit) break
+    hit = inner
+  }
+  return hit
+}
+ipcRenderer.on('watch-link-frame', (_, generation: number, point?: { x: number; y: number }) => {
   releaseFrame?.()
-  if (!generation || !config.visible || !window.length) return
-  const chain = document.querySelectorAll(':hover')
-  const last = chain[chain.length - 1]
+  if (!generation || !config.visible || (!window.length && !point)) return
+  const last = linkContainer(point)
   // Across a native child surface Chromium can leave :hover on the
   // parent body instead of the frame. Only a real link in the top
   // document rules out a child target.
   if (last?.closest('a[href],area[href]')) return
   const frames = last?.matches('iframe,frame')
     ? [last]
-    : Array.from(document.querySelectorAll('iframe,frame'))
+    : window.length
+      ? Array.from(document.querySelectorAll('iframe,frame'))
+      : []
   if (!frames.length) return
   const gone = () => {
     releaseFrame?.()
@@ -198,7 +223,11 @@ ipcRenderer.on('watch-link-frame', (_, generation: number) => {
   })
   const watched = new Set<Node>()
   for (const item of frames) {
-    for (let el = item.parentNode; el && !watched.has(el); el = el.parentNode) {
+    for (
+      let el: Node | null = item.parentNode;
+      el && !watched.has(el);
+      el = el instanceof ShadowRoot ? el.host : el.parentNode
+    ) {
       watched.add(el)
       observer.observe(el, { childList: true })
     }

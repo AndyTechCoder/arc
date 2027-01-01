@@ -176,22 +176,7 @@ test('the preview stays inside the hovered split or Peek without activating the 
   await expect(d.page.locator('.status-pill')).toHaveCount(0)
 })
 
-test('a subframe shows its destination and Little Arc sends a Shift-click to a regular window', async ({
-  desktop: d,
-}, info) => {
-  await d.skip()
-  await d.open()
-  await d.ready('Hotel de Russie')
-  const address = new URL(d.url).host
-  // The frame has an opaque origin. Its markup never needs the host's preload bridge.
-  await d.guest(`new Promise(done=>{
-    const item=document.createElement('iframe')
-    item.setAttribute('sandbox','')
-    item.srcdoc='<a href="https://fast.com/">Test the connection</a>'
-    item.style='position:fixed;left:0;top:0;width:200px;height:80px;border:0'
-    item.onload=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))
-    document.body.appendChild(item)
-  })`)
+async function hoverTopLeft(d: Desktop) {
   // Route input through Chromium's compositor so a cross-process child
   // frame gets its own hit test.
   const box = (await d.page.locator(selected + ' webview').boundingBox())!
@@ -223,6 +208,25 @@ test('a subframe shows its destination and Little Arc sends a Shift-click to a r
     await d.page.mouse.move(box.x + 26, box.y + 42)
     await d.page.mouse.move(box.x + 35, box.y + 16, { steps: 6 })
   }
+}
+
+test('a subframe shows its destination and Little Arc sends a Shift-click to a regular window', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const address = new URL(d.url).host
+  // The frame has an opaque origin. Its markup never needs the host's preload bridge.
+  await d.guest(`new Promise(done=>{
+    const item=document.createElement('iframe')
+    item.setAttribute('sandbox','')
+    item.srcdoc='<a href="https://fast.com/">Test the connection</a>'
+    item.style='position:fixed;left:0;top:0;width:200px;height:80px;border:0'
+    item.onload=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))
+    document.body.appendChild(item)
+  })`)
+  await hoverTopLeft(d)
   await expect(d.page.locator('.status-pill')).toHaveText('fast.com')
   await d.snap(info.outputPath('link-frame.png'))
   await d.guest('document.querySelector("iframe").remove();true')
@@ -492,3 +496,52 @@ test('links stay visible when the other split changes address or opens a documen
   await pointer(d, 'h1', inactive)
   await expect(pill).toHaveCount(0)
 })
+
+for (const target of ['frame', 'frame in a component', 'link in a component']) {
+  test(`the preview over a ${target} survives removal of an unrelated frame`, async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await d.guest(`new Promise(done=>{
+      const host=window.linkHost=document.createElement('section')
+      const parent=${target === 'frame' ? 'host' : "host.attachShadow({mode:'open'})"}
+      const other=window.unrelated=document.createElement('iframe')
+      other.setAttribute('sandbox','')
+      other.srcdoc='<p>Another frame</p>'
+      other.style='position:fixed;left:300px;top:200px;width:100px;height:80px;border:0'
+      const item=document.createElement('${target.startsWith('frame') ? 'iframe' : 'a'}')
+      const ready=new Promise(resolve=>{
+        if(item.localName==='iframe'){
+          item.setAttribute('sandbox','')
+          item.srcdoc='<a href="https://fast.com/">Test the connection</a>'
+          item.onload=resolve
+        }else{
+          item.href='https://fast.com/'
+          item.textContent='Test the connection'
+          resolve()
+        }
+      })
+      const loaded=new Promise(resolve=>other.onload=resolve)
+      item.style='position:fixed;left:0;top:0;width:200px;height:80px;border:0'
+      parent.append(item)
+      document.body.append(other,host)
+      Promise.all([ready,loaded]).then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))
+    })`)
+    await hoverTopLeft(d)
+    const pill = d.page.locator('.status-pill')
+    await expect(pill).toHaveText('fast.com')
+    const view = d.page.locator(selected + ' webview')
+    const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+    await d.guest(`new Promise(done=>{
+      unrelated.remove()
+      requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))
+    })`)
+    await hold(d, id, 'Shift', ['shift'])
+    await expect(pill).toHaveText('Open https://fast.com in Peek')
+    await hold(d, id, 'Shift', [], true)
+    await d.guest('linkHost.remove();true')
+    await expect(pill).toHaveCount(0)
+  })
+}
