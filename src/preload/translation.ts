@@ -143,7 +143,8 @@ function translateDocument(job: string, from: string) {
       const current = sentence.pieces.every(
         ({ node }) => node.ownerDocument === owner && documents.has(node),
       )
-      const results = current && unchanged(sentence) && unpackSentence(sentence.pieces, output)
+      const results =
+        current && unchanged(sentence) && unpackSentence(sentence.pieces, output, sentence.leadingPhrase)
       if (!results) {
         // A reordering or a site edit can break the correspondence.
         // Fall back once to individual nodes with their current text.

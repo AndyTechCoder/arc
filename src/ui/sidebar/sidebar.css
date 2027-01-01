@@ -2099,13 +2099,14 @@
   }
 }
 .peek-badge {
+  --badge-fill: rgb(var(--rgb) / 6%);
+  position: relative;
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
   flex: none;
   margin: 0 -2px 0 -6px;
-  background: rgb(var(--rgb) / 6%);
   border-radius: var(--curve-6);
   corner-shape: var(--continuous);
   box-shadow: 0 1.5px 8px rgb(0 0 0 / 10%);
@@ -2150,6 +2151,16 @@
     )
     both;
 }
+/* The glyph and its spring travel with the tile. Mask just the fill so
+   the shadow can fall beyond the six-point corners on either size. */
+.peek-badge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--badge-fill);
+  -webkit-mask-box-image: var(--control-mask);
+}
 .peek-badge.leaving {
   animation-name: badge-depart;
 }
@@ -2167,12 +2178,12 @@
   margin: 0;
   width: 20px;
   height: 20px;
-  background: white;
+  --badge-fill: white;
   color: black;
   box-shadow: 0 1.5px 8px rgb(0 0 0 / 25%);
 }
 .dark .favorite .peek-badge {
-  background: black;
+  --badge-fill: black;
   color: white;
 }
 .dark .favorite .peek-badge .favicon-placeholder {

@@ -598,6 +598,25 @@ function Options({
                       {id === 'layout' && preview.windowBackup && (
                         <small>Layout from {preview.windowBackup.date}</small>
                       )}
+                      {id === 'jsonFormatter' && (
+                        <small>
+                          {selected
+                            .flatMap((p) =>
+                              p.jsonFormatter
+                                ? [
+                                    p.name +
+                                      ' · ' +
+                                      p.directory +
+                                      ' · ' +
+                                      { dark: 'Dark', light: 'Light', off: 'Off', device: 'Device' }[
+                                        p.jsonFormatter
+                                      ],
+                                  ]
+                                : [],
+                            )
+                            .join('  /  ')}
+                        </small>
+                      )}
                       {(id === 'pinNewExtensions' || id === 'extensionDeveloperMode') && (
                         <small>
                           {selected

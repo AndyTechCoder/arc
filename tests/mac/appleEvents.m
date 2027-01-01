@@ -341,6 +341,43 @@ static napi_value closeInspector(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Chromium 156 handles a custom title region on the second mouse-up.
+// Restrict this probe to the fixture's frontmost window and never post
+// input to the user's desktop.
+static napi_value titleRelease(napi_env env, napi_callback_info info) {
+  napi_value args[2], result;
+  size_t count = 2;
+  double x, y;
+  NSWindow *win = NSApp.keyWindow;
+  NSView *view = win.contentView;
+  if (!view || !win.isVisible || !NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+      napi_get_value_double(env, args[0], &x) != napi_ok ||
+      napi_get_value_double(env, args[1], &y) != napi_ok) {
+    napi_get_undefined(env, &result);
+    return result;
+  }
+  NSPoint local = NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y);
+  NSPoint point = [view convertPoint:local toView:nil];
+  NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+  BOOL title = NSPointInRect(local, view.bounds) && [view hitTest:[view convertPoint:local toView:view.superview]] == nil;
+  BOOL layout = NSPointInRect(point, win.contentLayoutRect);
+  NSRect before = win.frame;
+  if (title && [action isEqualToString:@"Maximize"]) {
+    NSEvent *event = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp
+         location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+         windowNumber:win.windowNumber context:nil eventNumber:2 clickCount:2 pressure:0];
+    [win sendEvent:event];
+  }
+  NSDictionary *details = @{@"title":@(title),@"layout":@(layout),@"area":NSStringFromRect(win.contentLayoutRect),
+      @"action":action ?: @"unset",@"before":NSStringFromRect(before),@"after":NSStringFromRect(win.frame),
+      @"zoomed":@(win.isZoomed),@"resizable":@((win.styleMask & NSWindowStyleMaskResizable)!=0),
+      @"screen":NSStringFromRect(win.screen.visibleFrame)};
+  NSData *data = [NSJSONSerialization dataWithJSONObject:details options:0 error:nil];
+  napi_create_string_utf8(env, (const char *)data.bytes, data.length, &result);
+  return result;
+}
+
 static napi_value editorClick(napi_env env, napi_callback_info info) {
   napi_value args[4], result;
   size_t argc = 4;
@@ -1359,6 +1396,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "closeInspector", fn);
   napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);
   napi_set_named_property(env, exports, "titleHit", fn);
+  napi_create_function(env, "titleRelease", NAPI_AUTO_LENGTH, titleRelease, NULL, &fn);
+  napi_set_named_property(env, exports, "titleRelease", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);
   napi_set_named_property(env, exports, "editorClick", fn);
   napi_create_function(env, "commandFive", NAPI_AUTO_LENGTH, commandFive, NULL, &fn);

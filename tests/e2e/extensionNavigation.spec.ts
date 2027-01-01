@@ -826,3 +826,25 @@ test('webNavigation keeps the typed slot between duplicate page states at the hi
   await check('history.back()', 'typed', 'forward_back', 'from_address_bar')
   await check('history.forward()', 'link', 'forward_back')
 })
+
+test('webNavigation reports Return in the current address as typed while the selected page refreshes', async ({
+  desktop: d,
+}) => {
+  const { next, reload } = await navigationTrip(d, 'address')
+  const history = await d.guest('history.length')
+  await d.guest('window.beforeRefresh=true')
+  await d.page.locator('.address-body').click()
+  const address = d.page.locator('.command [role="combobox"]')
+  await expect(address).toHaveValue(d.url + 'address')
+  await address.press('Enter')
+  await next('commit', 'address', 'typed', 'from_address_bar')
+  await expect
+    .poll(() =>
+      d.guest(
+        '[performance.getEntriesByType("navigation")[0]?.type, history.length, window.beforeRefresh === undefined]',
+      ),
+    )
+    .toEqual(['reload', history, true])
+  await reload()
+  await next('commit', 'address', 'reload')
+})

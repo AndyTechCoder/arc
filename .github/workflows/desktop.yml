@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check link hints and saved reading positions over same-address Mac navigations
+      - name: Check repeated address entry, component links, formatter themes and Little Arc title clicks
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test linkPreview.spec.ts scrollHistory.spec.ts preloading.spec.ts historySearch.spec.ts -g 'saving page state|site saving its scroll state|links stay visible when the other split|Back after relaunch keeps the prior scroll|preview avoids the pointer|hover shows the compact|preloading warms|rewriting the state' --retries=0 --output=test-detail
+          node_modules/.bin/tsx tests/stress/languageModels.ts "$RUNNER_TEMP/arc-translation-files" && ARC_TEST_MODELS="$RUNNER_TEMP/arc-translation-files" /usr/bin/caffeinate -d node_modules/.bin/playwright test linkPreview.spec.ts arcSwitch.spec.ts jsonFormatter.spec.ts location.spec.ts extensionNavigation.spec.ts resubmit.spec.ts titleProbe5593.spec.ts little.spec.ts closing.spec.ts corners.spec.ts peek.spec.ts translation.spec.ts -g 'JSON Formatter|an unrelated frame|a subframe shows|site saving its scroll state|links stay visible when the other split|preview avoids the pointer|Developer Mode shows the response|Developer Mode leaves HTML|a long response|Switch restores Extensions preferences|two links with the same destination|a changing link|Return in the current address|untouched addresses|title release probe|Little Arc keeps the top strip|Peek badge|pin close, Archive|Favorite retains the Peek|six-point corner|leading or trailing link|reads through emphasis|late sentence result' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -172,43 +172,103 @@ document.addEventListener('selectionchange', changedSelection)
 document.addEventListener('focusin', changedSelection)
 window.addEventListener('pageshow', changedSelection)
 
-// A detached out-of-process frame can leave a stale Chromium target. Its
-// parent sometimes has no :hover chain at all. Watch only existing frame
-// containers for as long as a preview is visible, without reading a frame.
+// Removing a frame or an open shadow host can leave Chromium reporting
+// the old target. Watch the containing elements until the preview goes
+// away. Never read a child frame's document.
 let releaseFrame: (() => void) | undefined
-ipcRenderer.on('watch-link-frame', (_, generation: number) => {
-  releaseFrame?.()
-  if (!generation || !config.visible || !window.length) return
-  const chain = document.querySelectorAll(':hover')
-  const last = chain[chain.length - 1]
+function linkContainer(point?: { x: number; y: number }) {
+  if (window.length || !point) {
+    const chain = document.querySelectorAll(':hover')
+    let last: Element | null = chain[chain.length - 1] ?? null
+    for (let depth = 0; last?.shadowRoot && depth < 32; depth++) {
+      const inner: NodeListOf<Element> = last.shadowRoot.querySelectorAll(':hover')
+      if (!inner.length) break
+      last = inner[inner.length - 1]
+    }
+    if (!point || last?.closest('a[href],area[href],iframe,frame')) return last
+  }
+  // An open shadow root can contain a frame absent from window.length.
+  if (!point) return null
+  const view = documentViewport()
+  const x = view.x + point.x / view.scale
+  const y = view.y + point.y / view.scale
+  let hit = document.elementFromPoint(x, y)
+  for (let depth = 0; hit?.shadowRoot && depth < 32; depth++) {
+    const inner = hit.shadowRoot.elementFromPoint(x, y)
+    if (!inner || inner === hit) break
+    hit = inner
+  }
+  return hit
+}
+function watchLinkContainer(generation: number, last: Element | null) {
   // Across a native child surface Chromium can leave :hover on the
   // parent body instead of the frame. Only a real link in the top
   // document rules out a child target.
-  if (last?.closest('a[href],area[href]')) return
-  const frames = last?.matches('iframe,frame')
-    ? [last]
-    : Array.from(document.querySelectorAll('iframe,frame'))
-  if (!frames.length) return
+  const link = last?.closest('a[href],area[href]')
+  const address = link?.getAttribute('href')
+  const targets = link
+    ? [link]
+    : last?.matches('iframe,frame')
+      ? [last]
+      : window.length
+        ? Array.from(document.querySelectorAll('iframe,frame'))
+        : []
+  if (!targets.length) return
   const gone = () => {
     releaseFrame?.()
     post('link-frame-gone', generation)
   }
   const observer = new MutationObserver(() => {
-    if (frames.some((item) => !item.isConnected)) gone()
+    if (link && link.getAttribute('href') !== address) return gone()
+    if (targets.every((item) => item.isConnected)) return
+    // Chromium can coalesce identical URLs. When a component replaces
+    // a link or the pointer crossed to another copy, follow that copy
+    // without publishing an address from the page.
+    if (link) {
+      const current = linkContainer()?.closest('a[href],area[href]')
+      if (current && current.getAttribute('href') === address) {
+        releaseFrame?.()
+        watchLinkContainer(generation, current)
+        return
+      }
+    }
+    gone()
   })
+  // Moving to the next link can leave the first one in the document.
+  // Retarget the watch even if Chromium keeps the same destination.
+  const entered = (event: PointerEvent) => {
+    if (!event.isTrusted) return
+    const next = linkIn(event, true)?.node
+    if (!next || next === link) return
+    releaseFrame?.()
+    watchLinkContainer(generation, next)
+  }
+  if (link) {
+    observer.observe(link, { attributes: true, attributeFilter: ['href'] })
+    window.addEventListener('pointerover', entered, true)
+  }
   const watched = new Set<Node>()
-  for (const item of frames) {
-    for (let el = item.parentNode; el && !watched.has(el); el = el.parentNode) {
+  for (const item of targets) {
+    for (
+      let el: Node | null = item.parentNode;
+      el && !watched.has(el);
+      el = el instanceof ShadowRoot ? el.host : el.parentNode
+    ) {
       watched.add(el)
       observer.observe(el, { childList: true })
     }
-    item.addEventListener('load', gone)
+    if (!link) item.addEventListener('load', gone)
   }
   releaseFrame = () => {
     observer.disconnect()
-    for (const item of frames) item.removeEventListener('load', gone)
+    if (link) window.removeEventListener('pointerover', entered, true)
+    else for (const item of targets) item.removeEventListener('load', gone)
     releaseFrame = undefined
   }
+}
+ipcRenderer.on('watch-link-frame', (_, generation: number, point?: { x: number; y: number }) => {
+  releaseFrame?.()
+  if (generation && config.visible) watchLinkContainer(generation, linkContainer(point))
 })
 
 // Observe the navigation the website actually chooses. A link handler

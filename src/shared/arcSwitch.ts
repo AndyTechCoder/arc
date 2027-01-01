@@ -143,6 +143,11 @@ export const switchCategories = [
     'Keep automatic pinning on for future installs in the Profiles that used it.',
   ],
   [
+    'jsonFormatter',
+    'JSON Formatter in Developer Mode',
+    'Use the saved display setting with the built-in formatter. No extension will be installed.',
+  ],
+  [
     'extensionDeveloperMode',
     'Developer mode in Manage Extensions',
     'Restore the Load unpacked, Pack extension and Update buttons. No extension will be installed or enabled.',
@@ -189,6 +194,7 @@ export interface SwitchSearchShortcut {
 }
 
 export interface SwitchProfile {
+  jsonFormatter?: import('./jsonDocument').JsonDisplay
   preloadPages?: 'standard' | 'extended'
   rtcPolicy?: import('./rtcPolicy').RtcPolicy
   searchShortcuts?: SwitchSearchShortcut[]

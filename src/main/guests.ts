@@ -39,6 +39,7 @@ import {
   extensionDocumentURL,
 } from './extensionDocuments'
 import { loadDocument } from './sourceDocument'
+import { addressIntent } from './navigationKinds'
 import { documentURL, routedSpace, secureWebOrigin, sourceURL, webURL } from '../shared/urls'
 import { extensionBlock, updateGuestSound } from './extensionLimits'
 import { checkSiteGrants, popupRule } from '../shared/permissions'
@@ -84,7 +85,7 @@ import { toggleCaretBrowsing } from './caretBrowsing'
 import { watchResponsiveness } from './responsiveness'
 import { watchSecureConnection, returningFromWarning } from './secureConnection'
 import { watchCertificateFailure } from './failedCertificate'
-import { recoverConnection, reloadPage, watchSubmissions } from './resubmission'
+import { isSubmittedDocument, recoverConnection, reloadPage, watchSubmissions } from './resubmission'
 
 const mac = process.platform === 'darwin'
 
@@ -1153,14 +1154,21 @@ export async function operateGuest(
       break
     case 'openAddress': {
       const launch = launches.get(guest)
-      if (
-        expectedURL &&
-        webURL(expectedURL) &&
-        launch &&
-        !localFile(launch.url) &&
-        !hasExtensionDocument(guest)
-      ) {
-        void loadDocument(guest, expectedURL, transition).catch(() => {})
+      const address = expectedURL && webURL(expectedURL)
+      if (expectedURL && address && launch && !localFile(launch.url) && !hasExtensionDocument(guest)) {
+        // Return on the selected address refreshes the current entry,
+        // including a fragment. Preserve the Command Bar attribution for
+        // extensions. A submitted form always gets a fresh GET here.
+        if (
+          guest.getURL() === expectedURL &&
+          !guest.isLoadingMainFrame() &&
+          !isSubmittedDocument(guest)
+        ) {
+          const profile = ctx.store.data.profiles.find((p) => p.id === launch.profileId)
+          const cancel = addressIntent(guest, expectedURL, transition)
+          if (cancel) guest.once('did-stop-loading', cancel)
+          await reloadPage(ctx, guest, !!profile?.ignoreCacheHosts?.includes(address.hostname))
+        } else void loadDocument(guest, expectedURL, transition).catch(() => {})
       }
       break
     }

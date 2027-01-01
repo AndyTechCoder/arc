@@ -9,6 +9,7 @@ import { defaultZoom } from '../../shared/pageZoom'
 import { requestedZoom } from '../../shared/extensionZoom'
 import { developer } from './site'
 import { mountPage, nativeBoost } from './nativePage'
+import { watchLinkFrame } from './LinkPreview'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   considerTranslation,
@@ -447,7 +448,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     clearTimeout(hideTarget)
     if (!url && get().status?.pageId !== id) return
     generation++
-    void view.send('watch-link-frame', url ? generation : 0).catch(() => {})
+    watchLinkFrame(view, url ? generation : 0)
     update((s) => {
       if (url) s.status = { pageId: id, url }
       // During the fade the address is already fitted. Freeze the click

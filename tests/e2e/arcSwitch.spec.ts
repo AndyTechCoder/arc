@@ -50,6 +50,7 @@ import {
 } from '../arcSwitch'
 import { localShare } from '../arcShared'
 import { boostFolder } from '../arcBoostCache'
+import { addFormatter } from '../arcFormatter'
 import { addReadingLists } from '../arcReadingList'
 import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
@@ -7397,6 +7398,66 @@ test('recovering one Space beside matched Profiles keeps their history and follo
   await expect(saved.getByRole('button', { name: /Import Passwords/ })).toBeVisible()
   await button(d, 'Done').click()
   expect(await readFile(file)).toEqual(before)
+})
+
+test('Switch restores a reviewed JSON Formatter display in Developer Mode without reinstalling its extension', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = addFormatter(root, 'Default', 'force_dark')
+  addFormatter(root, 'Profile 2', 'force_light')
+  const log = join(folder, '000003.log')
+  const original = await readFile(log)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await dialog.getByRole('checkbox', { name: /Studio/ }).click()
+  await button(d, 'Continue').click()
+  const theme = dialog.getByRole('checkbox', { name: /JSON Formatter in Developer Mode/ })
+  await expect(theme).not.toBeChecked()
+  await expect(theme).toContainText('Home · Default · Dark')
+  await expect(theme).not.toContainText('Studio')
+  const list = dialog.getByRole('checkbox', { name: /Save an install list/ })
+  await expect(list).toBeChecked()
+  await list.click()
+  await theme.click()
+  await expect(theme).toBeChecked()
+  await d.snap(info.outputPath('switch-formatter.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog.locator('summary').filter({ hasText: /Extensions \(\d/ })).toHaveCount(0)
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.profiles).toHaveLength(1)
+  expect(data.profiles[0].jsonDisplay).toBe('dark')
+  await d.open('arc://settings/system')
+  await expect(d.page.getByRole('combobox', { name: 'JSON Formatter in Developer Mode' })).toHaveValue(
+    'dark',
+  )
+  const server = createServer((_req, res) => {
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ name: 'Rome' }))
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  try {
+    await d.open('http://127.0.0.1:' + (server.address() as AddressInfo).port + '/data')
+    await expect
+      .poll(() => d.guest('document.querySelector("#jsonFormatterParsed")?.textContent'))
+      .toContain('Rome')
+    await expect
+      .poll(() => d.guest('getComputedStyle(document.body).backgroundColor'))
+      .toBe('rgb(26, 26, 26)')
+    await d.snap(info.outputPath('switch-formatter-page.png'))
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+  expect(await readFile(log)).toEqual(original)
 })
 
 test('Switch restores Extensions preferences in an empty Profile only as reviewed', async ({

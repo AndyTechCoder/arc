@@ -50,7 +50,7 @@ export class Desktop {
     private readonly firstLaunchDefaults = false,
     private readonly boostWindow = false,
   ) {}
-  async launch(entry = '.', notificationBus?: string, scrollers?: 'Always' | 'WhenScrolling') {
+  async launch(entry = '.', notificationBus?: string, scrollers?: 'Always' | 'WhenScrolling', titleZoom = false) {
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
       chromiumSandbox: true,
@@ -59,6 +59,7 @@ export class Desktop {
         // Starting Chromium at 2× also scales its layout rounding. A late
         // device-metrics override alone can retain a one-point paint grid.
         ...(process.env.ARC_TEST_RETINA === '1' ? ['--force-device-scale-factor=2'] : []),
+        ...(titleZoom && process.platform === 'darwin' ? ['-AppleActionOnDoubleClick', 'Maximize'] : []),
         ...(scrollers && process.platform === 'darwin' ? ['-AppleShowScrollBars', scrollers] : []),
         ...(this.mapSecureFixture
           ? [

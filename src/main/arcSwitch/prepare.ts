@@ -493,6 +493,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       else (profile.pendingDocuments ??= {})[id] = link
     }
     // A Profile can remember either choice even with no extensions left.
+    if (use('jsonFormatter') && p.profile.jsonFormatter) profile.jsonDisplay = p.profile.jsonFormatter
     if (use('pinNewExtensions') && p.profile.pinNewExtensions) profile.pinNewExtensions = true
     if (use('extensionDeveloperMode') && p.profile.extensionDeveloperMode)
       profile.extensionDeveloperMode = true
