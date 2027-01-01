@@ -2889,7 +2889,7 @@ Each affected file gets at most two retries within the original two minutes. A s
 
 A [Mac switch test](https://github.com/AndyTechCoder/arc/actions/runs/52203948286/job/161451458272) sometimes stopped at the first 500 downloads. With a delayed scroll notification, I saw a jump from 27,490 pt to the top as the next 160 rows arrived. Hiding number 500 discarded the loaded page from view. Leaving the moving loading label available as Chromium’s scroll anchor could also jump ahead to the end of the entire download history.
 
-The [virtual list](../src/ui/library/ArchiveRows.tsx) now follows an entry by ID when a change above it would move a stationary viewport. It leaves an in-progress scroll alone. The [Downloads list](../src/ui/library/Library.tsx) keeps the existing SQLite cursor when a row is hidden and checks the latest crossing of the next page threshold. A [switch test](../tests/e2e/arcSwitch.spec.ts) scrolls through 1,401 downloads, hides the last recent one, checks the file that takes its place and follows each subsequent page through the final result. Searching again starts at the top.
+The [virtual list](../src/ui/library/LibraryRows.tsx) now follows an entry by ID when a change above it would move a stationary viewport. It leaves an in-progress scroll alone. The [Downloads list](../src/ui/library/Library.tsx) keeps the existing SQLite cursor when a row is hidden and checks the latest crossing of the next page threshold. A [switch test](../tests/e2e/arcSwitch.spec.ts) scrolls through 1,401 downloads, hides the last recent one, checks the file that takes its place and follows each subsequent page through the final result. Searching again starts at the top.
 
 ### 0.60.0 · Filtered Downloads
 
@@ -3014,7 +3014,7 @@ The [grouping logic](../src/shared/todayGroups.ts) also checks for distinct proj
 
 ### 0.61.0 · Escape on the same frame as an image jump
 
-A [Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52225705780/job/161501706666) lost focus once on the way back from Preview Image. The [regression test](../tests/e2e/downloadPreview.spec.ts) sends an arrow and Escape from the active control in a single frame, before Chromium delivers the scroll event. The previous build lost focus in three consecutive runs. [The list](../src/ui/library/ArchiveRows.tsx) now keeps the destination button mounted for the closing commit. All three reruns returned focus to the correct visible image, as did a separate test with 100,000 intervening documents.
+A [Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52225705780/job/161501706666) lost focus once on the way back from Preview Image. The [regression test](../tests/e2e/downloadPreview.spec.ts) sends an arrow and Escape from the active control in a single frame, before Chromium delivers the scroll event. The previous build lost focus in three consecutive runs. [The list](../src/ui/library/LibraryRows.tsx) now keeps the destination button mounted for the closing commit. All three reruns returned focus to the correct visible image, as did a separate test with 100,000 intervening documents.
 
 ### 0.61.0 · Saving the PDF in the tab
 
@@ -5770,3 +5770,9 @@ The grid releases previews away from the viewport and drops pending drawings tha
 ### 0.232.0 · Media in folders with many movies
 
 A local run with [84 short videos](../tests/e2e/libraryMedia.spec.ts) opened 14 thumbnail players in place of 84. The Library keeps buttons for every file and loads pictures and movies near the visible rows. Moving left or right inside Preview still returns focus to the last file viewed. Searching starts at the top even when the new query also matches the entire folder.
+
+### 0.233.0 · Renaming a Boost without opening its editor
+
+[Arc’s Library](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#library-measured-arc-11721-victors-arc-8-nov-2026) offers an in-place rename in the Boost list. Its field now takes the place of the preview button. Return saves and Escape cancels. Both keys give focus back to the row without moving the viewport. Clicking Search finishes the edit and leaves the cursor in Search. Without handling Return before the button regains focus, Chromium could also click the newly focused button and open the editor.
+
+The [2,400-Boost fixture](../tests/e2e/boostLibrary.spec.ts) scrolls to the last row, starts editing and goes back to the top without dismissing the field. Sharing the [56 pt list layout](../src/ui/library/LibraryRows.tsx) with Archive and Downloads keeps the full scroll height and row positions. On a 640 pt Linux test window the first paint used 21 rows. Boosts retain their own type and spacing and have no date headers.

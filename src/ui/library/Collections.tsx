@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Download, FileText, PenLine, Plus } from 'lucide-react'
 import type { Boost, Easel, Note } from '../../shared/types'
 import { noteFile } from '../../shared/notes'
@@ -7,7 +7,9 @@ import { setBoostEnabled } from '../../shared/boost'
 import { hostOf } from '../../shared/urls'
 import { confirm, execute, shareBoost } from '../browser/actions'
 import { focusTab, openURL, peek, previewBoost } from '../browser/navigation'
-import { LineEdit, Toggle } from '../common/Controls'
+import { Toggle } from '../common/Controls'
+import { TextEntry } from '../common/TextEntry'
+import { LibraryRows } from './LibraryRows'
 import { BoostIcon, EaselIcon, Favicon } from '../common/Icons'
 import { current, get, notifyError, patchWorkspace, request, useUI } from '../store'
 import { easelPNG, exportEasel } from '../tools/easelDocument'
@@ -229,22 +231,39 @@ export function Documents({ query }: { query: string }) {
 }
 
 export function BoostList({ query }: { query: string }) {
-  const s = useUI()
-  const profile = current(s).profile.id
-  const items = s.data.boosts.filter(
-    (item) => item.profileId === profile && (item.host + ' ' + item.name).toLowerCase().includes(query),
+  const data = useUI((s) => s.data)
+  const profile = useUI((s) => current(s).profile.id)
+  const items = useMemo(
+    () =>
+      data.boosts.filter(
+        (item) =>
+          item.profileId === profile &&
+          (!query || (item.host + ' ' + item.name).toLowerCase().includes(query)),
+      ),
+    [data.boosts, profile, query],
   )
   const icons = useMemo(() => {
     const icons = new Map<string, string>()
-    for (const space of s.data.spaces) {
+    for (const space of data.spaces) {
       if (space.profileId !== profile) continue
-      for (const tab of tabsIn(s.data, space))
-        for (const page of tabById(s.data, tab)?.pages ?? [])
+      for (const tab of tabsIn(data, space))
+        for (const page of tabById(data, tab)?.pages ?? [])
           if (page.favicon) icons.set(hostOf(page.url), page.favicon)
     }
     return icons
-  }, [profile, s.data])
+  }, [profile, data.spaces, data.items, data.profiles])
   const [editing, setEdit] = useState('')
+  const returnTo = useRef<Element | null>(null)
+  function finishEditing() {
+    // Return and Escape replace the field while it still has the keys.
+    // On blur, leave focus with the control the user chose instead.
+    returnTo.current = document.activeElement?.closest('.boost-row') ?? null
+    setEdit('')
+  }
+  useLayoutEffect(() => {
+    returnTo.current?.querySelector<HTMLButtonElement>('.row-info')?.focus({ preventScroll: true })
+    returnTo.current = null
+  }, [editing])
   function change(id: string, attrs: Partial<Boost>) {
     patchWorkspace((data) => {
       const found = data.boosts.find((b) => b.id === id)
@@ -284,18 +303,25 @@ export function BoostList({ query }: { query: string }) {
       </Empty>
     )
   return (
-    <div className="boost-list">
-      {items.map((item) => {
+    <LibraryRows
+      key={JSON.stringify([profile, query])}
+      items={items}
+      label="Boosts"
+      className="boost-list"
+      selected={editing || undefined}
+    >
+      {(item) => {
+        const rename = editing === item.id
+        const Info = rename ? 'div' : 'button'
         return (
           <div
-            key={item.id}
             className={'library-row boost-row' + (item.enabled ? '' : ' off')}
             onContextMenu={(e) => {
               e.preventDefault()
               void menu(item, e.currentTarget)
             }}
           >
-            <button
+            <Info
               className="row-info"
               onClick={(e) => {
                 if (!editing) previewBoost(item.id, e.currentTarget)
@@ -305,15 +331,15 @@ export function BoostList({ query }: { query: string }) {
                 <Favicon url={'https://' + item.host} favicon={icons.get(item.host)} size={24} />
               </i>
               <span className="truncate">
-                {editing === item.id ? (
-                  <LineEdit
+                {rename ? (
+                  <TextEntry
                     label="Boost name"
                     value={item.name}
                     save={(name) => {
                       change(item.id, { name })
-                      setEdit('')
+                      finishEditing()
                     }}
-                    cancel={() => setEdit('')}
+                    cancel={finishEditing}
                   />
                 ) : (
                   item.name
@@ -325,7 +351,7 @@ export function BoostList({ query }: { query: string }) {
                   {item.sharedBy ? ' · by ' + item.sharedBy : ''}
                 </small>
               </span>
-            </button>
+            </Info>
             <div className="row-actions">
               <Toggle
                 label={'Enable ' + item.name}
@@ -335,7 +361,7 @@ export function BoostList({ query }: { query: string }) {
             </div>
           </div>
         )
-      })}
-    </div>
+      }}
+    </LibraryRows>
   )
 }

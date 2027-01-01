@@ -5,7 +5,7 @@ import { ArchiveMark } from '../common/ArchiveMark'
 import { DialogSheet } from '../common/DialogSheet'
 import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, Folder, Gift, Undo2, Trash2, X } from 'lucide-react'
-import type { ArchiveEntry, ArchiveFolder } from '../../shared/types'
+import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
 import { activePage, hasArchive, titleOf } from '../../shared/workspace'
 import {
   current,
@@ -25,7 +25,7 @@ import { DownloadRow } from './DownloadRow'
 import { useDownloadHistory } from './useDownloadHistory'
 import { execute } from '../browser/actions'
 import { focusContent, previewArchive, restoreEntry } from '../browser/navigation'
-import { ArchiveRows } from './ArchiveRows'
+import { LibraryRows } from './LibraryRows'
 import { LibrarySpaces } from './LibrarySpaces'
 import { BoostList, Documents } from './Collections'
 import { Media } from './Media'
@@ -58,6 +58,9 @@ export function Empty({
 // independently by how the tab was closed.
 type Selection = { reason?: 'auto' | 'manual'; source?: string }
 type Filter = { search: string; choices: Selection }
+
+const archived = (entry: ArchiveEntry | ArchiveFolder) => entry.when
+const downloaded = (entry: Download) => entry.started
 
 function NoResults({ search }: { search: string }) {
   return (
@@ -152,7 +155,11 @@ const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
   }
   if (!items.length) return <EmptyArchive search={search} />
   return (
-    <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} groupByDay={!query}>
+    <LibraryRows
+      key={JSON.stringify([profile, query, choices])}
+      items={items}
+      date={query ? undefined : archived}
+    >
       {(item) => {
         const tab = 'tab' in item ? item.tab : undefined
         const page = tab && activePage(tab)
@@ -210,7 +217,7 @@ const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
           </div>
         )
       }}
-    </ArchiveRows>
+    </LibraryRows>
   )
 })
 
@@ -270,11 +277,16 @@ function DownloadList({ search, choices }: Filter) {
     )
   return (
     <>
-      <ArchiveRows items={items} label="Downloads" groupByDay={!query} selected={selected}>
+      <LibraryRows
+        items={items}
+        label="Downloads"
+        date={query ? undefined : downloaded}
+        selected={selected}
+      >
         {(item) => (
           <DownloadRow item={item} preview={select} origin={selected === item.id ? origin : undefined} />
         )}
-      </ArchiveRows>
+      </LibraryRows>
       {more}
       {preview}
     </>
@@ -363,7 +375,7 @@ function Collection({ section }: { section: LibrarySection }) {
   const search = text.trim()
   const query = search.toLowerCase()
   // A new search starts at the most recent match. Live updates to the
-  // same query keep the reader's place. ArchiveRows handles its own anchor.
+  // same query keep the reader's place. LibraryRows handles its own anchor.
   useLayoutEffect(() => {
     if (!canFilter) scroll.current!.scrollTop = 0
   }, [query, canFilter])

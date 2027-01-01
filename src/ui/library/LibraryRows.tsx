@@ -1,20 +1,17 @@
 import { useEffect, useReducer, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
 import { libraryDays } from './libraryDays'
 
-type Row = ArchiveEntry | ArchiveFolder | Download
-function date(item: Row) {
-  return 'when' in item ? item.when : item.started
-}
+type Row = { id: string }
 
-// Both lists have 56-point rows. Download progress overlays the row.
+// Archive, Downloads and Boosts all use 56-point rows. Progress and
+// inline edits sit within that height. Only dated lists have headings.
 const row = 56
 const heading = 27
-function positions<T extends Row>(items: T[], groupByDay: boolean) {
+function positions<T extends Row>(items: T[], date?: (item: T) => number) {
   let height = 0
-  const days = groupByDay ? libraryDays() : undefined
+  const days = date ? libraryDays() : undefined
   const rows = items.map((entry, index) => {
-    const header = days?.heading(date(entry))
+    const header = date && days?.heading(date(entry))
     const top = height
     height += row + (header ? heading : 0)
     return { top, index, entry, header }
@@ -32,21 +29,23 @@ function positions<T extends Row>(items: T[], groupByDay: boolean) {
   return { height, rows, at, days }
 }
 
-export function ArchiveRows<T extends Row>({
+export function LibraryRows<T extends Row>({
   label = 'Archived Tabs',
-  groupByDay = true,
+  date,
+  className = 'archive-rows',
   items,
   selected,
   children,
 }: {
   items: T[]
   label?: string
-  groupByDay?: boolean
+  date?: (item: T) => number
+  className?: string
   selected?: string
   children: (item: T) => ReactNode
 }) {
   const [revision, refresh] = useReducer((n: number) => n + 1, 0)
-  const layout = useMemo(() => positions(items, groupByDay), [items, groupByDay, revision])
+  const layout = useMemo(() => positions(items, date), [items, date, revision])
   // A Library left open overnight keeps the focused row mounted.
   // Wake only when a label changes, and check for clock changes on focus.
   useEffect(() => {
@@ -127,7 +126,7 @@ export function ArchiveRows<T extends Row>({
   }
   return (
     <div
-      className="day-list archive-rows"
+      className={'day-list library-rows ' + className}
       ref={list}
       style={{ height: layout.height + 10 }}
       role="list"
