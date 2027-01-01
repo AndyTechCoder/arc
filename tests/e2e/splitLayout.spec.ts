@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { combine, createWorkspace, openTab } from '../../src/shared/workspace'
+import { combine, createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, primary, type Desktop } from './browser'
 
@@ -791,6 +791,10 @@ test('inactive split rows draw a single hairline as tall as the favicons between
   await expect(rows).toHaveCount(3)
   const path = info.outputPath('sidebar-split-inactive.png')
   await d.snap(path)
+  if (process.env.ARC_TYPE_SAMPLES === '1' && (await p.evaluate(() => devicePixelRatio === 1))) {
+    const { sampleSplitLabels } = await import('./sidebarLabels')
+    await sampleSplitLabels(p, info)
+  }
   const boxes = await rows.evaluateAll((rows) =>
     rows.map((row) =>
       Array.from(row.querySelectorAll('.pane-chip'), (chip) => {
@@ -845,5 +849,135 @@ test('inactive split rows draw a single hairline as tall as the favicons between
     expect(line.min, JSON.stringify(line)).toBeGreaterThan(0.125)
     expect(line.max, JSON.stringify(line)).toBeLessThan(0.175)
     expect(line.extra, JSON.stringify(line)).toBeLessThan(0.025)
+  }
+})
+
+test('the active dark split lights its gutter and each 24 pt divider brightens under the pointer', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace('blank')
+  const space = data.spaces[0]
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'dark'
+  const pale = newSpace('Pale', space.profileId)
+  data.spaces.push(pale)
+  for (const s of [space, pale]) {
+    const dark = s === space
+    s.theme = {
+      ...emptyTheme,
+      colors: [dark ? '#212121' : '#e6d3ac'],
+      appearance: 'dark',
+      contentAppearance: dark ? 'dark' : 'light',
+      intensity: 1,
+    }
+    const pos = { spaceId: s.id, zone: 'today' as const }
+    const a = openTab(data, d.url, pos)
+    const b = openTab(data, d.url + 'next', pos)
+    expect(combine(data, a.id, b.id, dark ? 'horizontal' : 'vertical', false, s.id)).toBe(true)
+    a.activePage = a.pages[0].id
+    s.activeId = a.id
+  }
+  data.lastSpaceId = space.id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const gap = p.getByRole('separator', { name: 'Resize Split View' })
+  const pill = gap.locator('i')
+  const active = p.locator('.page-frame.visible.split.active')
+  const shadow = () => active.evaluate((el) => getComputedStyle(el, '::before').boxShadow)
+  const scale = await p.evaluate(() => devicePixelRatio)
+  for (const dark of [true, false]) {
+    if (!dark) {
+      await command(d, 'nextSpace')
+      await expect(gap).toHaveClass(/vertical/)
+      await d.ready('Hotel de Russie')
+    } else await expect(gap).toHaveClass(/horizontal/)
+    await p.mouse.move(70, 50)
+    await expect(pill).toHaveCSS('opacity', dark ? '0.22' : '0.18')
+    const box = (await gap.boundingBox())!
+    const bars = p.locator('.page-frame.visible.split > .page-toolbar')
+    await expect(bars).toHaveCount(2)
+    for (const bar of await bars.all()) await expect(bar).toHaveCSS('height', '32px')
+    const mark = (await pill.boundingBox())!
+    expect(dark ? box.width : box.height).toBe(10)
+    expect([mark.width, mark.height]).toEqual(dark ? [2, 24] : [24, 2])
+    expect(Math.abs(mark.x + mark.width / 2 - box.x - box.width / 2)).toBeLessThanOrEqual(0.5 / scale)
+    expect(Math.abs(mark.y + mark.height / 2 - box.y - box.height / 2)).toBeLessThanOrEqual(0.5 / scale)
+    await expect(pill).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    if (dark) expect(await shadow()).not.toBe('none')
+    else expect(await shadow()).toBe('none')
+    const snap = async (hover = false) => {
+      const path = info.outputPath(
+        'split-handle-' + (dark ? 'dark' : 'light') + (hover ? '-hover' : '') + '.png',
+      )
+      await d.snap(path)
+      return path
+    }
+    const normal = await snap()
+    await p.mouse.move(box.x + 2, box.y + 2)
+    await expect(pill).toHaveCSS('opacity', dark ? '0.53' : '0.4')
+    const hover = await snap(true)
+    if (dark) {
+      // The Space is a solid color. Use the exposed strip beyond the
+      // inactive pane on the right as a simultaneous background sample.
+      const margin = await p.evaluate(() => innerWidth - 5)
+      await p.mouse.move(70, 50)
+      await command(d, 'focusNextPane')
+      await d.ready('Italian Gardens')
+      expect((await active.boundingBox())!.x).toBeGreaterThan(box.x)
+      expect(await shadow()).not.toBe('none')
+      const reverse = info.outputPath('split-handle-right.png')
+      await d.snap(reverse)
+      const sample = await d.app.evaluate(
+        ({ nativeImage }, { normal, hover, margin, reverse, box, scale }) => {
+          const column = (file: string) => {
+            const image = nativeImage.createFromPath(file)
+            const { width } = image.getSize()
+            const bytes = image.toBitmap()
+            return (x: number, y: number) => {
+              const i = 4 * (width * Math.round(y * scale) + Math.round(x * scale))
+              return (bytes[i] + bytes[i + 1] + bytes[i + 2]) / 3
+            }
+          }
+          const mid = box.y + box.height / 2
+          const rest = column(normal)
+          const base = rest(margin, mid - 40)
+          const pressed = column(hover)
+          const alpha = (a: number, b: number) => (a - b) / (255 - b)
+          const strength = (at: typeof rest) => alpha(at(box.x + 5, mid), at(box.x + 5, mid - 20))
+          const light = (at: typeof rest) =>
+            Array.from({ length: 10 * scale }, (_, i) => {
+              const x = box.x + i / scale
+              return alpha(at(x, mid - 40), base)
+            })
+          return {
+            rest: strength(rest),
+            hover: strength(pressed),
+            left: light(rest),
+            right: light(column(reverse)).reverse(),
+          }
+        },
+        { normal, hover, margin, reverse, box, scale },
+      )
+      // Arc 1.177, from the first pixel to the far edge. Swapping the
+      // active page should mirror the light without moving the gap.
+      for (const light of [sample.left, sample.right]) {
+        for (const [index, expected] of [
+          [0, 0.24],
+          [2 * scale - 1, 0.2],
+          [5 * scale - 1, 0.145],
+          [Math.floor(8.5 * scale), 0.09],
+        ]) {
+          expect(Math.abs(light[index] - expected), JSON.stringify(light)).toBeLessThan(0.026)
+        }
+      }
+      expect(sample.rest).toBeCloseTo(0.22, 1)
+      expect(sample.hover).toBeCloseTo(0.53, 1)
+    }
+    await gap.press('Arrow' + (dark ? 'Left' : 'Up'))
+    await expect(pill).toHaveCSS('opacity', '1')
+    await gap.press('Enter')
   }
 })

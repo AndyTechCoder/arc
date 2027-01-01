@@ -211,6 +211,21 @@ webview {
 .web-container:has(.load-failed) webview {
   visibility: hidden;
 }
+/* The dark Space uses a white glow outside the active ring. Clip it at
+   the far edge of the 10 pt gutter, even when the neighboring page is
+   rendered in the same layer as the toolbar. */
+.light-ink .page-frame.split:not(.pending) {
+  --frame-shadow: none;
+}
+.light-ink .page-frame.split.active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: 0 0 20px rgb(255 255 255 / 48%);
+  clip-path: inset(-10px);
+}
 .page-frame.split.active::after {
   content: '';
   position: absolute;
@@ -241,19 +256,26 @@ webview {
   width: 100%;
   left: 0;
 }
+.light-ink .split-divider {
+  --grip-rest: 0.22;
+  --grip-hover: 0.53;
+}
 .split-divider i {
   border-radius: 30px;
-  background: rgb(var(--rgb) / 0.45);
-  opacity: 0;
+  background: white;
+  opacity: var(--grip-rest, 0.18);
   transition: opacity 0.14s;
   pointer-events: none;
 }
+.split-divider:is(:hover, :active) i {
+  opacity: var(--grip-hover, 0.4);
+}
 .split-divider.horizontal i {
   width: 2px;
-  height: 29px;
+  height: 24px;
 }
 .split-divider.vertical i {
-  width: 29px;
+  width: 24px;
   height: 2px;
 }
 .split-divider:focus-visible {
@@ -263,9 +285,6 @@ webview {
   background: var(--ink);
   outline: 2px solid var(--tone-deep);
   outline-offset: 1px;
-}
-.split-divider:focus-visible i,
-.resizing .split-divider i {
   opacity: 1;
 }
 .page-frame.pending {

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure inactive Split View and exercise two window Recent Tabs on Intel
+      - name: Measure the active split on both sides and compare sidebar shapes on Apple Silicon
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts switcher.spec.ts -g 'the last Space fills the plus|inactive split rows draw|own recent order|a fresh launch keeps the sidebar|a background link is the next|duplicating an open pinned split|a split has one thumbnail|closing a highlighted card|recent tab previews match|a quick Control-Tab|the assigned Duplicate shortcut' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts splitLayout.spec.ts paneDrag.spec.ts switcher.spec.ts windows.spec.ts -g 'the last Space fills the plus|inactive split rows draw|the active dark split|the assigned Duplicate shortcut|own recent order|a new window inherits|split resizing previews|split bars reveal|Option over a split|double-click and Return on a three-pane|expanding, focusing, moving|split rows distribute backing|balancing an 84 pt split|a split has one thumbnail' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

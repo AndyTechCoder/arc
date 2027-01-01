@@ -308,3 +308,46 @@ async function sampleFallback(page: Page, info: TestInfo) {
     await page.evaluate(() => document.getElementById('fallback-samples')?.remove())
   }
 }
+
+// Compare the ends of the same clipped title. A one-pixel difference in
+// the last letter can come from the weight, the tracking or a word space.
+export async function sampleSplitLabels(page: Page, info: TestInfo) {
+  for (let sheet = 0; sheet < 5; sheet++) {
+    await page.evaluate((sheet) => {
+      const row = Array.from(document.querySelectorAll('.today .split-tab:not(.current)')).find(
+        (node) => node.querySelectorAll('.pane-chip').length === 2,
+      )!
+      const title = row.querySelector<HTMLElement>('.pane-chip .truncate')!
+      const style = getComputedStyle(title)
+      const width = title.getBoundingClientRect().width
+      const grid = document.createElement('div')
+      grid.id = 'split-samples'
+      grid.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:10000;background:#39393e'
+      for (let i = 0; i < 300; i++) {
+        const span = document.createElement('span')
+        span.className = 'truncate'
+        span.style.cssText = 'position:absolute;line-height:20px;height:20px;text-align:left'
+        for (const key of ['color', 'font-family', 'font-size', '-webkit-font-smoothing'])
+          span.style.setProperty(key, style.getPropertyValue(key))
+        span.style.left = 4 + 90 * (i % 10) + 'px'
+        span.style.top = 20 * Math.floor(i / 10) + 'px'
+        span.style.width = width + 'px'
+        span.style.fontWeight = String(365 + Math.floor(i / 15) * 5)
+        span.style.letterSpacing = ((i % 15) - 7) / 64 + 'px'
+        span.style.wordSpacing = (sheet - 2) * 0.25 + 'px'
+        span.textContent = title.textContent
+        grid.append(span)
+      }
+      document.body.append(grid)
+    }, sheet)
+    try {
+      await page.screenshot({
+        path: info.outputPath('sidebar-split-labels-' + sheet + '.png'),
+        clip: { x: 0, y: 0, width: 900, height: 600 },
+        scale: 'css',
+      })
+    } finally {
+      await page.evaluate(() => document.getElementById('split-samples')?.remove())
+    }
+  }
+}
