@@ -10,7 +10,7 @@ import { savedFillBlocks } from '../../shared/fillBlocks'
 import { engagementScores } from './engagement'
 import { customSearch, installedEngine } from './engines'
 import { savedDirectory, savedOwner, unboxProfile } from '../../shared/arcProfile'
-import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
+import { requestsNativeMessaging, type ArcSiteLimits } from '../../shared/extensionCompatibility'
 import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
 import type { SwitchExtension, SwitchCookieReview } from '../../shared/arcSwitch'
@@ -186,7 +186,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   )
   // Chromium records both an extension's on-click / specific-sites mode
   // and a separate Profile-wide exclusion list. Remember only that a
-  // restriction exists. Never copy site lists or runtime grants.
+  // restriction exists and its kind. Never copy site lists or runtime grants.
   const restricted = inputs.some((data) => list(dict(data.user_permissions).restricted_sites).length > 0)
   const result: SwitchExtension[] = []
   let jsonFormatter: ReturnType<typeof readFormatter>
@@ -206,7 +206,19 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
     const row = { ...rows[0], ...rows[1] }
     const manifest = dict(row.manifest)
     if (!row.path && !manifest.name) continue
-    const limitedSites = restricted || rows.some((r) => r.withholding_permissions === true)
+    const withheld = rows.some((r) => r.withholding_permissions === true)
+    const limitedSites = restricted || withheld
+    // A runtime grant alone need not mean that Chromium withheld general
+    // access. Inspect only the presence of host lists once withholding is on.
+    const siteLimits: ArcSiteLimits = {}
+    if (withheld) {
+      const specific = rows.some((r) => {
+        const hosts = dict(r.runtime_granted_permissions)
+        return list(hosts.explicit_host).length > 0 || list(hosts.scriptable_host).length > 0
+      })
+      siteLimits.extension = specific ? 'specific' : 'click'
+    }
+    if (restricted) siteLimits.profile = true
     const safetyWarning = rows.some(extensionWarning)
     const enabled = !safetyWarning && rows.every(activeExtensionRow)
     const store =
@@ -238,7 +250,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
       ...(muted.has(id) && { notificationsOff: true }),
       ...(safetyWarning && { safetyWarning: true }),
-      ...(limitedSites && { limitedSites }),
+      ...(limitedSites && { limitedSites, siteLimits }),
       // Record only the presence of the offer. An approval always comes
       // from the freshly installed package, never from this manifest.
       ...(searchOverride(manifest, locale) && { offeredSearch: true }),

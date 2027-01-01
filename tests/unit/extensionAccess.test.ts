@@ -1,5 +1,10 @@
 import test from 'node:test'
-import { reviewAccess, permissionLabel } from '../../src/shared/extensionCompatibility'
+import {
+  reviewAccess,
+  permissionLabel,
+  limitedSitesNotice,
+  siteLimitSummary,
+} from '../../src/shared/extensionCompatibility'
 import { disabledEntry, disabledListing } from '../../src/main/extensionListing'
 import assert from 'node:assert/strict'
 import { manifestAccess, additionalAccess, searchOverride } from '../../src/main/extensionAccess'
@@ -295,4 +300,17 @@ test('native extension capabilities have the same explanation when updating or a
     assert.deepEqual(additionalAccess({}, { permissions: [permission] }), ['Permission · ' + text])
     assert.equal(permissionLabel(permission), text)
   }
+})
+
+test('site reviews retain the old warning and explain independent Arc access settings', () => {
+  assert.equal(siteLimitSummary(), '')
+  assert.match(limitedSitesNotice(), /Arc limited which sites/)
+  assert.match(limitedSitesNotice(undefined, true), /stay off/)
+  assert.equal(siteLimitSummary({ extension: 'click' }), 'Access on click')
+  assert.match(limitedSitesNotice({ extension: 'click' }), /required a click/)
+  assert.equal(siteLimitSummary({ profile: true }), 'Sites excluded by this Profile')
+  const both = { extension: 'specific', profile: true } as const
+  assert.equal(siteLimitSummary(both), 'Access on specific sites · Sites excluded by this Profile')
+  assert.match(limitedSitesNotice(both, true), /on specific sites.*excluded sites.*stay off/)
+  assert.match(limitedSitesNotice(both), /on specific sites.*excluded sites.*Turning it on/)
 })

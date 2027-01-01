@@ -115,6 +115,7 @@ export async function reviewExtension(
       version: next.manifest.version,
       disabled: !item.enabled,
       limitedSites: item.limitedSites,
+      siteLimits: item.siteLimits,
       nativeMessaging: accessInfo.nativeMessaging,
       search: !!searchOverride(next.manifest, app.getLocale()),
       bindings,
@@ -162,7 +163,7 @@ export async function reviewExtension(
           ...accessInfo,
           disabled: true,
           pendingInstall: true,
-          ...(item.limitedSites && { limitedSites: true }),
+          ...(item.limitedSites && { limitedSites: true, siteLimits: item.siteLimits }),
         }
         ctx.library.put(key, [...disabled, disabledEntry(off, next.manifest)])
         try {

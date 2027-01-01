@@ -341,9 +341,7 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
       </p>
       {review.limitedSites && (
         <p className="sheet-site-warning">
-          {review.action === 'enable'
-            ? limitedSitesNotice
-            : 'Arc limited which sites this extension could access. It will stay off until you review those limits in Manage Extensions.'}
+          {limitedSitesNotice(review.siteLimits, review.action !== 'enable')}
         </p>
       )}
       <section className="sheet-access" tabIndex={0} aria-label="Requested permissions">

@@ -1,3 +1,4 @@
+import type { ArcSiteLimits } from './extensionCompatibility'
 import type { ArcSettingsPreview, ArcSwitch } from './arcPreferences'
 import type { ScreenQuestion, Presentation, ShareSource, SurfaceKind } from './display'
 import type { BuildNotice } from './updates'
@@ -201,6 +202,7 @@ export interface ExtensionView {
 export interface ExtensionInfo {
   pendingInstall?: boolean
   limitedSites?: boolean
+  siteLimits?: ArcSiteLimits
   searchOverride?: { name: string; template: string }
   nativeMessaging?: boolean
   keyword?: string
@@ -392,6 +394,7 @@ export type SheetRequest =
       globalKeyHints?: string[]
       disabled?: boolean
       limitedSites?: boolean
+      siteLimits?: ArcSiteLimits
       search?: boolean
       nativeMessaging?: boolean
       access: string[]

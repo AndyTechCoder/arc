@@ -282,7 +282,9 @@ export function ExtensionDetails(props: ExtensionControls & { optionsTarget: boo
             : 'This version has no options page.'}
         </Info>
       )}
-      {item.limitedSites && <Info label="Site limits in Arc">{limitedSitesNotice}</Info>}
+      {item.limitedSites && (
+        <Info label="Site limits in Arc">{limitedSitesNotice(item.siteLimits)}</Info>
+      )}
       {item.description && (
         <Info label="Description">
           <p dir="auto">{item.description}</p>

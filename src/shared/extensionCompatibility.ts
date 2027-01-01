@@ -9,8 +9,43 @@ export function requestsNativeMessaging(manifest: Record<string, unknown>) {
 export const nativeMessagingNotice =
   'Arc Rebuilt doesn’t support native messaging. Features that connect to a companion desktop app may be unavailable.'
 
-export const limitedSitesNotice =
-  'Arc limited which sites this extension could access. Arc Rebuilt can’t apply those limits. Turning it on allows the access listed here.'
+// A Profile can exclude sites from all extensions independently of an
+// individual extension's access mode. No origins or grants are carried over.
+export type ArcSiteLimits = {
+  extension?: 'click' | 'specific'
+  profile?: true
+}
+
+export function siteLimitSummary(limits?: ArcSiteLimits) {
+  const access =
+    limits?.extension === 'specific'
+      ? 'Access on specific sites'
+      : limits?.extension === 'click'
+        ? 'Access on click'
+        : ''
+  const excluded = limits?.profile === true ? 'Sites excluded by this Profile' : ''
+  return [access, excluded].filter(Boolean).join(' · ')
+}
+
+export function limitedSitesNotice(limits?: ArcSiteLimits, pending = false) {
+  const access =
+    limits?.extension === 'specific'
+      ? 'Arc allowed automatic access on specific sites.'
+      : limits?.extension === 'click'
+        ? 'Arc required a click for site access.'
+        : ''
+  const excluded = limits?.profile === true ? 'The Profile excluded sites for all extensions.' : ''
+  const warning = pending
+    ? 'It will stay off until you review those limits in Manage Extensions.'
+    : 'Arc Rebuilt can’t apply those limits. Turning it on allows the access listed here.'
+  return [
+    access || (!excluded && 'Arc limited which sites this extension could access.'),
+    excluded,
+    warning,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
 
 // Keep the manifest spelling in review, Details and update comparisons. An
 // explanation describes what the extension requests, not a grant. Several

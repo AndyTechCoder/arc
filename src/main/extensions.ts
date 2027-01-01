@@ -353,6 +353,7 @@ export async function reviewExtensionSites(
       version: extensionLabel(version),
       access,
       limitedSites: true,
+      siteLimits: inactive.siteLimits,
       nativeMessaging: inactive.nativeMessaging,
     })
     return answer === 'accept' && current()

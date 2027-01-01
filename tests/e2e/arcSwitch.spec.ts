@@ -2522,7 +2522,7 @@ test('Switch reconciles split extension entries and never offers to reinstall a 
 
 test('Switch keeps an enabled extension with limited site access off until a separate review', async ({
   desktop: d,
-}) => {
+}, info) => {
   await d.skip()
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
@@ -2586,14 +2586,18 @@ test('Switch keeps an enabled extension with limited site access off until a sep
   await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
   await report.locator('summary').filter({ hasText: 'Extensions (1)' }).click()
   await expect(report).toContainText('Limited site access in Arc')
+  await expect(report).toContainText('Access on specific sites')
   await expect(report).not.toContainText('Was disabled')
   await expect(report).not.toContainText('private.example.com')
   const profileId = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!.id
   await button(d, 'Review…').click()
   const prompt = d.page.getByRole('dialog', { name: 'Add the “Site reader” extension to Arc?' })
   await expect(prompt).toContainText('https://*.example.com/*')
-  await expect(prompt).toContainText('Arc limited which sites')
+  await expect(prompt).toContainText('Arc allowed automatic access on specific sites')
+  await expect(prompt).toContainText('stay off')
   await expect(prompt).not.toContainText('private.example.com')
+  await expect(prompt.locator('.sheet-site-warning')).toBeInViewport({ ratio: 0.99 })
+  await d.snap(info.outputPath('switch-extension-stays-off.png'))
   await prompt.getByRole('button', { name: 'Add and Keep Off' }).click()
   await expect(report.getByLabel('Installed and off')).toBeVisible()
   expect(await d.app.evaluate(() => (globalThis as Runtime).loadedExtensions)).not.toContain(id)
@@ -2618,7 +2622,13 @@ test('Switch keeps an enabled extension with limited site access off until a sep
       id,
       manager: true,
     })
-  const disabled = { id, disabled: true, limitedSites: true, hosts: ['https://*.example.com/*'] }
+  const disabled = {
+    id,
+    disabled: true,
+    limitedSites: true,
+    siteLimits: { extension: 'specific' },
+    hosts: ['https://*.example.com/*'],
+  }
   expect(await manage('list')).toMatchObject([disabled])
   const first = manage('enable')
   const change = d.page.getByRole('dialog', { name: 'Turn on “Site reader” without Arc’s site limits?' })
@@ -2626,6 +2636,10 @@ test('Switch keeps an enabled extension with limited site access off until a sep
   await expect(change).toContainText('Studio')
   await expect(change).toContainText('https://*.example.com/*')
   await expect(change).not.toContainText('private.example.com')
+  await expect(change).toContainText('Arc allowed automatic access on specific sites')
+  await expect(change).toContainText('Turning it on allows the access listed here')
+  await expect(change.locator('.sheet-site-warning')).toBeInViewport({ ratio: 0.99 })
+  await d.snap(info.outputPath('switch-extension-site-review.png'))
   await expect(turnOn).toBeEnabled()
   await change.getByRole('heading').press('Enter')
   await change.getByRole('button', { name: 'Keep Off' }).click()
@@ -2638,6 +2652,7 @@ test('Switch keeps an enabled extension with limited site access off until a sep
   expect(on.id).toBe(id)
   expect(on.disabled).toBeFalsy()
   expect(on.limitedSites).toBeUndefined()
+  expect(on.siteLimits).toBeUndefined()
   await expect.poll(workers).toEqual([id + ' install'])
   await expect(change).toHaveCount(0)
 })

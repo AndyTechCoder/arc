@@ -5,7 +5,7 @@ import type { ExtensionInfo } from '../../shared/bridge'
 import { searchOrigin } from '../../shared/urls'
 import { panelURL } from '../../shared/extensionPanel'
 import { knownBlocker } from '../../shared/contentBlocking'
-import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
+import { nativeMessagingNotice, siteLimitSummary } from '../../shared/extensionCompatibility'
 import { openURL } from '../browser/navigation'
 import { CheckBox } from '../common/Controls'
 import { dismiss, get, request, useUI } from '../store'
@@ -346,6 +346,7 @@ export function ReviewExtensions({
                 e.openPanel && 'Opens side panel',
                 e.notificationsOff && 'Notifications off in Arc',
                 e.limitedSites && 'Limited site access in Arc',
+                e.limitedSites && siteLimitSummary(e.siteLimits),
                 !offer && e.offeredSearch && 'Offered search in Arc',
                 e.safetyWarning ? 'Safety warning in Arc' : !e.enabled && 'Was disabled',
                 e.nativeMessaging && 'Requests native messaging',

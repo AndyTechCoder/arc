@@ -1,3 +1,4 @@
+import type { ArcSiteLimits } from './extensionCompatibility'
 import type { Appearance, ID, Theme, ArcMediaTime } from './types'
 
 export interface DownloadReview {
@@ -355,6 +356,7 @@ export interface SwitchExtension {
   notificationsOff?: boolean
   safetyWarning?: true
   limitedSites?: boolean
+  siteLimits?: ArcSiteLimits
   offeredSearch?: boolean
   nativeMessaging?: boolean
 }

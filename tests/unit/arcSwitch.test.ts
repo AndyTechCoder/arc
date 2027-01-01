@@ -478,7 +478,7 @@ test('Switch carries site limits without copying extension grants or restricted 
   const secure = join(folder, 'Secure Preferences'),
     ordinary = join(folder, 'Preferences')
   const sibling = 'd'.repeat(32)
-  function load(limited: boolean, restricted: boolean, permitted = false) {
+  function load(limited: boolean, restricted: boolean, permitted = false, specific = true) {
     const row = {
       from_webstore: true,
       location: 1,
@@ -504,7 +504,9 @@ test('Switch carries site limits without copying extension grants or restricted 
             [arcAddon]: {
               ...row,
               withholding_permissions: limited,
-              runtime_granted_permissions: { scriptable_host: ['https://isolated.example/*'] },
+              runtime_granted_permissions: {
+                scriptable_host: specific ? ['https://isolated.example/*'] : [],
+              },
             },
           },
         },
@@ -523,12 +525,27 @@ test('Switch carries site limits without copying extension grants or restricted 
     assert.ok(exts.every((e) => e.enabled))
     assert.ok(!JSON.stringify(report).match(/(private|approved|isolated)\.example/))
     assert.ok(!JSON.stringify(plan.preview).match(/(private|approved|isolated)\.example/))
+    assert.deepEqual(
+      exts.find((e) => e.id === arcAddon)!.siteLimits,
+      limited || restricted
+        ? {
+            ...(limited && { extension: specific ? 'specific' : 'click' }),
+            ...(restricted && { profile: true }),
+          }
+        : undefined,
+    )
+    assert.deepEqual(
+      exts.find((e) => e.id === sibling)!.siteLimits,
+      restricted ? { profile: true } : undefined,
+    )
     return exts
       .filter((e) => e.limitedSites)
       .map((e) => e.id)
       .sort()
   }
   assert.deepEqual(load(true, false), [arcAddon])
+  assert.deepEqual(load(true, false, false, false), [arcAddon])
+  assert.deepEqual(load(true, true), [arcAddon, sibling].sort())
   assert.deepEqual(load(false, true), [arcAddon, sibling].sort())
   assert.deepEqual(load(false, false, true), [])
 })
