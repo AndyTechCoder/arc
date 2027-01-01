@@ -1,4 +1,9 @@
+import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { originalBoostEdits } from '../../src/shared/boost'
+import { createWorkspace } from '../../src/shared/workspace'
 import { test, expect } from './browser'
+import { pick } from './nativeMenu'
 
 test('a saved Boost opens its own live Peek and editor over the filtered Library without taking over a tab', async ({
   desktop: d,
@@ -69,4 +74,79 @@ test('a saved Boost opens its own live Peek and editor over the filtered Library
   await expect(editor).toHaveCount(0)
   await expect(query).toHaveValue('my boo')
   await expect(row).toBeVisible()
+})
+
+test('a long collection of Boosts keeps the rename field, switches and search results in place', async ({
+  desktop: d,
+}) => {
+  const count = 2400
+  const data = createWorkspace()
+  data.onboarded = true
+  data.boosts = Array.from({ length: count }, (_, i) => ({
+    ...originalBoostEdits(),
+    profileId: data.profiles[0].id,
+    id: 'sky-' + i,
+    host: 'sky-' + i + '.example',
+    name: (i % 2 ? 'Evening' : 'Morning') + ' ' + i,
+    enabled: false,
+  }))
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const rail = p.locator('.library-rail').getByRole('button', { name: 'Boosts' })
+  await rail.click({ trial: true })
+  const start = Date.now()
+  await rail.click()
+  const rows = p.locator('.boost-row')
+  const first = rows.first().locator('.row-info')
+  await expect(first).toContainText('Morning 0')
+  const scroll = p.locator('.library-scroll')
+  const opened = Date.now() - start
+  const mounted = await rows.count()
+  console.log('Library Boosts', { mounted, opened })
+  expect(await scroll.evaluate((el) => el.scrollHeight)).toBe(count * 56 + 10)
+  await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  const last = p.getByRole('button', { name: /Evening 2399/ })
+  await expect(last).toBeInViewport()
+  await pick(d, last, ['Rename…'])
+  const name = p.getByRole('textbox', { name: 'Boost name' })
+  await expect(name).toBeFocused()
+  expect(await name.evaluate((el) => !!el.closest('button'))).toBe(false)
+  await name.fill('Moonlight')
+  await scroll.evaluate((el) => (el.scrollTop = 0))
+  await expect(first).toBeInViewport()
+  await expect(name).toBeFocused()
+  await p.keyboard.press('Escape')
+  await expect(name).toHaveCount(0)
+  await expect(last).toBeFocused()
+  await expect(first).toBeInViewport()
+  await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await expect(last).toBeInViewport()
+  await pick(d, last, ['Rename…'])
+  await name.fill('Twilight')
+  await name.press('Enter')
+  await expect(p.locator('.boost-row').getByRole('button', { name: /Twilight/ })).toBeFocused()
+  await expect(p.getByRole('dialog', { name: 'Boost Editor' })).toHaveCount(0)
+  const check = p.getByRole('switch', { name: 'Enable Twilight' })
+  await expect(check).toBeInViewport()
+  await check.click()
+  await expect(check).toBeChecked()
+  const search = p.locator('.library-tools input')
+  await pick(d, p.getByRole('button', { name: /Twilight/ }), ['Rename…'])
+  await expect(name).toBeFocused()
+  await search.click()
+  await expect(search).toBeFocused()
+  await search.fill('morning')
+  await expect(first).toContainText('Morning 0')
+  await expect(first).toBeInViewport()
+  await expect(p.locator('.boost-list [aria-posinset="1"]')).toHaveAttribute(
+    'aria-setsize',
+    String(count / 2),
+  )
+  await search.fill('twilight')
+  await first.hover()
+  await expect(check).toBeChecked()
+  expect(mounted).toBeLessThan(60)
 })

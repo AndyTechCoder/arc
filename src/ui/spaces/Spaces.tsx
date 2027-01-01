@@ -11,7 +11,7 @@ import {
   renameSpace,
   spaceIntoFolder,
 } from '../../shared/workspace'
-import type { ID, Profile } from '../../shared/types'
+import type { ID, Profile, Workspace } from '../../shared/types'
 import {
   current,
   dismiss,
@@ -42,6 +42,35 @@ export function moveSpaceAt(id: ID, to: number) {
     spaces.splice(to, 0, space)
     numberUnnamedSpaces(spaces)
   })
+}
+
+// An empty Space has no content to confirm. A folder still counts, as
+// do live Favorites about to lose the last Space in their Profile.
+export function deleteSpace(
+  before: Workspace,
+  id: ID,
+  dialog?: Extract<Panel, { kind: 'spaceDialog' }>,
+) {
+  const space = before.spaces.find((space) => space.id === id)
+  if (!space || (!dialog && departingSpaceItems(before, space).length)) return false
+  let removed = false
+  organize('Delete Space', (s) => {
+    // A native menu, a leave prompt or a commit retry can outlive an edit
+    // in another window. Never sweep a new tab into an earlier decision.
+    removed = false
+    if ((dialog && get().panel !== dialog) || !sameSpaceContents(before, get().data, id)) return
+    const nextId = spaceAfterRemoval(s.data.spaces, id)
+    removed = removeSpace(s.data, id)
+    if (!removed) return
+    if (dialog) hidePanel(s)
+    if (s.spaceId === id) {
+      s.data.lastSpaceId = nextId
+      s.spaceId = nextId
+    }
+  })
+  if (!removed || get().data.spaces.some((space) => space.id === id)) return false
+  showToast({ message: 'Space deleted!', undoHint: true })
+  return true
 }
 
 const reviewSpace = 'This Space changed. Review its tabs and try again.'
@@ -94,24 +123,18 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
       if (!unchanged()) setChanged(true)
       return
     }
+    if (removing) {
+      if (!deleteSpace(state.data, p.id, p) && get().panel === p && !unchanged()) setChanged(true)
+      return
+    }
     let exported = false
-    let removed = false
-    organize(editing ? 'Rename Space' : removing ? 'Delete Space' : 'Convert Space to Folder', (s) => {
+    organize(editing ? 'Rename Space' : 'Convert Space to Folder', (s) => {
       if (get().panel !== p || (!editing && !unchanged())) return
       hidePanel(s)
       const current = s.data.spaces.find((sp) => sp.id === p.id)
       if (!current) return
       if (editing) {
         renameSpace(s.data, current.id, name)
-        return
-      }
-      if (removing) {
-        const nextId = spaceAfterRemoval(s.data.spaces, p.id)
-        removed = removeSpace(s.data, p.id)
-        if (removed && s.spaceId === p.id) {
-          s.data.lastSpaceId = nextId
-          s.spaceId = nextId
-        }
         return
       }
       if (p.to) {
@@ -130,8 +153,6 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
       }
     })
     if (!editing && get().panel === p && !unchanged()) setChanged(true)
-    if (removed && !get().data.spaces.some((space) => space.id === p.id))
-      showToast({ message: 'Space deleted!', undoHint: true })
     if (exported) toast('Space turned into folder')
   }
   return (

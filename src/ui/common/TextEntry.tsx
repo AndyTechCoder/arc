@@ -73,8 +73,12 @@ export function TextEntry({
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.nativeEvent.isComposing) return
-        if (e.key === 'Enter') finish(e.currentTarget.value)
-        if (e.key === 'Escape') finish(initial, true)
+        if (e.key === 'Enter' || e.key === 'Escape') {
+          // A rename can put the keys back on a button during this same
+          // event. Return commits the edit without clicking that button.
+          e.preventDefault()
+          finish(e.currentTarget.value, e.key === 'Escape')
+        }
       }}
     />
   )

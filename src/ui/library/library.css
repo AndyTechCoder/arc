@@ -328,11 +328,11 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;
 }
-.archive-rows {
+.library-rows {
   position: relative;
   overflow-anchor: none;
 }
-.archive-rows .day-item {
+.library-rows .day-item {
   position: absolute;
   inset-inline: 8px;
   content-visibility: visible;
@@ -780,9 +780,6 @@
   object-fit: cover;
   pointer-events: none;
   opacity: calc(0.91 * var(--media-reveal));
-}
-.boost-list {
-  padding: 0 8px 10px;
 }
 .boost-row {
   padding: 0 10px 0 6px;

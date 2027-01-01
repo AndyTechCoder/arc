@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check keyboard focus between split panes and AppKit extension shortcuts
+      - name: Check compact Mac sidebar artwork and confirm keyboard and Space edits
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test webToolbar.spec.ts credits.spec.ts tabHistory.spec.ts splitLayout.spec.ts commandSplit.spec.ts extensionManager.spec.ts keyboardLayout.spec.ts spaceMenu.spec.ts libraryRows.spec.ts themeTexture.spec.ts themePanel.spec.ts libraryMedia.spec.ts libraryDocuments.spec.ts incognito.spec.ts -g 'moves typing out|keyboard focus on Settings|keyboard focus in a split|the compact Settings drawer|relative split actions wrap|split address editor follows|split bars reveal|shifted and translated extension|keypad assignments stay|Command Bar finds an inactive Split|an extension action menu dispatches|the built-in pages share|History, Bookmarks and Extensions restore|Option over a split pane|keyboard reordering|floating dark sidebar|Spaces library scrolls|dropping between distant|keyboard focus and a dragged tab|distant Space cards|holding a dragged Library tab|eight Space cards scroll|paints long runs|dragging a three-dot|dark reduced-motion palette|Library brush opens|a long folder keeps video controls|a large collection of Notes and Easels|full-screen Incognito window' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test sidebarDetails.spec.ts boostLibrary.spec.ts libraryRail.spec.ts archiveScale.spec.ts downloadPreview.spec.ts tabTitles.spec.ts closedFolders.spec.ts spaceMenu.spec.ts unload.spec.ts boostPanel.spec.ts -g 'the last Space fills the plus|a long collection of Boosts|a saved Boost opens|a Library Boost switches|span the full archive|Downloads preview navigates|image navigation crosses older|Boost title menu|canceling an inline rename|folder rename until Return|renames in place|the dock renames|deleting the active empty Space|deleting a Space returns|Undo for an inactive empty Space|deleting a Space cannot discard|deleting the last Space|late tab in the Space' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
