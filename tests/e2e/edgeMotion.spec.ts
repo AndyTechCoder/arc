@@ -152,6 +152,33 @@ test('clicking the exposed Mac border activates that window and its Command Bar 
     expect(await d.guest('hits')).toBe(0)
     await click(bounds.width - 52, 380)
     await expect.poll(() => d.guest('hits')).toBe(1)
+
+    // The first click on an exposed part of a page brings the browser
+    // window forward. Only a second click operates the website.
+    const rect = await p.locator('.page-frame.active webview').boundingBox()
+    if (!rect) throw Error('Missing page frame')
+    await d.guest(`document.body.innerHTML='<button style="position:fixed;inset:0">Test</button>'
+      window.mouse=[]
+      for (const name of ['pointerdown','mousedown','mouseup','click'])
+        document.addEventListener(name, () => mouse.push(name), true)
+      true`)
+    const events = () => d.guest<string[]>('window.mouse')
+    for (const dy of [4, 100, 200]) {
+      await d.guest('mouse=[];true')
+      await front.evaluate((win) => win.focus())
+      await expect.poll(() => front.evaluate((win) => win.isFocused())).toBe(true)
+      await expect(root).toContainClass('inactive')
+      const y = Math.round(rect.y + dy)
+      await click(bounds.width - 64, y)
+      await expect.poll(() => host.evaluate((win) => win.isFocused())).toBe(true)
+      await expect(root).not.toContainClass('inactive')
+      await d.guest(
+        'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))',
+      )
+      expect(await events()).toEqual([])
+      await click(bounds.width - 64, y)
+      await expect.poll(events).toEqual(['pointerdown', 'mousedown', 'mouseup', 'click'])
+    }
   } finally {
     await session.detach()
     await front.dispose()
