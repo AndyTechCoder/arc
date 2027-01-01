@@ -35,7 +35,7 @@ import { isAppScheme } from '../shared/appLinks'
 import { documentViewport, viewportFraction, visibleLink } from '../shared/pageViewport'
 import { modifiedClick } from '../shared/linkPreview'
 import './translation'
-import { permitsQuote, quoteSelection } from '../shared/quotes'
+import { pageSelection, permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
 import { invokeSession, readSession, startingAudio, stopPresentation } from './mediaSession'
@@ -162,7 +162,7 @@ function changedSelection() {
   checkingSelection = true
   requestAnimationFrame(() => {
     checkingSelection = false
-    const active = permitsQuote(location.href) && !!quoteSelection()
+    const active = permitsQuote(location.href) && !!quoteSelection(pageSelection())
     if (hadHighlight === active) return
     hadHighlight = active
     post('highlight', active)

@@ -106,3 +106,42 @@ test('address menu verbs track the visible toolbar, full URL and Shared Quotes a
   await pick(d, sidebar, ['Manage Extensions…'])
   await expect(p.locator('.web-extensions')).toBeVisible()
 })
+
+test('Shared Quotes leaves nested editors and non-public component text out of the selection', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const share = d.page.getByRole('button', { name: 'Share Quote' })
+  const selected = () =>
+    d.page
+      .locator('.page-frame.active webview')
+      .first()
+      .evaluate(async (v: Electron.WebviewTag) =>
+        window.arc.request('guest', { id: v.getWebContentsId(), op: 'selection' }),
+      )
+  await d.guest(`document.body.innerHTML='<article></article><aside></aside>'
+    const root=document.querySelector('article').attachShadow({mode:'open'})
+    root.innerHTML='<p>Public line</p><div role="textbox"></div><section></section><footer></footer>'
+    const inner=root.querySelector('div').attachShadow({mode:'open'})
+    inner.innerHTML='<span>Draft in editor</span>'
+    const editor=root.querySelector('section').attachShadow({mode:'open'})
+    editor.innerHTML='<p contenteditable>Draft text</p>'
+    const slot=root.querySelector('footer').attachShadow({mode:'open'})
+    slot.innerHTML='<div role="textbox"><slot></slot></div>'
+    slot.host.textContent='Draft in slot'
+    const hidden=document.querySelector('aside').attachShadow({mode:'closed'})
+    hidden.innerHTML='<span>Closed component</span>'
+    window.pickLine=i=>{const el=[root.querySelector('p'),inner.firstChild,editor.firstChild,slot.host,hidden.firstChild][i]
+      const text=el.firstChild
+      getSelection().setBaseAndExtent(text,0,text,text.length); return getSelection().toString().length>0}
+    pickLine(0)`)
+  await expect(share.first()).toBeVisible()
+  expect(await selected()).toBe('Public line')
+  for (const n of [1, 2, 3, 4]) {
+    expect(await d.guest('pickLine(' + n + ')')).toBe(true)
+    expect(await selected()).toBe('')
+    await expect(share).toHaveCount(0)
+  }
+})

@@ -29,7 +29,7 @@ import { editFromBar } from './commandEditing'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
 import { littleTabTarget, openSourceTab, watchChildLinks } from './childLinks'
-import { quoteSelection } from '../shared/quotes'
+import { pageSelection, quoteSelection } from '../shared/quotes'
 import { extensionDocumentId } from '../shared/extensionOptions'
 import { watchExtensionView } from './extensionViews'
 import { extensionPage } from '../shared/extensionPanel'
@@ -1027,15 +1027,14 @@ export async function fetchIcon(ctx: WindowContext, id: number, url: string) {
 
 // Scroll the current range without changing focus, selection, or the
 // clipboard. A tall enclosing paragraph may itself span many screens.
-function jumpToSelection() {
-  const field = document.activeElement
+function jumpToSelection(range: Range | undefined) {
+  let field = document.activeElement
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement
   if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
     field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
     return
   }
-  const selection = document.getSelection()
-  if (!selection?.rangeCount || selection.isCollapsed) return
-  const range = selection.getRangeAt(0)
+  if (!range) return
   const container = range.startContainer
   let element = container instanceof Element ? container : container.parentElement
   const firstLine = () => range.getClientRects()[0]
@@ -1082,6 +1081,12 @@ function jumpToSelection() {
   const left = shift(rect.left, rect.width, viewport?.offsetLeft ?? 0, viewport?.width ?? innerWidth)
   const top = shift(rect.top, rect.height, viewport?.offsetTop ?? 0, viewport?.height ?? innerHeight)
   if (left || top) window.scrollBy({ left, top, behavior: 'instant' })
+}
+
+// Only function bodies cross into the page. A live Range stays inside
+// the same isolated world for the whole command.
+function withSelection(action: (range: Range | undefined) => unknown) {
+  return { code: '(' + action.toString() + ')((' + pageSelection.toString() + ')())' }
 }
 
 export async function operateGuest(
@@ -1173,14 +1178,10 @@ export async function operateGuest(
       await developerTools(guest, op, nativeEnabled(ctx))
       break
     case 'jumpSelection':
-      await guest.executeJavaScriptInIsolatedWorld(218, [
-        { code: '(' + jumpToSelection.toString() + ')()' },
-      ])
+      await guest.executeJavaScriptInIsolatedWorld(218, [withSelection(jumpToSelection)])
       break
     case 'selection': {
-      const result = await guest.executeJavaScriptInIsolatedWorld(218, [
-        { code: '(' + quoteSelection.toString() + ')()' },
-      ])
+      const result = await guest.executeJavaScriptInIsolatedWorld(218, [withSelection(quoteSelection)])
       return typeof result === 'string' ? result : ''
     }
     case 'cutSelection':

@@ -298,3 +298,50 @@ test('Jump to Selection reveals a line inside both scrolling axes and leaves an 
   await menu(d, 'jumpSelection')
   expect(await read()).toEqual(position)
 })
+
+test('Jump and Find use a word double-clicked inside nested open web components', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  // An artificial setBaseAndExtent can leave Chromium caching the inner
+  // range on document.getSelection(). Use actual pointer events here.
+  const pt = await d.guest<{ x: number; y: number }>(`(() => {
+    document.body.innerHTML='<main style="margin-top:1300px;height:176px;overflow:auto"></main><footer style="height:1200px"></footer>'
+    const main=document.querySelector('main')
+    const article=main.attachShadow({mode:'open'}).appendChild(document.createElement('article'))
+    const root=article.attachShadow({mode:'open'})
+    root.innerHTML='<div style="padding:940px 0 640px"><span>Cypress walk</span></div>'
+    const label=root.querySelector('span')
+    window.inView=()=>{const r=label.getBoundingClientRect(), box=main.getBoundingClientRect()
+      return r.top>=Math.max(0,box.top) && r.bottom<=Math.min(innerHeight,box.bottom)}
+    label.scrollIntoView({block:'center', behavior:'instant'})
+    const r=label.getBoundingClientRect()
+    return {x:Math.round(r.x+18), y:Math.round(r.y+r.height/2)}
+  })()`)
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .first()
+    .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  await d.app.evaluate(
+    ({ webContents }, { id, pt }) => {
+      const wc = webContents.fromId(id)!
+      wc.sendInputEvent({ type: 'mouseMove', ...pt })
+      for (const clickCount of [1, 2]) {
+        wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount, ...pt })
+        wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount, ...pt })
+      }
+    },
+    { id, pt },
+  )
+  const word = () => d.guest('getSelection().toString().trim()')
+  await expect.poll(word).toBe('Cypress')
+  expect(await d.guest("document.querySelector('main').scrollTop=0; scrollTo(0,0);inView()")).toBe(false)
+  await menu(d, 'jumpSelection')
+  await expect.poll(() => d.guest('inView()')).toBe(true)
+  expect(await word()).toBe('Cypress')
+  await menu(d, 'findSelection')
+  await expect(field(d)).toHaveValue('Cypress')
+  await expect(count(d)).toHaveText('1/1')
+})

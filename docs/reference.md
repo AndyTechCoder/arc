@@ -5692,3 +5692,11 @@ I timed a local Electron window with 1,000 routes and 64 Spaces. From clicking A
 The Mac download on January 1 still points to 1.178.2, build 93916. Its Edit → Find menu includes **Jump to Selection** (⌘J). [The page action](../src/main/guests.ts) now follows the first selected line through each scrollable container, starting with the innermost. The command adjusts each axis independently, accounts for borders and scale, and remeasures the line after each scroll. It leaves the selection, keyboard focus and clipboard alone.
 
 The [Find check](../tests/e2e/find.spec.ts) selects a phrase backwards on the 124th line of a code block, past 140 spaces. There’s an outer article with smooth scrolling and a longer document behind it. The selection used to stay clipped after the document scrolled. The check verifies the entire phrase is visible through both boxes and in the window, and that repeating the command leaves all four offsets unchanged.
+
+### 0.220.0 · A word selected inside a web component
+
+When a mouse selects a word inside an open shadow root, Chromium can report the selection to the document as a caret just before the component. A script setting the same endpoints can leave the actual range visible to the document. [The selection reader](../src/shared/quotes.ts) follows that caret through open roots. Neither the range nor its nodes leave the guest. The quote check still excludes editing fields, including controls reached through slots or across a shadow host.
+
+[The Find test](../tests/e2e/find.spec.ts) sends two clicks to a word inside two web components, scrolls the word out of view, then checks Jump to Selection and Use Selection to Find. [The Shared Quotes test](../tests/e2e/quotes.spec.ts) compares ordinary text with a nested editable paragraph, a component with the textbox role, a slotted draft and a closed root.
+
+The [Mac route run](https://github.com/AndyTechCoder/arc/actions/runs/53078300287) also measured the 0.218.0 sheet. With 1,000 rules and 64 Spaces it took 53 ms to the first layout read and 2–9 ms per input. With 1,000 Spaces the readings were 261 ms and 6–53 ms. Both included the last row in the scroll range.
