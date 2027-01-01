@@ -5736,3 +5736,9 @@ The [split checks](../tests/e2e/webToolbar.spec.ts) scroll a site, move to the S
 [Examples of shifted and non-US extension keys](https://github.com/crabrowser/cra/issues/3229) now exercise both [Mac Preferences import](../tests/unit/arcSwitch.test.ts) and [the running extension](../tests/e2e/extensionManager.spec.ts). The test listens for the command name and the active tab’s address. It checks the complete sequence so a second dispatch from the menu would also fail.
 
 On an isolated X display the cases use the US, French and Russian layouts. The second test releases Alt+2 in that disposable workspace because it normally selects Space 2 on Linux. On Mac, three fixed AppKit events carry shifted and non-US characters to the test app without changing the user’s input source.
+
+### 0.227.0 · Moving through a long row of Spaces
+
+Opening Manage Spaces with 64 different three-color gradients and two standard Spaces took 1,349 ms in a local Linux window. The [same run](../tests/e2e/spaceMenu.spec.ts) took 129–221 ms on three repetitions after the change. These measurements cover the command through the first frame with cards in the strip. Timing depends on the system, window size and work running alongside the browser.
+
+The Library keeps one position for each Space, with the original 240 pt width and 24 pt gap. Only nearby and interactive cards load their lists and gradients. A [Space preview](../src/shared/themes.ts) reuses the visible colors without generating separate images for a floating sidebar and a translucent window. Scrolling away and back restores each card’s vertical reading position. A focused rename or drag remains attached. The arrow keys on a Move handle also keep that Space in view from one end of the strip to the other.

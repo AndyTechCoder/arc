@@ -1,5 +1,6 @@
 import { SymbolMark } from '../common/SymbolMark'
-import { useState, type CSSProperties } from 'react'
+import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import { ClearTodayButton } from '../sidebar/Today'
 import { SpaceDisc } from '../spaces/SpaceDisc'
 import { Ellipsis, GripHorizontal, Minus, Paintbrush } from 'lucide-react'
@@ -77,9 +78,48 @@ function CardList({ ids, pos }: { ids: string[]; pos: Position }) {
   )
 }
 
-function Card({ space }: { space: Space }) {
-  const s = useUI()
+const Card = memo(function Card({ space, near }: { space: Space; near: boolean }) {
   const [editing, rename] = useState(false)
+  const [focused, focus] = useState(false)
+  const [dragging, drag] = useState(false)
+  const s = useUI((s) => {
+    if (near || editing || focused || dragging) return s
+    // Keep an open picker attached to its original button.
+    if (s.panel?.kind === 'theme' && s.panel.spaceId === space.id) return s
+    if (s.panel?.kind === 'icon' && s.panel.id === space.id) return s
+    return undefined
+  })
+  const render = !!s
+  const scroll = useRef(0)
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (render && list.current && scroll.current) list.current.scrollTop = scroll.current
+  }, [render])
+  const slot = {
+    className: 'manager-card space-preview',
+    'data-id': space.id,
+    'aria-label': space.name + ' Space',
+  }
+  // Keep the actual slot for reordering and keyboard navigation. Restore
+  // its list and colors before focus enters from either end of the strip.
+  if (!s)
+    return (
+      <section
+        {...slot}
+        tabIndex={0}
+        onFocus={(e) => {
+          const card = e.currentTarget
+          const previous = e.relatedTarget
+          const backwards =
+            previous instanceof Node &&
+            !!(card.compareDocumentPosition(previous) & Node.DOCUMENT_POSITION_FOLLOWING)
+          flushSync(() => focus(true))
+          card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+          const buttons = card.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+          buttons[backwards ? buttons.length - 1 : 0]?.focus({ preventScroll: true })
+        }}
+      />
+    )
   const theme =
     s.panel?.kind === 'theme' && s.panel.spaceId === space.id && s.themePreview
       ? s.themePreview
@@ -87,15 +127,19 @@ function Card({ space }: { space: Space }) {
   const colors = themeValues(
     theme,
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
-    { systemDark: s.systemDark },
+    { systemDark: s.systemDark, preview: true },
   )
   return (
     <section
-      className="manager-card space-preview"
+      {...slot}
       style={colors.style as CSSProperties}
       data-light-ink={colors.lightInk}
-      data-id={space.id}
-      aria-label={space.name + ' Space'}
+      onFocusCapture={() => focus(true)}
+      onBlurCapture={(e) => {
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) focus(false)
+      }}
+      onGotPointerCapture={() => drag(true)}
+      onLostPointerCapture={() => drag(false)}
     >
       <header>
         <button
@@ -150,7 +194,13 @@ function Card({ space }: { space: Space }) {
           <Paintbrush size={15} />
         </IconButton>
       </header>
-      <div className="manager-body">
+      <div
+        className="manager-body"
+        ref={list}
+        onScroll={(e) => {
+          scroll.current = e.currentTarget.scrollTop
+        }}
+      >
         <CardList ids={space.pinned} pos={{ spaceId: space.id, zone: 'pinned' }} />
         <div className="manager-divider rule">
           <i />
@@ -164,10 +214,21 @@ function Card({ space }: { space: Space }) {
           aria-label={'Move ' + space.name}
           onPointerDown={(e) => beginCardDrag(e)}
           onKeyDown={(e) => {
-            if (!e.key.startsWith('Arrow')) return
+            if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+            e.preventDefault()
+            e.stopPropagation()
             const index = s.data.spaces.findIndex((v) => v.id === space.id)
-            if (e.key === 'ArrowLeft') moveSpaceAt(space.id, index - 1)
-            if (e.key === 'ArrowRight') moveSpaceAt(space.id, index + 1)
+            const to = index + (e.key === 'ArrowLeft' ? -1 : 1)
+            if (to < 0 || to >= s.data.spaces.length) return
+            // Follow the same card after React moves it in the strip.
+            flushSync(() => moveSpaceAt(space.id, to))
+            e.currentTarget.focus({ preventScroll: true })
+            e.currentTarget.closest('.manager-card')?.scrollIntoView({
+              block: 'nearest',
+              inline: 'nearest',
+              behavior: 'instant',
+            })
           }}
         >
           <GripHorizontal size={22} />
@@ -183,17 +244,21 @@ function Card({ space }: { space: Space }) {
       </footer>
     </section>
   )
-}
+})
 export function LibrarySpaces() {
   const spaces = useUI((s) => s.data.spaces)
   return (
     <CardStrip count={spaces.length}>
-      {spaces.map((space) => (
-        <Card key={space.id} space={space} />
-      ))}
-      <button className="manager-add" aria-label="New Space" onClick={() => execute('newSpace')}>
-        <SpaceDisc />
-      </button>
+      {(start, end) => (
+        <>
+          {spaces.map((space, index) => (
+            <Card key={space.id} space={space} near={index >= start && index < end} />
+          ))}
+          <button className="manager-add" aria-label="New Space" onClick={() => execute('newSpace')}>
+            <SpaceDisc />
+          </button>
+        </>
+      )}
     </CardStrip>
   )
 }

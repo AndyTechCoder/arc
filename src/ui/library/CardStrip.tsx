@@ -1,7 +1,16 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { spaceCardsWidth } from '../../shared/paging'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { spaceCardsWidth, spaceCardRange } from '../../shared/paging'
 
-export function CardStrip({ count, children }: { count: number; children: ReactNode }) {
+export function CardStrip({
+  count,
+  children,
+}: {
+  count: number
+  children: (start: number, end: number) => ReactNode
+}) {
+  const [shown, showCards] = useState(() => spaceCardRange(0, innerWidth, count))
+  const visible = useRef(shown)
   const box = useRef<HTMLDivElement>(null)
   const id = useId()
   useLayoutEffect(() => {
@@ -14,6 +23,14 @@ export function CardStrip({ count, children }: { count: number; children: ReactN
     let range = 0
     let travel = 0
     let press: { pointer: number; x: number; start: number } | undefined
+    function reveal(scrolling = false) {
+      const next = spaceCardRange(strip.scrollLeft, strip.clientWidth, count)
+      if (visible.current.start === next.start && visible.current.end === next.end) return
+      visible.current = next
+      // A scrollbar jump can move hundreds of cards in one frame.
+      if (scrolling) flushSync(() => showCards(next))
+      else showCards(next)
+    }
     const controller = new AbortController()
     const { signal } = controller
     function position() {
@@ -28,6 +45,7 @@ export function CardStrip({ count, children }: { count: number; children: ReactN
         'data-overflow',
         library.getBoundingClientRect().width < spaceCardsWidth(count),
       )
+      reveal()
       range = Math.max(0, strip.scrollWidth - strip.clientWidth)
       track.hidden = range === 0
       if (!range) return
@@ -39,6 +57,7 @@ export function CardStrip({ count, children }: { count: number; children: ReactN
       position()
     }
     function show() {
+      reveal(true)
       position()
       clearTimeout(hide)
       track.toggleAttribute('data-visible', true)
@@ -118,7 +137,7 @@ export function CardStrip({ count, children }: { count: number; children: ReactN
   return (
     <div className="manager-viewport" ref={box}>
       <div className="manager" id={id}>
-        {children}
+        {children(shown.start, shown.end)}
       </div>
       <div
         className="manager-track"

@@ -563,7 +563,9 @@ test('holding a dragged Library tab at the edge scrolls a tall card and reaches 
   await source.hover()
   const box = (await body.boundingBox())!
   const strip = (await deck.boundingBox())!
-  expect((await target.boundingBox())!.x).toBeGreaterThan(strip.x + strip.width)
+  // The slot already occupies its final position. Its lists are only
+  // needed once the drag scrolls close to this end of the strip.
+  expect((await cards.last().boundingBox())!.x).toBeGreaterThan(strip.x + strip.width)
   await p.mouse.down()
   await p.mouse.move(box.x + 98, box.y + box.height - 6, { steps: 6 })
   await expect.poll(() => body.evaluate((area) => area.scrollTop)).toBeGreaterThan(170)
@@ -571,6 +573,8 @@ test('holding a dragged Library tab at the edge scrolls a tall card and reaches 
   await expect
     .poll(() => deck.evaluate((area) => area.scrollWidth - area.clientWidth - area.scrollLeft))
     .toBeLessThan(2)
+  await expect(source).toBeAttached()
+  await expect(target).toBeInViewport()
   const landing = (await target.boundingBox())!
   await p.mouse.move(landing.x + 58, landing.y + 90, { steps: 6 })
   await expect(target).toHaveAttribute('data-drop', 'inside')
@@ -1135,3 +1139,159 @@ for (const shared of [false, true]) {
     },
   )
 }
+
+test('the Spaces library paints long runs of three-color Spaces as they scroll into view', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(90000)
+  const count = Number(process.env.ARC_THEME_CARDS ?? 64)
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  for (let i = 0; i < count; i++) {
+    const row = newSpace('Map ' + i, space.profileId, {
+      ...space.theme,
+      colors: ['#' + (0x410403 + ((i * 0x10500) % 0xaf0021)).toString(16), '#3179bb', '#1fffb0'],
+      wheel: 'analogous',
+      angle: 135,
+    })
+    data.spaces.push(row)
+    openTab(
+      data,
+      d.url + '?card=' + i,
+      { spaceId: row.id, zone: 'pinned' },
+      'Pin ' + i,
+      false,
+    ).sleeping = true
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const timings = await p.evaluate(async () => {
+    const start = performance.now()
+    const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()))
+    void window.arc.request('command', { id: 'manageSpaces' })
+    while (!document.querySelector('.manager-card') && performance.now() - start < 18000) await frame()
+    if (!document.querySelector('.manager-card')) throw Error('Missing cards')
+    const open = performance.now() - start
+    const strip = document.querySelector<HTMLElement>('.manager')!
+    const distance = strip.scrollWidth - strip.clientWidth
+    const jumps = []
+    for (const f of [0.5, 1, 0]) {
+      const tick = performance.now()
+      strip.scrollLeft = f * distance
+      await frame()
+      await frame()
+      jumps.push(Math.round(performance.now() - tick))
+    }
+    return {
+      open: Math.round(open),
+      jumps,
+      cards: document.querySelectorAll('.manager-card').length,
+      items: document.querySelectorAll('.manager-item').length,
+    }
+  })
+  console.log('Manager timings', JSON.stringify(timings))
+  expect(timings.cards).toBe(count + 2)
+  expect(timings.items).toBeLessThan(count / 2)
+  const track = p.getByRole('scrollbar', { name: 'Scroll Spaces' })
+  await track.press('End')
+  const last = p.locator('.manager-card').last()
+  await expect(last).toBeInViewport()
+  await expect(last.locator('.manager-item')).toHaveText('Pin ' + (count - 1))
+  await track.press('Home')
+  await expect(p.locator('.manager-card').first()).toBeInViewport()
+})
+
+test('distant Space cards keep keyboard order, an edited name and their own list position', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  for (let i = 0; i < 30; i++) {
+    data.spaces.push(newSpace('Hill ' + i, space.profileId))
+    openTab(
+      data,
+      d.url + '?row=' + i,
+      { spaceId: space.id, zone: 'today' },
+      'Note ' + i,
+      false,
+    ).sleeping = true
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'manageSpaces' }))
+  const strip = p.locator('.manager')
+  const track = p.getByRole('scrollbar', { name: 'Scroll Spaces' })
+  const cards = strip.locator('.manager-card')
+  const first = cards.first()
+  const last = cards.last()
+  const list = first.locator('.manager-body')
+  await expect(list).toBeVisible()
+  await list.evaluate((el) => {
+    el.scrollTop = 168
+  })
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(168)
+  await expect(last.locator('header')).toHaveCount(0)
+  await strip.locator('.manager-add').evaluate((e) => (e as HTMLElement).focus({ preventScroll: true }))
+  await p.keyboard.press('Shift+Tab')
+  await expect(last.getByRole('button', { name: 'Hill 29 options' })).toBeFocused()
+  await expect(last).toBeInViewport()
+  await expect(list).toHaveCount(0)
+  await last.locator('.manager-name').click()
+  const name = last.getByRole('textbox', { name: 'Space name' })
+  await name.fill('West Hill')
+  await strip.evaluate((el) => {
+    el.scrollLeft = 0
+  })
+  await expect(first).toBeInViewport()
+  await expect(name).toBeFocused()
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(168)
+  await name.press('Enter')
+  await expect.poll(async () => (await d.snapshot()).spaces.at(-1)?.name).toBe('West Hill')
+  await track.press('End')
+  await expect(last.locator('.manager-name')).toHaveText('West Hill')
+  await expect(last).toBeInViewport()
+  await expect(list).toHaveCount(0)
+  await track.press('Home')
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(168)
+})
+
+test('keyboard reordering keeps the Space handle focused and in view across the strip', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  for (let i = 0; i < 10; i++) data.spaces.push(newSpace('Trip ' + i, space.profileId))
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'manageSpaces' }))
+  const strip = p.locator('.manager')
+  const cards = strip.locator('.manager-card')
+  const handle = strip.getByRole('button', { name: 'Move Personal', exact: true })
+  await handle.focus()
+  for (const [direction, to] of [
+    ['ArrowRight', data.spaces.length - 1],
+    ['ArrowLeft', 0],
+  ] as const) {
+    for (let i = 0; i < data.spaces.length - 1; i++) {
+      await p.keyboard.press(direction)
+      await expect(handle).toBeFocused()
+      await expect(handle).toBeInViewport({ ratio: 0.95 })
+    }
+    await expect(cards.nth(to)).toHaveAttribute('data-id', space.id)
+    await p.keyboard.press(direction)
+    await expect(handle).toBeFocused()
+    await expect(cards.nth(to)).toHaveAttribute('data-id', space.id)
+  }
+  await expect
+    .poll(async () => (await d.snapshot()).spaces.map((s) => s.id))
+    .toEqual(data.spaces.map((s) => s.id))
+})

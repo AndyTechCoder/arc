@@ -8,6 +8,7 @@ import {
   settledProgress,
   recedingSidebar,
   libraryWidth,
+  spaceCardRange,
   libraryRelease,
   libraryProgress,
   bandTravel,
@@ -17,6 +18,21 @@ import {
   newSpaceTravel,
   newSpaceInput,
 } from '../../src/shared/paging'
+
+test('the Spaces strip keeps both sides of each visible card ready at any scroll position', () => {
+  const count = 1002
+  for (const width of [360, 719.5, 1024, 2756]) {
+    const max = 24 + count * 264 + 48 + 24 - width
+    for (const offset of [0, 24, 239.5, 264, 2714.5, max / 2, max]) {
+      const { start, end } = spaceCardRange(offset, width, count)
+      assert.ok(start >= 0 && end <= count && end - start <= Math.ceil(width / 264) + 6)
+      const left = Math.max(0, Math.floor((offset - 24) / 264) - 1)
+      const right = Math.min(count, Math.ceil((offset + width - 24) / 264) + 1)
+      assert.ok(start <= left && end >= right)
+    }
+  }
+  assert.deepEqual(spaceCardRange(0, 740, 2), { start: 0, end: 2 })
+})
 
 test('the Library and Spaces keep a fixed page footprint, and only the edge travel stretches', () => {
   assert.equal(libraryWidth(2, false), 'min(calc(100vw - 56px), 417px)')

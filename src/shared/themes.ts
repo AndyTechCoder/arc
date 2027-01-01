@@ -267,7 +267,11 @@ export function themeStops(source: Theme, isDark: boolean) {
     return { dark, theme: { ...theme, intensity: 0.5 }, empty, raw }
   return { dark, theme, empty, raw }
 }
-export function themeValues(source: Theme, isDark: boolean, env: Environment = {}) {
+export function themeValues(
+  source: Theme,
+  isDark: boolean,
+  env: Environment & { preview?: boolean } = {},
+) {
   const { dark, theme, empty, raw } = themeStops(source, isDark)
   const precision = raw.map((hex, i) => matchingRGB(hex, theme.extended?.[i]))
   const keys = raw.map((hex, i) => precision[i] ?? components(hex))
@@ -341,11 +345,17 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   // A hidden sidebar floats above the page, independent of the desktop
   // material. Keep the opaque appearance for empty and inactive windows.
   const darkPanel = dark && !preset && !empty && (raw.length === 1 || lightInk)
-  const floatingPaper = darkPanel ? fill(flat(env.focused === false ? 30 : 37), 0) : paper
+  // A Space preview uses only the opaque gradient. Generating the other
+  // three backdrops can mean encoding three more images per card.
+  const floatingPaper = env.preview
+    ? 'var(--gradient)'
+    : darkPanel
+      ? fill(flat(env.focused === false ? 30 : 37), 0)
+      : paper
   // Fitted over the blue page and red banner in the Arc #2276 capture.
   // At full intensity a neutral swatch admits 13% of the blurred page.
   const liveAlpha = darkPanel && env.focused !== false ? 1 - (1 - alpha) * 0.5 : 1
-  const livePanel = liveAlpha !== 1 ? fill(flat(16), 0, liveAlpha) : floatingPaper
+  const livePanel = !env.preview && liveAlpha !== 1 ? fill(flat(16), 0, liveAlpha) : floatingPaper
   const tones =
     theme.palette ?? (empty ? primaryPalette() : primaryPalette(theme.colors[0], precision[0]))
   const hover = (dark: boolean) => {
@@ -383,7 +393,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--floating-gradient': floatingPaper,
       '--floating-page': livePanel,
       '--floating-opacity': liveAlpha,
-      '--window-fill': preset ? paper : fill(base, 0, opacity),
+      '--window-fill': env.preview ? 'var(--gradient)' : preset ? paper : fill(base, 0, opacity),
       '--window-opacity': opacity,
       '--empty-veil': Math.round(veil * 1000) / 1000,
       '--base': painted[0],

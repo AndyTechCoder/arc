@@ -144,6 +144,15 @@ test('Space materials share the three dots but keep their own opacity, direction
   }
   const styles = themeValues(theme, true).style
   const fill = styles['--gradient']
+  const preview = themeValues(theme, true, { preview: true }).style
+  const windows = ['--window-fill', '--floating-gradient', '--floating-page']
+  for (const [name, value] of Object.entries(styles)) {
+    assert.equal(
+      preview[name as keyof typeof preview],
+      windows.includes(name) ? 'var(--gradient)' : value,
+      name,
+    )
+  }
   const live = styles['--window-fill']
   assert.notEqual(fill, live)
   assert.notEqual(styles['--floating-gradient'], fill)
