@@ -5782,3 +5782,9 @@ The [2,400-Boost fixture](../tests/e2e/boostLibrary.spec.ts) scrolls to the last
 [Side-by-side recordings](https://github.com/crabrowser/cra/issues/1944) show an empty Space going straight to [the Undo notice](https://github.com/crabrowser/cra/issues/2320). The [Space menu](../src/ui/spaces/menu.ts) now uses the same undoable deletion as the confirmation sheet. A pin, Today tab, folder or Favorite losing its last Space in the Profile still takes the confirmation path. Every retry checks the name, Profile and current contents before committing.
 
 [Window checks](../tests/e2e/spaceMenu.spec.ts) cover both neighbors’ live drafts, an empty folder and Undo with a shared Favorite. Removing the destination clears the affected routes and defaults. Undo restores those choices and the original Space without reloading the Favorite. The [leave checks](../tests/e2e/unload.spec.ts) cover Cancel and new tabs arriving from another window.
+
+### 0.235.0 · Inactive Split View separators
+
+In [the Arc comparison](https://github.com/crabrowser/cra/issues/1817) the icons span x = 16…31 and 137…152 on a 261 px crop. The separator is at x = 129, from y = 12 through 27. Its 15% white fill runs level with both icons. The first implementation let the rounded chip clip its upper and lower pixels, reducing the last one to 10%.
+
+The [pixel test](../tests/e2e/splitLayout.spec.ts) samples every separator and the surrounding pixels in inactive two-, three- and four-pane rows. The title now starts at x = 44 in the first pane and 165 in the second at standard density. The GitHub fallback fills its 16 pt box like the Favorite. The active row retains its existing pane widths and close controls.

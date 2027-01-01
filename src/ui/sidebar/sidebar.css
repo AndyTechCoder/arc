@@ -699,7 +699,9 @@
   height: 16px;
   color: rgb(var(--rgb));
 }
-.favorite-icon [data-tray-icon='github'] .symbol-mark {
+.favorite-icon [data-tray-icon='github'] .symbol-mark,
+.side-row .github-mark {
+  color: rgb(var(--rgb));
   /* The GitHub glyph leaves 1/16 of its view box clear on each side. */
   mask-size: 114.286%;
 }
@@ -1668,6 +1670,25 @@
 }
 .pane-chip:last-child {
   flex: 1;
+}
+/* The inactive row separates its sites with a hairline immediately
+   after each chip. Keep the line in the gap so the hit regions and
+   the active row's 24 pt close controls don't move. */
+.split-tab:not(.current) .pane-chip {
+  padding-inline-start: min(4px, 6%);
+  overflow: clip;
+  /* Allow a pixel beyond the line for the chip's 8 pt corners. */
+  overflow-clip-margin: 2px;
+}
+.split-tab:not(.current) .pane-chip:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  right: calc(-1 * var(--pane-pixel));
+  top: calc(50% - 8px);
+  width: var(--pane-pixel);
+  height: 16px;
+  pointer-events: none;
+  background: rgb(var(--rgb) / 15%);
 }
 /* When a single button closes the whole split, the last pane gives
    up its trailing 31 pt. Share that space on a narrow row so its

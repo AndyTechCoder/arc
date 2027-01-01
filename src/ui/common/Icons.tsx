@@ -168,7 +168,7 @@ const githubMask =
 export function GithubMark({ size = 16 }: { size?: number }) {
   return (
     <span
-      className="symbol-mark"
+      className="symbol-mark github-mark"
       aria-hidden
       style={{ width: size, height: size, maskImage: 'url("' + githubMask + '")' }}
     />
