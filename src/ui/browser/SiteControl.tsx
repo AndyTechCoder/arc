@@ -490,7 +490,7 @@ function WebControls({ panel }: SiteProps) {
             <footer>
               <button className={secure ? 'site-lock' : 'site-insecure'} onClick={() => show(true)}>
                 <ConnectionIcon secure={secure} />
-                {secure ? 'Secure' : 'Insecure'}
+                <span>{secure ? 'Secure' : 'Insecure'}</span>
               </button>
               <i className="spacer" />
               {percent !== Math.round(100 * defaultZoom(profile)) && (

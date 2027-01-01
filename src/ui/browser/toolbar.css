@@ -524,8 +524,8 @@
   gap: 8px;
   color: var(--site-title);
   font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-weight: 680;
+  letter-spacing: -0.15px;
   line-height: 17px;
 }
 .app:not(.mac) .site-setting {
@@ -538,6 +538,10 @@
 .site-setting strong {
   display: block;
   font-weight: inherit;
+}
+.mac .site-setting strong {
+  position: relative;
+  top: 0.5px;
 }
 .site-setting i {
   height: 32px;
@@ -568,8 +572,8 @@
   display: block;
   color: rgb(var(--rgb) / 0.47);
   font-size: 13px;
-  font-weight: 475;
-  letter-spacing: -0.02em;
+  font-weight: 480;
+  letter-spacing: -0.2px;
   line-height: 16px;
 }
 .site-card footer {
@@ -603,6 +607,15 @@
 .site-card footer .site-lock {
   width: 82px;
   padding: 0;
+}
+.mac .site-card footer :is(.site-lock, .site-insecure) {
+  font-weight: 610;
+  letter-spacing: -0.2px;
+  gap: 5.5px;
+}
+.mac .site-card footer :is(.site-lock, .site-insecure) > span:last-child {
+  position: relative;
+  top: 0.5px;
 }
 .site-card footer .site-insecure {
   --step: calc(1 / 92);

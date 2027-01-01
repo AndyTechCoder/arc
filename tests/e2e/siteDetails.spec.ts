@@ -196,8 +196,8 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
     layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;display:flex'
     const clone = (side:string) => {
       const holder = document.createElement('div')
-      holder.className=side
-      holder.style.cssText='padding:8px;flex-shrink:0;zoom:2;background:'+(side==='dark'?'#383839':'#f1f1f2')
+      holder.className='mac '+side
+      holder.style.cssText='padding:16px;flex-shrink:0;zoom:2;background:'+(side==='dark'?'#383839':'#f1f1f2')
       const panel = document.createElement('div')
       panel.className='popover site-card'
       panel.style.cssText='margin:0;padding:10px;width:236px;min-width:236px;max-width:236px;position:relative;inset:0;animation:none'
@@ -216,6 +216,7 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
     document.body.appendChild(layer)
     console.log('zoom')
   })
+  console.log('site computed',await card.locator('strong,small,.site-lock').evaluateAll(ns=>ns.map(n=>[n.tagName,getComputedStyle(n).fontWeight,getComputedStyle(n).letterSpacing,n.closest('.mac')?.tagName])))
   console.log('zoom rectangles',await p.evaluate(()=>Array.from(document.querySelectorAll('#zoomed .dark :is(.icon-btn,.site-setting>i,footer button,[data-system-symbol])'),el=> {
     const {x,y,width,height}=el.getBoundingClientRect()
     return [el.getAttribute('data-system-symbol')||el.tagName,x,y,width,height]
@@ -233,6 +234,19 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
       box,
     )
   expect(await geometry('.site-tools button')).toEqual([10, 66, 122, 178].map((x) => [x, 10, 48, 32]))
+  // Compare artwork independently of the 48 × 32 hit targets. New
+  // Boost and Full Page keep the same centers at either display scale.
+  expect(await geometry('.site-tools :is(button:nth-child(2), button:nth-child(4)) > svg')).toEqual([
+    [81, 17, 18, 18],
+    [194.5, 17, 15, 18],
+  ])
+  const nativeTools = await geometry('.site-tools [data-system-symbol]')
+  if (nativeTools.length) {
+    expect(nativeTools).toEqual([
+      [27, 16.75, 14, 17.5],
+      [136.25, 18.5, 19.5, 15],
+    ])
+  }
   expect(await geometry('.site-grid button')).toEqual([[10, 79, 48, 32]])
   expect(await geometry('.site-setting i')).toEqual(
     [153.5, 196.5, 271.5, 314.5, 357.5].map((y) => [10, y, 32, 32]),

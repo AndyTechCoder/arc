@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify the prepared title matches, Site Control icons and label sizes
+      - name: Check Mac labels and native icons alongside realistic long Boost titles
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts commandSpaces.spec.ts commandScope.spec.ts siteDetails.spec.ts siteSymbolSample.spec.ts extensionPins.spec.ts -g 'unloaded pin restores|keyboard, Dock and swipe|crossing Profiles clears|switching to a lower pin|GitHub Site Search remembers|Site Control fits two|Site Control pins|Measure Site Control labels' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test closing.spec.ts siteDetails.spec.ts siteControls.spec.ts extensionPins.spec.ts sidebarDetails.spec.ts commandSpaces.spec.ts -g 'unloaded pin restores|the pin reset target swaps|Site Control fits two|Site Control follows Peek|Site Control grows from|site controls mirror|Site Control pins|Developer Mode dashes|a fresh navigation and switch|pin notices follow' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
