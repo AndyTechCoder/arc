@@ -127,7 +127,7 @@ function translateDocument(job: string, from: string) {
   let disposed = false
 
   function apply({ node, owner, raw, source }: Part, output: string) {
-    if (node.ownerDocument !== owner || !documents.has(owner)) return
+    if (node.ownerDocument !== owner || !documents.has(node)) return
     if (!output || source === output || !node.isConnected || node.data !== raw || !allowed(node)) return
     const result = raw.replace(source, () => output)
     restored.set(node, { owner, raw, applied: result })
@@ -158,7 +158,7 @@ function translateDocument(job: string, from: string) {
     // offscreen batches short so the next visible lines needn't wait.
     const near = first || pending.reading
     for (const { node, owner } of pending.take()) {
-      if (node.ownerDocument !== owner || !documents.has(owner)) continue
+      if (node.ownerDocument !== owner || !documents.has(node)) continue
       const raw = node.data
       if (
         node.length > 20_000 ||

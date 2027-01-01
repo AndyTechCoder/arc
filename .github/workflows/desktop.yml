@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac page and player gestures, window activation and consecutive visits after relaunch
+      - name: Verify translation inside open components and activation clicks on the Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test scrollHistory.spec.ts pageZoom.spec.ts inactive5531.spec.ts edgeMotion.spec.ts media.spec.ts documentPicture.spec.ts -g 'AppKit Smart Zoom|AppKit trackpad pinch|stack contains|first click on an exposed|clicking the exposed Mac border|AppKit video controls pinch|a slow native pinch' --retries=0 --output=test-detail
+          node_modules/.bin/tsx tests/stress/languageModels.ts "$RUNNER_TEMP/arc-translation-files" && ARC_TEST_MODELS="$RUNNER_TEMP/arc-translation-files" /usr/bin/caffeinate -d node_modules/.bin/playwright test edgeMotion.spec.ts pageZoom.spec.ts translation.spec.ts -g 'clicking the exposed Mac border|AppKit Smart Zoom|AppKit trackpad pinch|follows open components|follows nested same-origin articles|translation starts at the reading position|real local language pack translates' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

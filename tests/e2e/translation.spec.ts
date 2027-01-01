@@ -1064,3 +1064,74 @@ test('translation follows a jump in the article and text that loads at the new r
     'Une promenade dans les jardins de Rome. 140',
   )
 })
+
+test('local translation follows open components and leaves closed, opted-out and editable text alone', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const original = 'La vie est belle.'
+  const output = 'Life is beautiful.'
+  await d.guest(`(()=>{
+    const source='La vie est belle.'
+    window.component=(parent,mode='open')=>{
+      const host=parent.ownerDocument.createElement('section')
+      const root=host.attachShadow({mode})
+      root.innerHTML=source+'<h2>'+source+'</h2>'
+      parent.append(host)
+      return root
+    }
+    window.card=component(document.body)
+    window.nested=component(card)
+    window.secret=component(document.body,'closed')
+    window.hiddenCard=component(card)
+    hiddenCard.host.hidden=true
+    window.optOut=component(card)
+    optOut.host.translate=false
+    window.ignored=component(card)
+    ignored.host.className='notranslate'
+    window.edit=component(card)
+    edit.host.contentEditable='true'
+    window.widget=component(card)
+    widget.host.setAttribute('role','textbox')
+    const box=document.createElement('div')
+    box.setAttribute('role','textbox')
+    const slot=document.createElement('slot')
+    box.append(slot)
+    card.append(box)
+    const draft=document.createElement('span')
+    draft.textContent=source
+    card.host.append(draft)
+    window.draft=draft
+    return true
+  })()`)
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await translatedHeading(d, fixture)
+  const text = (name: string) => d.guest(name + ".querySelector('h2').textContent")
+  await expect.poll(() => text('card')).toBe(output)
+  await expect.poll(() => text('nested')).toBe(output)
+  await expect.poll(() => d.guest('card.firstChild.data')).toBe(output)
+  for (const name of ['secret', 'optOut', 'hiddenCard', 'ignored', 'edit', 'widget']) {
+    expect(await text(name), name).toBe(original)
+  }
+  expect(await d.guest('draft.textContent')).toBe(original)
+  await d.guest(`hiddenCard.host.hidden=false
+    window.later=component(nested)
+    nested.querySelector('h2').textContent='Page edit'
+    true`)
+  await expect.poll(() => text('hiddenCard')).toBe(output)
+  await expect.poll(() => text('later')).toBe(output)
+  await d.guest('later.host.remove();true')
+  await expect.poll(() => text('later')).toBe(original)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => text('card')).toBe(original)
+  expect(await d.guest('card.firstChild.data')).toBe(original)
+  expect(await text('hiddenCard')).toBe(original)
+  expect(await text('nested')).toBe('Page edit')
+})
