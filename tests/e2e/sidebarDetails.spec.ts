@@ -360,12 +360,18 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   const win = await d.app.browserWindow(p)
-  await win.evaluate((w) => {
-    w.setContentSize(1183, 785)
+  // Arc's reference is 785 pt high. AppKit can leave just 677 pt above
+  // the Dock. Keep the 263 pt rail and 1183 pt width on both displays.
+  const height = await d.app.evaluate(({ screen }) =>
+    Math.min(785, screen.getPrimaryDisplay().workArea.height),
+  )
+  expect(height).toBeGreaterThanOrEqual(640)
+  await win.evaluate((w, h) => {
+    w.setContentSize(1183, h)
     w.webContents.send('arc:notice:buildNotice', { number: 888888, kind: 'available' })
-  })
+  }, height)
   await win.dispose()
-  await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([1183, 785])
+  await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([1183, height])
   const rail = p.locator('.sidebar')
   const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
   const width = Number(await grip.getAttribute('aria-valuenow'))
@@ -414,9 +420,10 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
   // box alone won't catch a shifted viewBox or overlapping half-tones.
   const icons = await d.app.evaluate(({ nativeImage }, file) => {
     const image = nativeImage.createFromPath(file)
-    const { width } = image.getSize()
+    const { width, height } = image.getSize()
     const pixels = image.toBitmap()
     const scale = width / 1183
+    const footerOffset = height - Math.round(785 * scale)
     return [
       [77, 111, 10, 39],
       [157, 190, 10, 39],
@@ -432,11 +439,14 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
       [135, 163, 744, 777],
       [9, 44, 744, 777],
     ].map(([left, right, top, bottom]) => {
+      // The reference regions and centroids stay in the 785 pt coordinate
+      // system. Sample bottom controls at the same inset in either frame.
+      const offset = top === 744 ? footerOffset : 0
       const samples: number[] = []
       const values: number[][] = []
       for (let y = Math.round(top * scale); y < bottom * scale; y++) {
         for (let x = Math.round(left * scale); x < right * scale; x++) {
-          const i = 4 * (width * y + x)
+          const i = 4 * (width * (y + offset) + x)
           const value = (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3
           samples.push(value)
           values.push([(x + 0.5) / scale, (y + 0.5) / scale, value])
@@ -584,7 +594,7 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
   const peak = await pull(156, 108)
   expect(peak.full).toBe(true)
   expect(peak.cx).toBeCloseTo(236, 1)
-  expect(peak.cy).toBeCloseTo(392.5, 1)
+  expect(peak.cy).toBeCloseTo(height / 2, 1)
   expect(peak.diameter).toBeCloseTo(34.5, 1)
   expect(peak.height).toBeCloseTo(peak.diameter, 1)
   expect(peak.outer).toBeCloseTo(15, 2)
