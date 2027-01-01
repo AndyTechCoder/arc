@@ -3,7 +3,12 @@ import type { VisitAttribution, VisitKind } from '../shared/historyImport'
 import { webURL } from '../shared/webURL'
 
 type Position = { index: number; count: number; url?: string }
-type Entry = { url: string; kind: VisitKind; clientRedirect?: boolean }
+type Entry = {
+  url: string
+  kind: VisitKind
+  clientRedirect?: boolean
+  child?: { frame: number; url: string }
+}
 export type NavigationIntent = VisitKind | 'client_redirect'
 type Navigation = {
   committed: boolean
@@ -82,6 +87,43 @@ export class NavigationKinds {
         index: this.previous.index - Number(index < this.previous.index),
       }
     }
+  }
+
+  // Child frames share the top page's session history. Chrome calls a
+  // navigation manual when it appends a slot, even for script navigation.
+  // Initial loads, replacements and traversals are automatic. No child
+  // URL becomes a counted visit or changes the address bar attribution.
+  child(current: Position, frame: number, url: string) {
+    const { index, count } = current
+    const previous = this.previous
+    if (
+      previous.index < 0 ||
+      !current.url ||
+      current.url !== previous.url ||
+      index < 0 ||
+      index >= count
+    )
+      return 'auto_subframe'
+    const slot = this.entries[index]
+    const recorded = slot?.child
+    // A branch after Back can replace the last forward item without
+    // changing the length. Remember which frame and URL added the slot.
+    const manual =
+      index > previous.index &&
+      index === count - 1 &&
+      (previous.count !== count ||
+        !slot ||
+        slot.url !== current.url ||
+        (!!recorded && (recorded.frame !== frame || recorded.url !== url)))
+    if (manual) {
+      const parent = this.entries[previous.index] ?? { url: current.url, kind: 'link' }
+      this.entries.length = count
+      this.entries[index] = { ...parent, child: { frame, url } }
+    } else if (index === previous.index && slot && recorded?.frame === frame) {
+      slot.child = { frame, url }
+    }
+    this.previous = current
+    return manual ? 'manual_subframe' : 'auto_subframe'
   }
 
   update(current: Position, { committed, redirected, intent, urlAt }: Navigation) {

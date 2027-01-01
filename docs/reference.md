@@ -5526,3 +5526,11 @@ The Mac browser prepares one hidden set of [controls](../src/main/pictureControl
 In [16 alternating switches on the same Apple Silicon Mac](https://github.com/AndyTechCoder/arc/actions/runs/53058838151), the median from pointer down to the first message with playback state fell from 359 to 50.5 ms. At the second animation callback in the controls after that message, the medians were 403 and 96 ms. That measures a rendering opportunity. It cannot establish when the user's display refreshed. The movie itself entered at 18.5 and 28 ms respectively. The eight prepared renderers reported working sets around 95 MiB each, including shared pages. Only one was held at a time.
 
 The [desktop tests](../tests/e2e/media.spec.ts) use a six-second video with a test tone. They check focus, the absence of a site label before entry, reuse for the same movie, playback control, cancellation and the path through Energy Saver.
+
+### 0.193.0 · Back and Forward within embedded pages
+
+In Chrome for Testing 159.0.8154.107 a local frame’s initial load reported `auto_subframe` through [webNavigation](https://developer.chrome.com/docs/extensions/reference/api/webNavigation). A link, a form, a fragment and `pushState` added history entries and reported `manual_subframe`. Replacing a location or state, reloading, Back and Forward all reported `auto_subframe`. A 302 to a new child page retained `server_redirect`. On returning from another top-level page, the parent address still reported `typed`, `forward_back` and `from_address_bar`.
+
+The [navigation tracker](../src/main/navigationKinds.ts) follows Chromium’s joint history index. It keeps a frame identifier and destination in memory to tell a new forward branch from a traversal when both have the same length. At a full history limit or when a new trip recreates the exact same entry, the index and address can be ambiguous. Child pages never supply a top-level visit or an address for the sidebar.
+
+Before the change, Chromium reported that it could go back after a frame used `pushState`, while the button remained disabled. The [toolbar tests](../tests/e2e/historyMenu.spec.ts) click both directions with a same-document change and a link that replaces the frame’s document. The [extension test](../tests/e2e/extensionNavigation.spec.ts) also checks the event types and the parent address after traversal.

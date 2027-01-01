@@ -303,8 +303,25 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       updateLocation(view, id, committed)
     }
   })
+  // Frame history changes affect Back and Forward. They must not
+  // replace the tab address, add a main-page visit or restart loading.
+  function childNavigation() {
+    if (!connected()) return
+    const state = get().awake[id]
+    const back = view.canGoBack()
+    const forward = view.canGoForward()
+    if (!state || (state.back === back && state.forward === forward)) return
+    change(id, (runtime) => {
+      runtime.back = back
+      runtime.forward = forward
+    })
+  }
+  view.addEventListener('did-frame-navigate', (e) => {
+    if (!e.isMainFrame) childNavigation()
+  })
   view.addEventListener('did-navigate-in-page', (e) => {
-    if (e.isMainFrame && connected()) updateLocation(view, id, e.url, true)
+    if (!e.isMainFrame) childNavigation()
+    else if (connected()) updateLocation(view, id, e.url, true)
   })
   view.addEventListener('page-title-updated', (event) => {
     if (
