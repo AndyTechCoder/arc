@@ -1,5 +1,5 @@
 import {
-  BrowserWindow,
+  type BrowserWindow,
   screen,
   systemPreferences,
   type Rectangle,
@@ -7,8 +7,8 @@ import {
   type Display,
   type Point,
 } from 'electron'
-import { join } from 'node:path'
-import { whenMainCommit, whenDestroyed, fromGuest, send } from './windows'
+import { forgetControls, takeControls } from './pictureControls'
+import { whenMainCommit, whenDestroyed, whenMoved, fromGuest, send } from './windows'
 import { appKit } from './appKit'
 import { pictureMenu } from './pictureMenu'
 import { webURL } from '../shared/urls'
@@ -275,52 +275,19 @@ class FloatingVideo {
     this.place(restoreVideo(this.display, this.aspect, this.frame, current.workArea))
   }
   private create() {
-    const window = new BrowserWindow({
-      ...this.frame,
-      title: 'Picture in Picture',
-      frame: false,
-      transparent: true,
-      hasShadow: false,
-      show: false,
-      roundedCorners: false,
-      resizable: false,
-      fullscreenable: false,
-      skipTaskbar: true,
-      acceptFirstMouse: true,
-      minimizable: false,
-      maximizable: false,
-      movable: false,
-      backgroundColor: '#00000000',
-      type: 'panel',
-      webPreferences: {
-        nodeIntegration: false,
-        sandbox: true,
-        contextIsolation: true,
-        webviewTag: false,
-        // On macOS the controls can live in the video widget while
-        // their backing BrowserWindow is ordered out.
-        backgroundThrottling: false,
-        partition: 'arc-picture-controls',
-        preload: join(__dirname, 'picture.cjs'),
-      },
-    })
+    const { window, ready } = takeControls(this.guest, this.frame)
     this.overlay = window
-    window.setMenu(null)
     pictureMenu(
       this.guest,
       window,
       (onTop) => this.attached && active === this && !!videoWindow?.(onTop ? 5 : 6, this.id),
     )
     const wc = window.webContents
-    wc.session.setPermissionRequestHandler((_wc, _permission, done) => done(false))
-    wc.session.setPermissionCheckHandler(() => false)
-    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
-    wc.on('will-navigate', (event) => event.preventDefault())
     wc.ipc.on('arc:picture-input', (event, input: PictureInput) => {
       if (this.attached && event.senderFrame === wc.mainFrame && active === this) this.input(input)
     })
     window.on('closed', () => this.dispose())
-    window.once('ready-to-show', () => {
+    const attach = () => {
       if (active !== this || window.isDestroyed() || this.guest.isDestroyed()) return
       if (!videoWindow?.(1, this.id, window.getNativeWindowHandle())) return this.dispose()
       this.attached = true
@@ -338,8 +305,9 @@ class FloatingVideo {
       clearInterval(this.poller)
       this.poller = setInterval(this.check, 500)
       this.poller.unref()
-    })
-    void wc.loadFile(join(__dirname, 'picture.html')).catch(() => this.dispose())
+    }
+    if (ready) attach()
+    else window.once('ready-to-show', attach)
   }
   dispose() {
     if (active !== this) return
@@ -522,6 +490,7 @@ export function videoScroll(owner: number, phase: number, x = 0, y = 0, time = 0
 export function watchVideoPicture(guest: WebContents) {
   if (!videoWindow) return
   const clear = () => {
+    forgetControls(guest)
     origins.delete(guest)
     if (active?.guest === guest) active.dispose()
   }
@@ -547,6 +516,7 @@ export function watchVideoPicture(guest: WebContents) {
     if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame && active?.state.token === token)
       clear()
   })
+  whenMoved(guest, () => forgetControls(guest))
   whenMainCommit(guest, clear)
   whenDestroyed(guest, clear)
 }

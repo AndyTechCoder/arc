@@ -12,7 +12,8 @@ import { noteDownloadGesture } from './downloads'
 import { downloadInteraction } from './automaticDownloads'
 import { savePage } from './savePage'
 import { developerTools } from './devTools'
-import { markPlayerOrigin, watchVideoPicture } from './videoPicture'
+import { markPlayerOrigin, watchVideoPicture, hasFloatingVideo } from './videoPicture'
+import { planControls } from './pictureControls'
 import { updateWindowPicture } from './windowPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, allowPinch, nativeEnabled, nativeView } from './nativePage'
@@ -147,6 +148,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   appLinkFocus(guest, settings.active && settings.visible)
   setPreviewVisible(settings.id, settings.visible)
   guestPreferences.set(settings.id, settings)
+  if (!hasFloatingVideo()) planControls(guest)
   if (
     settings.visible &&
     settings.active &&

@@ -5,6 +5,7 @@ import { buildFixture } from './macFixture'
 import { nativeCaptureAvailable, windowPixel } from './windowCapture'
 import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
+import { laptop } from './laptop'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { execFileSync, spawn } from 'node:child_process'
@@ -1151,6 +1152,92 @@ test('the Command Bar and Extensions menu share the current video’s Picture in
 })
 
 if (process.platform === 'darwin') {
+  async function standbyPlayer(d: Desktop) {
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const bytes = Array.from(await movieFixture('playing'))
+    await d.guest(`(async () => {
+      const video = window.movie = document.createElement('video')
+      video.controls = video.loop = true
+      video.src = URL.createObjectURL(new Blob([new Uint8Array(${JSON.stringify(bytes)})], {type:'video/webm'}))
+      document.body.append(video)
+      await video.play()
+      return true
+    })()`)
+    await expect(d.page.locator('.tab-speaker')).toHaveCount(1)
+    const panel = () => d.app.windows().find((win) => win.url().endsWith('/picture.html'))
+    const ready = async () => {
+      await expect.poll(() => !!panel()).toBe(true)
+      const controls = panel()!
+      await expect(controls.locator('#site')).toHaveText('')
+      const window = await d.app.browserWindow(controls)
+      try {
+        expect(await window.evaluate((w) => [w.isVisible(), w.isFocused()])).toEqual([false, false])
+      } finally {
+        await window.dispose()
+      }
+      expect(await d.guest('document.pictureInPictureElement === null')).toBe(true)
+      return controls
+    }
+    const empty = () => expect.poll(() => !!panel()).toBe(false)
+    return { ready, empty }
+  }
+
+  test('an audible movie gets its prepared controls on the first switch and releases them on return', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    const { ready, empty } = await standbyPlayer(d)
+    const controls = await ready()
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    await expect(controls.locator('#site')).toContainText('127.0.0.1')
+    await expect(controls.locator('body')).toHaveClass(/native-origin/)
+    await controls.getByRole('button', { name: 'Pause' }).click()
+    await expect.poll(() => d.guest('movie.paused', '.page-frame.sleep webview')).toBe(true)
+    await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+    await d.ready('Hotel de Russie')
+    await expect.poll(() => controls.isClosed()).toBe(true)
+    await empty()
+  })
+
+  test('a pause, mute or new document cancels the prepared Picture in Picture controls', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    const { ready, empty } = await standbyPlayer(d)
+    await ready()
+    await d.guest('movie.pause(); true')
+    await empty()
+    await d.guest('movie.play().then(() => true)')
+    await ready()
+    await d.guest('movie.muted = true')
+    await empty()
+    await d.guest('movie.muted = false; true')
+    await ready()
+    await d.guest('location.assign("/next"); true')
+    await d.ready('Italian Gardens')
+    await empty()
+  })
+
+  test('Energy Saver releases prepared controls and leaves automatic playback available', async ({
+    desktop: d,
+  }) => {
+    const power = await laptop(d)
+    const { ready, empty } = await standbyPlayer(d)
+    const controls = await ready()
+    await power(0.18)
+    await expect(d.page.locator('.app')).toHaveClass(/saving-power/)
+    await empty()
+    expect(controls.isClosed()).toBe(true)
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    const current = () => d.app.windows().find((win) => win.url().endsWith('/picture.html'))
+    await expect.poll(() => !!current()).toBe(true)
+    await expect(current()!.locator('#site')).toContainText('127.0.0.1')
+    await expect(current()!.getByRole('button', { name: 'Pause' })).toBeVisible()
+  })
+
   test('window Picture in Picture waits for full Mac occlusion and exits when part of the window returns', async ({
     desktop: d,
   }) => {
