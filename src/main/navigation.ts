@@ -92,6 +92,10 @@ export class ReadingPositions {
       })) ?? []
   }
 
+  get committedIndex() {
+    return this.index
+  }
+
   clearCurrent() {
     const slot = this.slots[this.index]
     if (slot) this.slots[this.index] = { url: slot.url }
@@ -107,7 +111,7 @@ export class ReadingPositions {
     }
   }
 
-  update(entries: PageHistory['entries'], index: number, position?: ScrollOffset) {
+  update(entries: PageHistory['entries'], index: number, position?: ScrollOffset, evicted = false) {
     // A live transfer can have more history than our bounded disk copy.
     // On a push at Chromium's entry limit, its first entry drops away.
     const old = this.slots
@@ -118,8 +122,9 @@ export class ReadingPositions {
       this.index === index &&
       old.length === entries.length &&
       index > 0 &&
-      old[0]?.url !== entries[0]?.url &&
-      entries.slice(0, index).every((entry, i) => old[i + 1]?.url === entry.url)
+      (evicted ||
+        (old[0]?.url !== entries[0]?.url &&
+          entries.slice(0, index).every((entry, i) => old[i + 1]?.url === entry.url)))
     )
       shift = 1
     const freshEnd = !this.initial && index === entries.length - 1 && old.length > entries.length

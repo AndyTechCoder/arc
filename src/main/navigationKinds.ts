@@ -52,6 +52,7 @@ export const liveKinds = new WeakMap<WebContents, NavigationKinds>()
 export class NavigationKinds {
   private entries: (Entry | undefined)[] = []
   private lastClientRedirect = false
+  private evicted = false
   private recent?: { transition: VisitKind; attribution?: VisitAttribution }
   constructor(private previous: Position) {}
 
@@ -71,7 +72,16 @@ export class NavigationKinds {
     return url === this.previous.url ? this.recent : undefined
   }
 
+  // Both the visit kind and the saved paragraph belong to a slot, even
+  // if all of the entries surrounding it have the exact same address.
+  takeEviction() {
+    const evicted = this.evicted
+    this.evicted = false
+    return evicted
+  }
+
   forget(index?: number) {
+    this.evicted = false
     if (index === undefined || index === this.previous.index) this.recent = undefined
     if (index === undefined) {
       this.entries = []
@@ -132,6 +142,7 @@ export class NavigationKinds {
     const { index, count, url } = current
     const previous = this.previous
     const valid = index >= 0 && index < count
+    this.evicted = false
     // A site can push the same path that is already in Forward. The
     // length, position and every address can agree with a traversal.
     // The Navigation API also distinguishes pushes from replacements
@@ -145,10 +156,10 @@ export class NavigationKinds {
       previous.url
     ) {
       const changed = previous.url !== url
-      const appended = push
+      this.evicted = push
         ? !committed || changed
         : changed && this.entries[index - 1]?.url !== previous.url && urlAt?.(index - 1) === previous.url
-      if (appended) this.entries.shift()
+      if (this.evicted) this.entries.shift()
     }
 
     const existing = this.entries[index]

@@ -5552,3 +5552,9 @@ At the 50-entry limit the history count, selected index and URL can all stay the
 A site can add or replace a history entry while the reader stays still. No scroll event has to follow. On relaunch, both previously returned a test article to the top instead of its saved 791 px offset. Another page replaced the last Forward entry at the same address. Reopening it jumped to 1,050 px from the former visit even though the reader had left it at 370 px.
 
 The [document listener](../src/preload/readingPosition.ts) saves the coordinates once synchronous page updates have settled. It ignores state-only replacements at the same address and leaves live Back and Forward to Chromium. The [relaunch tests](../tests/e2e/scrollHistory.spec.ts) also check that the edited form field stays out of the saved page.
+
+### 0.197.0 · Back between two copies of a page after relaunch
+
+Chromium can select a destination in the Back list before the departing document reports its last coordinates. In a trace from the [reading test](../tests/e2e/scrollHistory.spec.ts), the active index had already moved from 24 to 23 while the outgoing page was still reporting 987 px. The pages shared an address. That last report overwrote the saved 544 px at index 23.
+
+The [tab history recorder](../src/main/navigationGuest.ts) now associates coordinates during a load with the last committed entry. It also uses the page's push signal to shift saved locations when the oldest entry drops out of a full history, including when all 50 addresses are identical. The test reopens the browser and checks 987 px, Back to 544 and Forward to 987 with both a two-entry and a full list.
