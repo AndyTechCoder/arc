@@ -1404,3 +1404,53 @@ test('a late sentence result cannot replace a page edit or write through a new e
     .poll(() => d.guest('rows.map(row=>row.textContent)'))
     .toEqual(['La 42 est belle.', 'La vie est belle.', 'La vie est belle.', 'La vie est belle.'])
 })
+
+test('local translation keeps a leading or trailing link in the same sentence as its neighbors', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const rows = await d.guest<string[]>(`(()=>{
+    const story = window.article = document.createElement('article')
+    story.innerHTML='<p><a href="#pont">Il ne faut pas</a> traverser le pont.</p>'
+      +'<h3>Je voudrais réserver une chambre pour <strong>deux personnes</strong></h3>'
+      +'<p><b>Le jardin</b> de <a href="#paris">Paris</a></p>'
+      +'<p><em>Je voudrais</em> réserver une chambre pour deux personnes.</p>'
+    document.body.prepend(story)
+    window.texts = () => Array.from(story.children,x=>x.textContent)
+    window.elements = Array.from(story.querySelectorAll('a,em,strong,b'))
+    window.childrenAtStart = Array.from(story.children, row=>Array.from(row.childNodes))
+    return texts()
+  })()`)
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await translatedHeading(d, fixture)
+  await expect
+    .poll(() => d.guest('texts()'))
+    .toEqual([
+      'You should not cross the bridge.',
+      'I would like to book a room for two people',
+      'The garden of Paris',
+      'I would like to book a room for two people.',
+    ])
+  expect(await d.guest('elements.map(x=>x.textContent)')).toEqual([
+    'You should not',
+    'two people',
+    'The garden',
+    'Paris',
+    'I would like',
+  ])
+  const intact = () =>
+    d.guest(
+      `childrenAtStart.every((nodes,i)=>nodes.length===article.children[i].childNodes.length&&nodes.every((node,j)=>article.children[i].childNodes[j]===node))&&elements[0].hash==='#pont'&&elements[3].hash==='#paris'`,
+    )
+  expect(await intact()).toBe(true)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => d.guest('texts()')).toEqual(rows)
+  expect(await intact()).toBe(true)
+})

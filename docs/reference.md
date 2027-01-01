@@ -5632,3 +5632,9 @@ The [AppKit measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-r
 Measured on black, the first row at x = 2 through 9 pt changed from 0, 99, 179, 226, 255, 255, 255, 255 to 26, 112, 175, 217, 232, 245, 249, 255 at 1×. All eight samples now match the corresponding [Mac layer](../scripts/corner-samples.swift) values. [The browser tests](../tests/e2e/corners.spec.ts) wait for both the black surround and the white center to reach the compositor. They check the two sizes at standard and Retina densities.
 
 The [split close check](../tests/e2e/closing.spec.ts) also measures the opacity and backing color animations separately. Since 0.189.0 the glyph and its backing have each had a 100 ms ease-out on their own layer.
+
+### 0.210.0 · Links at the start and end of an article sentence
+
+The French model received “Il ne faut pas” and “traverser le pont.” as separate requests when the link started the sentence. It returned “We must not Cross the bridge.” Keeping the article together with a generated position marker gave “You should not cross the bridge.” The same change kept “two people” lowercase at the end of a booking request.
+
+[The translator](../src/preload/translationSentence.ts) accepts either a phrase or a text node at each end. It falls back to translating each piece when the response has extra words with no matching text node outside a link. [The page check](../tests/e2e/translation.spec.ts) verifies the four translated sentences, the five marked phrases, both links and every original child node after switching back.
