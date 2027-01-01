@@ -5754,3 +5754,9 @@ The [Library checks](../tests/e2e/libraryRows.spec.ts) compare five positions ag
 The detached editor uses the Space’s tint and palette over its own glass. It no longer generates images for the window, sidebar and page underneath. The owner window still renders those materials, and the card uses the same opaque gradient.
 
 During a 32-step drag in a three-color Space the median time from pointer movement to the palette’s style update dropped from 15–20 ms to 4–6 ms in local Linux measurements. This measures the editor’s response through the DOM update, excluding the compositor and the owner’s subsequent paint. The [palette test](../tests/e2e/themePanel.spec.ts) checks that the editor and card agree through Undo and Redo and that the edit is saved on dismissal.
+
+### 0.230.0 · Three-color gradients during live changes
+
+A local Chromium comparison ran the previous and new color paths in alternating order. It included 72 ordinary edits, 72 changes on the analogous wheel, 72 intensity adjustments with extended colors and 72 Display P3 variations. All 576 pairs across two passes produced identical serialized styles, including the PNG bytes. Median generation times in that run went from 7 to 4.7 ms for the ordinary set and from 11.2 to 6.5 ms for Display P3.
+
+The [encoder](../src/shared/rampPNG.ts) reuses the color conversion for adjacent identical pixels, computes each checksum using a short table and uses Chromium’s byte-array encoder. A [decoder check](../tests/unit/themes.test.ts) verifies the tag, every chunk’s checksum and the color samples across row boundaries.
