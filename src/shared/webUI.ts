@@ -106,6 +106,11 @@ export const browserPages = [
   'version',
   'welcome',
 ] as const
+// These built-in pages render a searchable, printable document.
+export function isNoticePage(url: string) {
+  return ['arc://credits', 'arc://acknowledgements', 'arc://version', 'arc://chrome-urls'].includes(url)
+}
+
 type Entry = PageHistory['entries'][number]
 export function webUIEntry(url: string): Entry | undefined {
   if (/^arc:\/\/version\/?$/i.test(url)) return { url: 'arc://version', title: 'About Version' }

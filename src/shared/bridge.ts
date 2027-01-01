@@ -58,6 +58,7 @@ export interface WindowState {
     extension?: boolean
     easel?: boolean
     webUI?: boolean
+    notices?: boolean
     zoomDisabled?: boolean
     switching?: boolean
     copyFromBar?: boolean

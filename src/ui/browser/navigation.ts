@@ -3,6 +3,8 @@ import { selectionPins } from '../../shared/sidebarSelection'
 import { protectedHere } from './protectedTabs'
 import { maxEnabled } from '../../shared/max'
 import { noticeFrame } from '../webui/noticeSearch'
+import { pageSelection } from '../../shared/quotes'
+import { jumpToSelection } from '../../shared/jumpSelection'
 import {
   archivedFolderToReopen,
   rememberFolder,
@@ -322,8 +324,13 @@ function moveInWebUI(op: GuestOp, page: Page, index?: number) {
   const stack = s.webUIHistory[page.id] ?? visitWebUI(undefined, currentEntry, currentEntry)
   if (op === 'history') return stack
   if (op === 'print') return noticeFrame(page.id)?.contentWindow?.print()
+  if (op === 'jumpSelection') {
+    const doc = noticeFrame(page.id)?.contentDocument
+    if (doc) jumpToSelection(pageSelection(doc), doc)
+    return
+  }
   if (op === 'selection' || op === 'findSelection')
-    return noticeFrame(page.id)?.contentWindow?.getSelection()?.toString()
+    return noticeFrame(page.id)?.contentWindow?.getSelection()?.toString().trim()
   if (op === 'reload' || op === 'hardReload') {
     update((draft) => {
       draft.webUIHistory[page.id] = { ...stack, reload: performance.now(), typedAt: undefined }

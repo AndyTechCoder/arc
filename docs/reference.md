@@ -5712,3 +5712,9 @@ The [nested article test](../tests/e2e/find.spec.ts) puts a second selection in 
 On [the Mac runner](https://github.com/AndyTechCoder/arc/actions/runs/53079364232) the caret inside a new search went back to position zero after reopening Find and pressing Down. In the [local reproduction](../tests/e2e/find.spec.ts), a caret placed between the middle letters of “Rome” changed into a selection of the whole word on the next paint.
 
 [Opening Find](../src/ui/browser/FindBar.tsx) now places the restored or replacement query and selects it during the same command. An early click or keystroke can move the caret without a second selection overwriting it. Pressing ⌘F with the field open still selects all of the query.
+
+### 0.223.0 · Find and Print on built-in documents
+
+Credits, Acknowledgements, Version and Arc URLs use the same local [document viewer](../src/ui/webui/Notices.tsx). Edit → Find now offers Use Selection to Find, Jump to Selection, Find Next and Find Previous there. File → Print targets the active document, including when a second page is visible. The menu and Command Bar use the [same list of actions](../src/shared/pageCommands.ts). Other settings screens keep their own search.
+
+[The desktop check](../tests/e2e/credits.spec.ts) selects the last heading on Acknowledgements, reveals it and finds it once. It then searches for “Copyright”, wraps the match index in both directions and checks which window receives the print request without opening the system dialog. The five actions become unavailable after switching to Settings.

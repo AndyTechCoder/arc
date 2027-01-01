@@ -17,20 +17,25 @@ test('page commands use the same surface capabilities as the menu', () => {
   const web = { ...empty, web: true },
     file = { ...empty, file: true },
     settings = { ...empty, webUI: true },
+    notices = { ...settings, notices: true },
     easel = { ...empty, easel: true }
   for (const [id, pages] of Object.entries({
     cast: [web],
     pictureInPicture: [web, file],
-    print: [web, file],
+    print: [web, file, notices],
+    findSelection: [web, file, notices],
+    jumpSelection: [web, file, notices],
+    findNext: [web, file, notices],
+    findPrev: [web, file, notices],
     devtools: [web, file],
-    reload: [web, file, settings, easel],
-    forceReload: [web, file, settings],
+    reload: [web, file, settings, notices, easel],
+    forceReload: [web, file, settings, notices],
     save: [web, file, easel],
     resetZoom: [web, file, easel],
-    find: [web, file, settings],
+    find: [web, file, settings, notices],
     clearSiteCache: [web],
   })) {
-    for (const surface of [empty, web, file, settings, easel])
+    for (const surface of [empty, web, file, settings, notices, easel])
       assert.equal(allowsPageCommand(id, surface), pages.includes(surface), id)
   }
   for (const direction of ['back', 'forward']) {

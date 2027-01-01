@@ -14,7 +14,7 @@ import { SharedBoost } from '../tools/BoostShare'
 import { isShareURL, isBoostShareURL } from '../../shared/urls'
 import { settingsRoute } from '../../shared/browserSettings'
 import { BookmarkManager } from '../webui/BookmarkManager'
-import { historyView, extensionView, bookmarkView } from '../../shared/webUI'
+import { historyView, extensionView, bookmarkView, isNoticePage } from '../../shared/webUI'
 import { HistoryPage } from '../webui/History'
 import { BrowserSettings } from '../webui/BrowserSettings'
 import { Reconnect } from '../setup/Reconnect'
@@ -92,10 +92,7 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
   if (page.url === 'arc://welcome' || page.url === 'arc://welcome/')
     return <Tour pageId={page.id} visible={visible} />
   if (page.url === 'arc://tasks') return <TaskManager />
-  if (
-    ['arc://credits', 'arc://acknowledgements', 'arc://version', 'arc://chrome-urls'].includes(page.url)
-  )
-    return <Notices page={page} />
+  if (isNoticePage(page.url)) return <Notices page={page} />
   if (doc) return <DocumentPage doc={doc} />
   if (page.url === 'arc://shortcuts')
     return (
