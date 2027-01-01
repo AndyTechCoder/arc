@@ -5650,3 +5650,9 @@ With the words “ne faut pas” inside a span, bold text and a link, translatin
 [Arc’s pinned tab behavior](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L1853) separates the 36 pt icon from the rest of the tab. Hovering either half of a background tab hides its navigation slash. Only the icon shows “Back to Pinned URL”. The [tab check](../tests/e2e/sidebarDetails.spec.ts) follows the pointer from the icon to the title and then onto another pin.
 
 The [button](../src/ui/sidebar/sidebar.css) uses the same Core Animation corner samples as its row. The open tab keeps a straight inner edge at 36 pt with a 4.8% shade. In the [high contrast check](../tests/e2e/corners.spec.ts), the old leading corner gave 0 at column 7 at 1× and 0 at column 18 at 2×. The Mac samples give 38 and 21. The check covers both scales and both sides of the join with the title. The 90 ms fill transition follows the row and remains an estimate.
+
+### 0.213.0 · Speaker button on a playing tab
+
+[Arc’s tab row measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#tab-row-button-hover-17-dec-2026) give the speaker a 24 pt hover fill with a 100 ms ease-out in each direction. The [speaker](../src/ui/sidebar/nowPlaying.css) now uses the same background as the close and sharing controls. The glyph still occupies 17.5 pt and changes color separately.
+
+I compared the top edge of the button during local playback against the six-point Core Animation sample used for the close button. The old Retina fill reached 255 at column 12 where the sample measured 216. The [corner test](../tests/e2e/corners.spec.ts) checks eight columns on all six controls. [Playback tests](../tests/e2e/media.spec.ts) measure the glyphs in both states and check that muting does not move the title.

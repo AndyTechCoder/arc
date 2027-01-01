@@ -1296,7 +1296,7 @@
   corner-shape: var(--continuous);
   transition: opacity 100ms ease-out;
 }
-:is(.row-close, .row-action)::before {
+:is(.row-close, .row-action, .tab-speaker)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1311,7 +1311,7 @@
   margin-right: -3px;
   opacity: 0.86;
 }
-:is(.row-close, .row-action):hover::before {
+:is(.row-close, .row-action, .tab-speaker):hover::before {
   background: rgb(var(--rgb) / 0.09);
 }
 .row-close:hover,

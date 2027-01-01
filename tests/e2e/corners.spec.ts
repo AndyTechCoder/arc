@@ -158,10 +158,15 @@ test('the header, dock and tab controls share a six-point corner at three differ
   desktop: d,
 }, info) => {
   await d.skip()
+  await d.open(d.url + 'music')
+  await d.ready('Night Train')
+  await d.guest('document.querySelector("audio").play().then(()=>true)')
+  await expect(d.page.locator('.tab-speaker')).toBeVisible()
   const p = d.page
   await p.mouse.move(600, 280)
   const controls = {
     sidebar: '.window-header .sidebar-button',
+    speaker: '.side-row .tab-speaker',
     library: '.library-trigger',
     create: '.plus-btn',
     space: '.space-dots .space-dot',

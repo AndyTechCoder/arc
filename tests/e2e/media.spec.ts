@@ -59,7 +59,16 @@ test('the mini player follows real audio, site track handlers, pause, volume, an
   await audio.click()
   await expect(audio).toHaveAccessibleName('Mute Tab')
   expect((await title.boundingBox())!.x).toBe(x)
-  await expect(audio).toHaveCSS('transition-duration', '0.1s, 0.1s')
+  const transitions = await audio.evaluate((element) =>
+    [null, '::before'].map((part) => {
+      const css = getComputedStyle(element, part)
+      return [css.transitionProperty, css.transitionDuration, css.transitionTimingFunction]
+    }),
+  )
+  expect(transitions).toEqual([
+    ['color', '0.1s', 'ease-out'],
+    ['background-color', '0.1s', 'ease-out'],
+  ])
   await start(d)
   await expect(card).toBeVisible()
   await expect.poll(() => card.boundingBox()).toEqual({ x: 8, y: 557, width: 212, height: 33 })
