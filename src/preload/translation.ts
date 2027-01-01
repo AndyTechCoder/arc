@@ -127,7 +127,7 @@ function translateDocument(job: string, from: string) {
   let disposed = false
 
   function apply({ node, owner, raw, source }: Part, output: string) {
-    if (node.ownerDocument !== owner || !documents.has(owner)) return
+    if (node.ownerDocument !== owner || !documents.has(node)) return
     if (!output || source === output || !node.isConnected || node.data !== raw || !allowed(node)) return
     const result = raw.replace(source, () => output)
     restored.set(node, { owner, raw, applied: result })
@@ -145,8 +145,8 @@ function translateDocument(job: string, from: string) {
       node.data = previous.raw
   }
   function queue(node: Text) {
-    if (!node.length || restored.get(node)?.applied === node.data) return
-    if (node.length <= 20_000 && meaningful(node.data.trim()) && allowed(node)) pending.add(node)
+    if (!node.length || node.length > 20_000 || !allowed(node)) return
+    if (restored.get(node)?.applied !== node.data && meaningful(node.data.trim())) pending.add(node)
   }
   function send(expired = false) {
     if (disposed || inFlight) return
@@ -158,15 +158,10 @@ function translateDocument(job: string, from: string) {
     // offscreen batches short so the next visible lines needn't wait.
     const near = first || pending.reading
     for (const { node, owner } of pending.take()) {
-      if (node.ownerDocument !== owner || !documents.has(owner)) continue
+      if (node.ownerDocument !== owner || !documents.has(node)) continue
+      if (node.length > 20_000 || !node.isConnected || !allowed(node)) continue
       const raw = node.data
-      if (
-        node.length > 20_000 ||
-        !node.isConnected ||
-        !allowed(node) ||
-        restored.get(node)?.applied === raw
-      )
-        continue
+      if (restored.get(node)?.applied === raw) continue
       const source = raw.trim()
       if (!meaningful(source)) continue
       const item = { node, owner, raw, source }

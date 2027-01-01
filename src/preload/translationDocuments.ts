@@ -1,5 +1,4 @@
 import { languageCode } from '../shared/languages'
-import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 
 const protectedText =
   'script,style,noscript,template,code,pre,kbd,samp,svg,math,canvas,textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role=textbox]'
@@ -21,120 +20,206 @@ export function translatable(owner: Document) {
   )
 }
 
-// Elements from an iframe use that frame's constructors.
+type Scope = Document | ShadowRoot
+const ownerOf = (scope: Scope) => (scope.ownerDocument ?? scope) as Document
+
+// Each iframe has its own constructors. Only descend into roots exposed
+// by the page. A text node can sit directly inside a shadow root.
+function host(node: Node | null) {
+  if (node?.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return null
+  const root = node as ShadowRoot
+  return root.mode === 'open' && root.host.shadowRoot === root ? root.host : null
+}
+
+export function textContainer(node: Text) {
+  return node.assignedSlot || node.parentElement || host(node.parentNode)
+}
+
+// Check the original DOM tree and the place the reader sees the text.
+// For example, light DOM can be projected into an editor's slot.
+function excluded(element: Element, restoring = false) {
+  const selector = restoring ? protectedText : skip
+  let start: Element | null = element
+  for (let hop = 0; start && hop < 64; hop++) {
+    if (
+      start.closest(selector) ||
+      (!restoring && (!(start as HTMLElement).translate || (start as HTMLElement).isContentEditable))
+    )
+      return true
+    let current: Element = start
+    while (current.parentElement && !current.assignedSlot) current = current.parentElement
+    if (current.assignedSlot) {
+      start = current.assignedSlot
+    } else if (current.parentNode?.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
+      start = host(current.parentNode)
+      if (!start) return true
+    } else {
+      return !restoring && !start.ownerDocument.body?.contains(start)
+    }
+  }
+  return true
+}
+
 function included(el: Element | null) {
-  if (!el || el.namespaceURI !== 'http://www.w3.org/1999/xhtml') return false
-  const html = el as HTMLElement
-  const owner = html.ownerDocument
   return (
-    owner.designMode !== 'on' &&
-    html.translate &&
-    !html.isContentEditable &&
-    !!owner.body?.contains(el) &&
-    !el.closest(skip)
+    !!el &&
+    el.namespaceURI === 'http://www.w3.org/1999/xhtml' &&
+    el.ownerDocument.designMode !== 'on' &&
+    !excluded(el)
   )
 }
+
 export function allowed(node: Text) {
-  return included(node.parentElement)
+  return included(textContainer(node))
 }
+
 export function editableOrProtected(node: Text) {
-  return node.ownerDocument.designMode === 'on' || !!node.parentElement?.closest(protectedText)
+  const container = textContainer(node)
+  return (
+    node.ownerDocument.designMode === 'on' ||
+    (container ? excluded(container, true) : !!node.parentNode && !node.parentElement)
+  )
 }
 
-function visit(element: Node, callback: (text: Text) => void) {
-  if (element.nodeType === Node.TEXT_NODE) return callback(element as Text)
-  const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-  let node: Node | null
-  while ((node = nodes.nextNode())) callback(node as Text)
-}
 const frames = 'iframe,frame'
-function hasFrame(node: Node) {
-  if (node.nodeType !== Node.ELEMENT_NODE) return false
-  const el = node as Element
-  return el.matches(frames) || !!el.querySelector(frames)
+function visit(root: Node, text: (node: Text) => void, element?: (node: Element) => void) {
+  if (root.nodeType === Node.TEXT_NODE) return text(root as Text)
+  if (element && root.nodeType === Node.ELEMENT_NODE) element(root as Element)
+  const nodes = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | (element ? NodeFilter.SHOW_ELEMENT : 0),
+  )
+  let node: Node | null
+  while ((node = nodes.nextNode())) {
+    if (node.nodeType === Node.TEXT_NODE) text(node as Text)
+    else element?.(node as Element)
+  }
 }
 
-// The guest owns one translation job. Only reachable documents in
-// its source language can add text to that job. Navigation can change
-// the document without adding or removing its embedding element.
+// Track only the hosts discovered while walking article text. Changes to
+// a single paragraph should not require rescanning the entire document.
+// Recheck reachability on removal, frame navigation or a host opt-out.
 export function watchTranslationDocuments(
   from: string,
   queue: (node: Text) => void,
   revert: (node: Text, owner: Document) => void,
   flush: () => void,
 ) {
-  const scopes = new Map<Document, () => void>()
+  const scopes = new Map<Scope, ReturnType<typeof watch>>()
+
   function reconcile() {
-    const next = new Set([document])
-    for (const doc of sameOriginDocuments()) {
-      if (doc === document) continue
-      const host = doc.defaultView?.frameElement
-      if (!host || !next.has(host.ownerDocument) || !included(host) || !translatable(doc)) continue
-      const declared = declaredLanguage(doc)
-      if (!declared || declared === from) next.add(doc)
-    }
-    for (const [doc, stop] of scopes) {
-      if (!next.has(doc)) {
-        stop()
-        scopes.delete(doc)
+    const next = new Set<Scope>([document])
+    let documents = 1
+    let roots = 0
+    for (const scope of next) {
+      let watching = scopes.get(scope)
+      // An existing component can move between documents. End the
+      // previous observer before wiring it to its new owner.
+      if (watching && watching.owner !== ownerOf(scope)) {
+        watching.stop()
+        watching = undefined
+      }
+      if (!watching) {
+        watching = watch(scope)
+        scopes.set(scope, watching)
+      }
+      for (const el of watching.hosts) {
+        const shadow = el.shadowRoot
+        if (shadow ? roots >= 512 : documents >= 64) continue
+        if (el.getRootNode() !== scope || !included(el)) continue
+        if (shadow) {
+          next.add(shadow)
+          roots++
+        } else {
+          // contentDocument is null for inaccessible documents.
+          const child = (el as HTMLIFrameElement).contentDocument
+          if (!child || !translatable(child)) continue
+          const declared = declaredLanguage(child)
+          if (declared && declared !== from) continue
+          next.add(child)
+          documents++
+        }
       }
     }
-    for (const doc of next) if (!scopes.has(doc)) scopes.set(doc, watch(doc))
+    for (const [scope, watching] of scopes) {
+      if (!next.has(scope)) {
+        watching.stop()
+        scopes.delete(scope)
+      }
+    }
   }
-  function watch(owner: Document) {
+
+  function watch(scope: Scope) {
+    const owner = ownerOf(scope)
+    const body = () => (scope === owner ? owner.body : scope)
+    const hosts = new Set<Element>()
     const restore = (text: Text) => revert(text, owner)
+    let check = false
+    function add(el: Element) {
+      if (!el.shadowRoot && !el.matches(frames)) return
+      check = true
+      hosts.add(el)
+    }
+    function remove(el: Element) {
+      if (hosts.delete(el)) check = true
+    }
     function loaded(event: Event) {
       if (!(event.target as Element | null)?.matches?.(frames)) return
       reconcile()
       flush()
     }
     const monitor = new MutationObserver((changes) => {
-      const body = owner.body
-      let check = false
+      const root = body()
+      check = false
       for (const c of changes) {
         if (c.type === 'characterData') {
           if (c.target.nodeType === Node.TEXT_NODE) queue(c.target as Text)
         } else if (c.type === 'attributes') {
           const element = c.target as Element
-          check ||=
-            element === owner.documentElement || element.localName === 'meta' || hasFrame(element)
-          if (!body) continue
-          if (included(element)) visit(element, queue)
-          else if (element.contains(body) && included(body)) visit(body, queue)
+          check ||= !!hosts.size || element === owner.documentElement || element.localName === 'meta'
+          if (!root) continue
+          if (included(element)) visit(element, queue, add)
+          else if (element.contains(root)) visit(root, queue, add)
         } else {
           for (const child of c.removedNodes) {
-            check ||= hasFrame(child) || (child as Element).localName === 'meta'
-            if (!body?.contains(child)) visit(child, restore)
+            check ||= (child as Element).localName === 'meta'
+            if (!root?.contains(child)) visit(child, restore, remove)
           }
           for (const child of c.addedNodes) {
-            check ||= hasFrame(child) || (child as Element).localName === 'meta'
-            if (body?.contains(child)) visit(child, queue)
-            else if (body && child.contains(body)) visit(body, queue)
+            check ||= (child as Element).localName === 'meta'
+            if (root?.contains(child)) visit(child, queue, add)
+            else if (root && child.contains(root)) visit(root, queue, add)
           }
         }
       }
       if (check) reconcile()
       flush()
     })
-    if (owner.body) visit(owner.body, queue)
-    monitor.observe(owner, {
+    const initial = body()
+    if (initial) visit(initial, queue, add)
+    monitor.observe(scope, {
       subtree: true,
       characterData: true,
       childList: true,
       attributeFilter: ['hidden', 'aria-hidden', 'translate', 'lang', 'content', 'name', 'http-equiv'],
     })
-    owner.addEventListener('load', loaded, true)
-    return () => {
-      monitor.disconnect()
-      owner.removeEventListener('load', loaded, true)
-      if (owner.body) visit(owner.body, restore)
+    scope.addEventListener('load', loaded, true)
+    return {
+      owner,
+      hosts,
+      stop() {
+        monitor.disconnect()
+        scope.removeEventListener('load', loaded, true)
+        const root = body()
+        if (root) visit(root, restore)
+      },
     }
   }
   reconcile()
   return {
-    has: (doc: Document) => scopes.has(doc),
+    has: (node: Text) => scopes.has(node.getRootNode() as Scope),
     stop: () => {
-      for (const stop of scopes.values()) stop()
+      for (const watching of scopes.values()) watching.stop()
       scopes.clear()
     },
   }

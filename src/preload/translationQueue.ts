@@ -1,3 +1,5 @@
+import { textContainer } from './translationDocuments'
+
 // Observe only parents with untranslated text. IntersectionObserver accounts
 // for clipping in same-origin frames and nested scrollers without forcing
 // layout in the site's scroll handlers. Preserve FIFO order off screen.
@@ -54,7 +56,7 @@ export function translationQueue() {
       return !!start
     },
     add(node: Text) {
-      const parent = node.parentElement
+      const parent = textContainer(node)
       const previous = pending.get(node)
       if (!parent || (previous?.parent === parent && previous.owner === node.ownerDocument)) return
       if (previous) drop(node, previous.owner)
