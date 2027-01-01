@@ -124,9 +124,14 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     if (moving || sliding) queue()
     const scaled =
       Math.abs(rect.width - view.clientWidth) > 1 || Math.abs(rect.height - view.clientHeight) > 1
+    // A built-in split lives in the same native view as the browser UI.
+    // The old site's view remains visible, but it must stop taking keys.
     const chrome =
       visible &&
       !!(
+        (frame.classList.contains('split') &&
+          !state.peek &&
+          frame.parentElement?.querySelector('.page-frame.split.active.visible[data-internal]')) ||
         state.find ||
         state.sheet ||
         state.sidebarRing ||

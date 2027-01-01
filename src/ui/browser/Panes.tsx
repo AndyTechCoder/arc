@@ -83,6 +83,7 @@ function Frame({
   // Even above a split or a developer page, avoid a second URL field.
   const toolbar = !little && !easelPeek && (showToolbar || (!peek && (dev || split))) && !fullscreen
   const showing = visible && (!fullscreen || fullscreen === page.id)
+  const internal = !documentURL(page.url)
   const className = [
     'page-frame',
     showing ? 'visible' : 'sleep',
@@ -92,26 +93,34 @@ function Frame({
     dev ? 'dev' : '',
     elsewhere ? 'inactive-page' : '',
   ].join(' ')
-  function activate(e: PointerEvent<HTMLElement>) {
-    if (!split || elsewhere) return
-    update((s) => {
-      const tab = current(s).tab
-      if (tab) changeActivePage(s, tab, page.id)
-    })
-    beginPaneDrag(e, page.id)
+  function activate(e?: PointerEvent<HTMLElement>) {
+    if (!split || !showing || elsewhere) return
+    if (!active)
+      update((s) => {
+        const tab = current(s).tab
+        if (tab) changeActivePage(s, tab, page.id)
+      })
+    if (e) beginPaneDrag(e, page.id)
   }
   return (
     <section
       aria-hidden={!showing}
       data-page={page.id}
+      data-internal={internal || undefined}
+      tabIndex={internal && split ? -1 : undefined}
       data-sharing={sharing || undefined}
       className={className}
       style={style}
       onPointerDownCapture={activate}
+      onFocusCapture={(e) => {
+        // Keyboard navigation between panes changes the target of page
+        // commands too. Dialogs in portals can belong to the whole window.
+        if (e.currentTarget.contains(e.target)) activate()
+      }}
     >
       {toolbar &&
         (peek ? <PeekToolbar page={page} /> : <PageToolbar page={page} dev={dev} split={split} />)}
-      {documentURL(page.url) ? (
+      {!internal ? (
         <WebPage id={page.id} visible={showing} />
       ) : (
         <InternalPage page={page} visible={showing} />

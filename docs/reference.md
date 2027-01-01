@@ -5724,3 +5724,9 @@ Credits, Acknowledgements, Version and Arc URLs use the same local [document vie
 Moving focus to a license control or link inside a built-in document now activates its pane. These events stay inside the frame, so [the viewer](../src/ui/webui/Notices.tsx) listens in the document itself. A click in the other document transfers control back.
 
 The [two-document check](../tests/e2e/credits.spec.ts) leaves a selection on Acknowledgements and focuses a disclosure on Credits. The application previously still had Acknowledgements selected. The check verifies that Print reaches only Credits, Find opens there with the right heading and returning to the other pane dismisses Find.
+
+### 0.225.0 · Keyboard focus between live pages and built-in panes
+
+In a split, moving to a Settings control with the keyboard now changes the page that receives Find. Switching in the other direction with **Switch to next Split View** previously changed the active border but could leave a site’s text field taking keys. A live site and a built-in page occupy separate native views. When the built-in pane takes over, keyboard focus goes to the browser’s view without hiding the site, reloading it or replacing the selection.
+
+The [split checks](../tests/e2e/webToolbar.spec.ts) scroll a site, move to the Settings toolbar, search each side and type into both. They verify the native keyboard target and the text on each side, including replacing just the selected letters on return. A [pair of built-in documents](../tests/e2e/credits.spec.ts) also checks switching by command in each direction.
