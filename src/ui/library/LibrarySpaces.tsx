@@ -198,7 +198,7 @@ const Card = memo(function Card({ space, near }: { space: Space; near: boolean }
   const colors = themeValues(
     theme,
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
-    { systemDark: s.systemDark, preview: true },
+    { systemDark: s.systemDark, surface: 'preview' },
   )
   return (
     <section

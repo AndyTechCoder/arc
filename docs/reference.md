@@ -5748,3 +5748,9 @@ The Library keeps one position for each Space, with the original 240 pt width an
 A Space card keeps the tab under the pointer, its parent folders and the rows near the visible area. Tab and Shift-Tab can reach the first and last tab, including after scrolling with the keyboard focus elsewhere. An empty open folder still has a 22 pt drop target. A drop in the 5 pt gap between tabs now looks up the following tab’s position in the entire folder.
 
 The [Library checks](../tests/e2e/libraryRows.spec.ts) compare five positions against the fully rendered list. In a 2,000-tab Space with two nested folders, the content height stayed at 82,092 pt and 28 rows remained mounted at the bottom. The local first-frame measurement went from 715 ms to 81–175 ms across runs. These are Linux observations. The tests verify layout and saved order independently of timing.
+
+### 0.229.0 · Dragging the color dots in a detached palette
+
+The detached editor uses the Space’s tint and palette over its own glass. It no longer generates images for the window, sidebar and page underneath. The owner window still renders those materials, and the card uses the same opaque gradient.
+
+During a 32-step drag in a three-color Space the median time from pointer movement to the palette’s style update dropped from 15–20 ms to 4–6 ms in local Linux measurements. This measures the editor’s response through the DOM update, excluding the compositor and the owner’s subsequent paint. The [palette test](../tests/e2e/themePanel.spec.ts) checks that the editor and card agree through Undo and Redo and that the edit is saved on dismissal.

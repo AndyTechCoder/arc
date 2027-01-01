@@ -20,7 +20,7 @@ export function SpaceSwatch({ space, theme, className, size = 14, appearance }: 
   const dark = mode === 'auto' ? systemDark : mode === 'dark'
   const { style } = themeValues(theme, dark, {
     systemDark: !isMac() && appearance ? dark : systemDark,
-    preview: true,
+    surface: 'preview',
   })
   return (
     <span className={'space-preview ' + className} style={style as CSSProperties} aria-hidden>

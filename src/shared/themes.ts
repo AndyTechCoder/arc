@@ -270,7 +270,7 @@ export function themeStops(source: Theme, isDark: boolean) {
 export function themeValues(
   source: Theme,
   isDark: boolean,
-  env: Environment & { preview?: boolean } = {},
+  env: Environment & { surface?: 'window' | 'preview' | 'picker' } = {},
 ) {
   const { dark, theme, empty, raw } = themeStops(source, isDark)
   const precision = raw.map((hex, i) => matchingRGB(hex, theme.extended?.[i]))
@@ -341,13 +341,16 @@ export function themeValues(
       })
     return gradient(ink, theme.angle)
   }
-  const paper = fill(base, 127.5, 1, painted)
+  // The detached picker paints a tinted sheet over transparent glass.
+  // Its controls need the palette, but none of the four window images.
+  const windowFills = !env.surface || env.surface === 'window'
+  const paper = env.surface === 'picker' ? 'none' : fill(base, 127.5, 1, painted)
   // A hidden sidebar floats above the page, independent of the desktop
   // material. Keep the opaque appearance for empty and inactive windows.
   const darkPanel = dark && !preset && !empty && (raw.length === 1 || lightInk)
   // A Space preview uses only the opaque gradient. Generating the other
   // three backdrops can mean encoding three more images per card.
-  const floatingPaper = env.preview
+  const floatingPaper = !windowFills
     ? 'var(--gradient)'
     : darkPanel
       ? fill(flat(env.focused === false ? 30 : 37), 0)
@@ -355,7 +358,7 @@ export function themeValues(
   // Fitted over the blue page and red banner in the Arc #2276 capture.
   // At full intensity a neutral swatch admits 13% of the blurred page.
   const liveAlpha = darkPanel && env.focused !== false ? 1 - (1 - alpha) * 0.5 : 1
-  const livePanel = !env.preview && liveAlpha !== 1 ? fill(flat(16), 0, liveAlpha) : floatingPaper
+  const livePanel = windowFills && liveAlpha !== 1 ? fill(flat(16), 0, liveAlpha) : floatingPaper
   const tones =
     theme.palette ?? (empty ? primaryPalette() : primaryPalette(theme.colors[0], precision[0]))
   const hover = (dark: boolean) => {
@@ -393,7 +396,7 @@ export function themeValues(
       '--floating-gradient': floatingPaper,
       '--floating-page': livePanel,
       '--floating-opacity': liveAlpha,
-      '--window-fill': env.preview ? 'var(--gradient)' : preset ? paper : fill(base, 0, opacity),
+      '--window-fill': !windowFills ? 'var(--gradient)' : preset ? paper : fill(base, 0, opacity),
       '--window-opacity': opacity,
       '--empty-veil': Math.round(veil * 1000) / 1000,
       '--base': painted[0],

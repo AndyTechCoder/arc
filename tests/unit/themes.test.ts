@@ -144,7 +144,9 @@ test('Space materials share the three dots but keep their own opacity, direction
   }
   const styles = themeValues(theme, true).style
   const fill = styles['--gradient']
-  const preview = themeValues(theme, true, { preview: true }).style
+  const preview = themeValues(theme, true, { surface: 'preview' }).style
+  const picker = themeValues(theme, true, { surface: 'picker' }).style
+  assert.deepEqual(picker, { ...preview, '--gradient': 'none' })
   const windows = ['--window-fill', '--floating-gradient', '--floating-page']
   for (const [name, value] of Object.entries(styles)) {
     assert.equal(

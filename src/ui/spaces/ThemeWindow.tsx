@@ -21,7 +21,7 @@ function Palette({ model, closing }: { model: ThemePanelModel; closing: boolean 
   const [page, turn] = useState(model.page)
   const [leaving, finish] = useState(false)
   const dark = appearance === 'auto' ? model.systemDark : appearance === 'dark'
-  const colors = themeValues(theme, dark, { systemDark: model.systemDark })
+  const colors = themeValues(theme, dark, { systemDark: model.systemDark, surface: 'picker' })
   useLayoutEffect(() => {
     send({ kind: 'ready' })
   }, [])
