@@ -392,6 +392,8 @@
   color: var(--site-title);
 }
 .site-tools .icon-btn {
+  --step: calc(0.8 / 48);
+  transition: none;
   color: #323232;
   background: linear-gradient(#fefefe, #f6f6f7);
   box-shadow:
@@ -411,11 +413,12 @@
   outline-width: 3px;
   outline-offset: 0;
 }
-.site-tools .icon-btn:hover {
-  filter: brightness(0.96);
+/* The four raised buttons change size on entry, keeping their gradient. */
+.site-tools .icon-btn:enabled:hover {
+  transform: scale(calc(1 + var(--step)));
 }
-.dark .site-tools .icon-btn:hover {
-  filter: brightness(1.1);
+.site-tools .icon-btn:enabled:active {
+  transform: scale(calc(1 - var(--step)));
 }
 .site-grid .icon-btn:hover {
   background: var(--site-tile);
