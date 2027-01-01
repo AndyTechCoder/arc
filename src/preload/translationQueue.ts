@@ -72,6 +72,7 @@ export function translationQueue() {
       pending.set(node, { parent, owner: node.ownerDocument })
     },
     drop,
+    has: (node: Text) => pending.has(node),
     begin(send: () => void) {
       if (
         document.hidden ||

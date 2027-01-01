@@ -123,6 +123,7 @@ export type TranslationBatch = {
   document: string
   job: string
   lines: string[]
+  inline?: number[]
   initial: boolean
   more: boolean
 }

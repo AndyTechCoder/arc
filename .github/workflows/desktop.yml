@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check language detection and local translation in delayed Mac articles
+      - name: Check link and emphasis alignment and changing translation permissions on the Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/tsx tests/stress/languageModels.ts "$RUNNER_TEMP/arc-translation-files" && ARC_TEST_MODELS="$RUNNER_TEMP/arc-translation-files" /usr/bin/caffeinate -d node_modules/.bin/playwright test translation.spec.ts edgeMotion.spec.ts -g 'arrives entirely|late article text|component inside an embedded|follows open components|follows nested same-origin articles|translation follows a jump|an offline German article|clicking the exposed Mac border' --retries=0 --output=test-detail
+          node_modules/.bin/tsx tests/stress/languageModels.ts "$RUNNER_TEMP/arc-translation-files" && ARC_TEST_MODELS="$RUNNER_TEMP/arc-translation-files" /usr/bin/caffeinate -d node_modules/.bin/playwright test translation.spec.ts -g 'reads through emphasis|late sentence result|honors opt-outs|real local language pack translates|component inside an embedded|translation follows a jump|an offline German article|arrives entirely' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
