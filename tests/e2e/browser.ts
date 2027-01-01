@@ -50,7 +50,11 @@ export class Desktop {
     private readonly firstLaunchDefaults = false,
     private readonly boostWindow = false,
   ) {}
-  async launch(entry = '.', notificationBus?: string, scrollers?: 'Always' | 'WhenScrolling', titleZoom = false) {
+  async launch(
+    entry = '.',
+    notificationBus?: string,
+    { scrollers, titleZoom }: { scrollers?: 'Always' | 'WhenScrolling'; titleZoom?: boolean } = {},
+  ) {
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
       chromiumSandbox: true,
@@ -59,8 +63,8 @@ export class Desktop {
         // Starting Chromium at 2× also scales its layout rounding. A late
         // device-metrics override alone can retain a one-point paint grid.
         ...(process.env.ARC_TEST_RETINA === '1' ? ['--force-device-scale-factor=2'] : []),
-        ...(titleZoom && process.platform === 'darwin' ? ['-AppleActionOnDoubleClick', 'Maximize'] : []),
         ...(scrollers && process.platform === 'darwin' ? ['-AppleShowScrollBars', scrollers] : []),
+        ...(titleZoom && process.platform === 'darwin' ? ['-AppleActionOnDoubleClick', 'Maximize'] : []),
         ...(this.mapSecureFixture
           ? [
               '--host-resolver-rules=MAP timetable.test 127.0.0.1, MAP openwrt 127.0.0.1, MAP xn--bcher-kva 127.0.0.1',
@@ -338,6 +342,7 @@ export class Desktop {
     const p = this.page
     const divider = p.getByRole('separator', { name: 'Resize Sidebar' })
     // Wait for the settled hit area if a keyboard shortcut just revealed it.
+    await expect(p.locator('.app')).not.toHaveClass(/sidebar-toggling/)
     await divider.hover()
     const box = (await divider.boundingBox())!
     await p.mouse.down()

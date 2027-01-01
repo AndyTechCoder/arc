@@ -16,6 +16,14 @@ test('sidebar movement respects speed, the default notch and the hide threshold'
   assert.equal(sidebarDrag(200, 20, 4, 1000, false).width, 220)
 })
 
+test('a restored width stays separate from a clipped or moving divider', () => {
+  assert.deepEqual(sidebarDrag(500, -30, -40, 804), { hidden: false, width: 372 })
+  assert.deepEqual(sidebarDrag(500, -1, 0, 804, false), { hidden: false, width: 401 })
+  assert.deepEqual(sidebarDrag(500, -322, -540, 804), { hidden: true, width: 500 })
+  assert.deepEqual(sidebarDrag(228, -28, -590, 1024, false, 70), { hidden: true, width: 228 })
+  assert.deepEqual(sidebarDrag(228, 50, 322, 1024, false, 151.7), { hidden: false, width: 202 })
+})
+
 test('music playback decorations are limited to music sites', () => {
   assert.equal(musicSite('open.spotify.com'), true)
   assert.equal(musicSite('music.youtube.com'), true)

@@ -175,13 +175,14 @@ static napi_value setFrontIndex(napi_env env, napi_callback_info info) {
   return sendSample(env, sample);
 }
 // A nil hit in Chromium's BridgedContentView delegates window dragging and
-// double clicks to AppKit. This probe does not change the runner's desktop.
-static napi_value titleHit(napi_env env, napi_callback_info info) {
+// double clicks to the title bar. Only exercise visible, local test windows.
+static napi_value titlePoint(napi_env env, napi_callback_info info, BOOL click) {
   napi_value args[2], result;
   size_t count = 2;
   double x, y;
-  NSView *view = NSApp.keyWindow.contentView;
-  if (!view || !NSThread.isMainThread ||
+  NSWindow *win = NSThread.isMainThread ? NSApp.keyWindow : nil;
+  NSView *view = win.contentView;
+  if (!view || !win.isVisible ||
       napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
       napi_get_value_double(env, args[0], &x) != napi_ok ||
       napi_get_value_double(env, args[1], &y) != napi_ok) {
@@ -190,8 +191,36 @@ static napi_value titleHit(napi_env env, napi_callback_info info) {
   }
   NSPoint local = NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y);
   NSPoint point = [view convertPoint:local toView:view.superview];
-  napi_get_boolean(env, NSPointInRect(local, view.bounds) && [view hitTest:point] == nil, &result);
+  BOOL ready = NSPointInRect(local, view.bounds) && [view hitTest:point] == nil;
+  if (click) {
+    // The test selects Zoom only in this process's launch arguments.
+    NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+    ready = ready && !win.attachedSheet && [action isEqualToString:@"Maximize"];
+    if (ready) {
+      // AppKit tracks the press in the native title bar. The extended
+      // drag area below it also needs the release with clickCount == 2.
+      NSPoint where = [view convertPoint:local toView:nil];
+      NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+      for (NSInteger i = 0; i < 4; ++i) {
+        BOOL up = i % 2;
+        NSEvent *event = [NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+            location:where modifierFlags:0 timestamp:now - (3 - i) * 0.024
+            windowNumber:win.windowNumber context:nil eventNumber:i + 1
+            clickCount:i / 2 + 1 pressure:up ? 0 : 1];
+        [NSApp postEvent:event atStart:NO];
+      }
+    }
+  }
+  napi_get_boolean(env, ready, &result);
   return result;
+}
+
+static napi_value titleHit(napi_env env, napi_callback_info info) {
+  return titlePoint(env, info, NO);
+}
+
+static napi_value titleDoubleClick(napi_env env, napi_callback_info info) {
+  return titlePoint(env, info, YES);
 }
 
 // Drive the real panel on AppKit turns. In particular, never call cancel:
@@ -338,46 +367,6 @@ static napi_value closeInspector(napi_env env, napi_callback_info info) {
       button.enabled && !button.hidden && button.alphaValue > 0;
   if (ready) [button performClick:nil];
   napi_get_boolean(env, ready, &result);
-  return result;
-}
-
-// Chromium 156 handles a custom title region on the second mouse-up.
-// Restrict this probe to the fixture's frontmost window and never post
-// input to the user's desktop.
-static napi_value titleRelease(napi_env env, napi_callback_info info) {
-  napi_value args[2], result;
-  size_t count = 2;
-  double x, y;
-  NSWindow *win = NSApp.keyWindow;
-  NSView *view = win.contentView;
-  if (!view || !win.isVisible || !NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
-      napi_get_value_double(env, args[0], &x) != napi_ok ||
-      napi_get_value_double(env, args[1], &y) != napi_ok) {
-    napi_get_undefined(env, &result);
-    return result;
-  }
-  NSPoint local = NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y);
-  NSPoint point = [view convertPoint:local toView:nil];
-  NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
-  BOOL title = NSPointInRect(local, view.bounds) && [view hitTest:[view convertPoint:local toView:view.superview]] == nil;
-  BOOL layout = NSPointInRect(point, win.contentLayoutRect);
-  NSRect before = win.frame;
-  if (title && [action isEqualToString:@"Maximize"]) {
-    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
-    for (NSInteger i = 0; i < 4; ++i) {
-      NSEvent *event = [NSEvent mouseEventWithType:i%2 ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
-          location:point modifierFlags:0 timestamp:now - (3 - i)*0.024
-          windowNumber:win.windowNumber context:nil eventNumber:i+1 clickCount:i/2+1 pressure:i%2 ? 0 : 1];
-      [NSApp postEvent:event atStart:NO];
-    }
-  }
-  NSDictionary *details = @{@"title":@(title),@"layout":@(layout),@"area":NSStringFromRect(win.contentLayoutRect),
-      @"action":action ?: @"unset",@"before":NSStringFromRect(before),@"after":NSStringFromRect(win.frame),
-      @"zoomed":@(win.isZoomed),@"resizable":@((win.styleMask & NSWindowStyleMaskResizable)!=0),
-      @"screen":NSStringFromRect(win.screen.visibleFrame)};
-  NSData *data = [NSJSONSerialization dataWithJSONObject:details options:0 error:nil];
-  napi_create_string_utf8(env, (const char *)data.bytes, data.length, &result);
   return result;
 }
 
@@ -1399,8 +1388,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "closeInspector", fn);
   napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);
   napi_set_named_property(env, exports, "titleHit", fn);
-  napi_create_function(env, "titleRelease", NAPI_AUTO_LENGTH, titleRelease, NULL, &fn);
-  napi_set_named_property(env, exports, "titleRelease", fn);
+  napi_create_function(env, "titleDoubleClick", NAPI_AUTO_LENGTH, titleDoubleClick, NULL, &fn);
+  napi_set_named_property(env, exports, "titleDoubleClick", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);
   napi_set_named_property(env, exports, "editorClick", fn);
   napi_create_function(env, "commandFive", NAPI_AUTO_LENGTH, commandFive, NULL, &fn);

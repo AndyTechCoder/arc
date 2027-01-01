@@ -989,3 +989,42 @@ test('Dock activation ignores an accepted Settings close while a canceled close 
     await main.dispose()
   }
 })
+
+test('a sidebar capped by the window follows the visible divider and keeps its wider size on hide', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const win = await d.app.browserWindow(p)
+  const handle = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const width = async (target: number) => {
+    await win.evaluate((w, n) => w.setContentSize(n, 640), target)
+    await expect.poll(() => p.evaluate(() => innerWidth)).toBe(target)
+  }
+  await handle.hover()
+  await p.mouse.down()
+  await p.mouse.move(503, 326, { steps: 6 })
+  await p.mouse.up()
+  await expect(handle).toHaveAttribute('aria-valuenow', '500')
+  await width(804)
+  await expect(handle).toHaveAttribute('aria-valuenow', '402')
+  await d.dragSidebarClosed()
+  await width(1024)
+  await p.keyboard.press(mod + '+s')
+  await expect(handle).toHaveAttribute('aria-valuenow', '500')
+  await width(804)
+  await handle.hover()
+  const box = (await handle.boundingBox())!
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width / 2 - 30, box.y + box.height / 2, { steps: 4 })
+  await p.mouse.up()
+  await expect(handle).toHaveAttribute('aria-valuenow', '372')
+  await handle.focus()
+  await p.keyboard.press('Shift+ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '362')
+  await width(690)
+  await expect(handle).toHaveAttribute('aria-valuenow', '345')
+  await p.keyboard.press('ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '344')
+  await win.dispose()
+})

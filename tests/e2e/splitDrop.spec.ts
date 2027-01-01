@@ -374,7 +374,7 @@ async function narrowRows(d: Desktop, overflow = false) {
   if (overflow) dest.sleeping = true
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
-  await d.launch('.', undefined, 'WhenScrolling')
+  await d.launch('.', undefined, { scrollers: 'WhenScrolling' })
   await d.ready('Hotel de Russie')
   const p = d.page
   await p.emulateMedia({ reducedMotion: overflow ? 'no-preference' : 'reduce' })
