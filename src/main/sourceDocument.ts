@@ -10,7 +10,7 @@ import { addressIntent } from './navigationKinds'
 const requests = new WeakMap<WebContents, Set<string>>()
 const prefix = 'view-source:'
 
-export function loadDocument(guest: WebContents, url: string, transition?: VisitKind) {
+export function loadDocument(guest: WebContents, url: string, transition?: VisitKind, recheck = false) {
   const source = sourceURL(url)
   if (source) {
     const addresses = requests.get(guest) ?? new Set<string>()
@@ -18,7 +18,7 @@ export function loadDocument(guest: WebContents, url: string, transition?: Visit
     requests.set(guest, addresses)
   }
   const cancel = addressIntent(guest, url, transition)
-  const request = guest.loadURL(url)
+  const request = guest.loadURL(url, recheck ? { extraHeaders: 'Cache-Control: max-age=0\n' } : {})
   return cancel ? request.finally(cancel) : request
 }
 

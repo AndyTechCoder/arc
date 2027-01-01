@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 
 const title = 'A postcard from Rome'
 const visit = async (d: Desktop, path: string, name: string) => {
@@ -322,4 +322,158 @@ test('saving page state at the same address skips full history reads until the t
   await step(d, 'Back', title)
   await at(d, 544)
   expect(await d.guest('history.state')).toBeNull()
+})
+
+// A fresh cache entry must survive a restart and remain usable for Back
+// and Forward. Record checks from the browser, including an unchanged
+// article where Chromium should be able to reuse its original response.
+async function readingServer(cache = 'private, max-age=86400') {
+  const requests: { path: string; cache: string | undefined; validator: string | undefined }[] = []
+  let edition = 'First edition'
+  const server = createServer((req, res) => {
+    const path = req.url ?? ''
+    if (!['/start', '/article', '/later'].includes(path)) return res.writeHead(404).end()
+    const title = path === '/article' ? edition : path === '/start' ? 'Introduction' : 'Afterword'
+    const tag = '"' + title.replace(/ /g, '') + '"'
+    const validator = req.headers['if-none-match']
+    requests.push({ path, cache: req.headers['cache-control'], validator })
+    const headers = { 'Cache-Control': cache, ETag: tag }
+    if (validator === tag) return res.writeHead(304, headers).end()
+    res.writeHead(200, { ...headers, 'Content-Type': 'text/html' })
+    res.end(
+      '<title>' +
+        title +
+        '</title><link rel="icon" href="data:,"><body style="height:3000px"><input value="Testing"><h1>' +
+        title +
+        '</h1>',
+    )
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return {
+    requests,
+    address: 'http://127.0.0.1:' + (server.address() as AddressInfo).port,
+    update() {
+      edition = 'Second edition'
+    },
+    close() {
+      server.close()
+      server.closeAllConnections()
+    },
+  }
+}
+
+test('a relaunched middle page checks for updates without discarding Back, Forward or its scroll offset', async ({
+  desktop: d,
+}) => {
+  const site = await readingServer()
+  const paths = () => site.requests.map((r) => r.path)
+  try {
+    await d.skip()
+    await d.open(site.address + '/start')
+    await d.ready('Introduction')
+    await visit(d, '/article', 'First edition')
+    await scroll(d, 482)
+    await visit(d, '/later', 'Afterword')
+    await step(d, 'Back', 'First edition')
+    await expect.poll(() => d.guest('scrollY')).toBe(482)
+    expect(paths()).toEqual(['/start', '/article', '/later'])
+    await d.shutdown()
+    site.update()
+    await d.launch()
+    await d.ready('Second edition')
+    await at(d, 482)
+    expect(paths()).toEqual(['/start', '/article', '/later', '/article'])
+    expect(site.requests.at(-1)).toMatchObject({ validator: '"Firstedition"', cache: 'max-age=0' })
+    await step(d, 'Back', 'Introduction')
+    await step(d, 'Forward', 'Second edition')
+    await step(d, 'Forward', 'Afterword')
+    await step(d, 'Back', 'Second edition')
+    await at(d, 482)
+    expect(paths()).toEqual(['/start', '/article', '/later', '/article'])
+  } finally {
+    site.close()
+  }
+})
+
+test('a pinned page with no Back entries is current after closing and reopening the pin', async ({
+  desktop: d,
+}) => {
+  const site = await readingServer()
+  try {
+    await d.skip()
+    await d.open(site.address + '/article')
+    await d.ready('First edition')
+    await d.guestKey('d', [primary])
+    const pin = d.page.locator('.pinned .side-row').filter({ hasText: 'First edition' })
+    await expect(pin).toHaveClass(/current/)
+    await d.guestKey('w', [primary])
+    await expect(pin).not.toHaveClass(/current/)
+    expect(site.requests).toHaveLength(1)
+    site.update()
+    await pin.click()
+    await d.ready('Second edition')
+    expect(site.requests).toHaveLength(2)
+    // An unchanged copy returns 304. Chromium must keep the actual page.
+    await d.restart()
+    await d.ready('Second edition')
+    expect(site.requests.map((r) => r.validator)).toEqual([
+      undefined,
+      '"Firstedition"',
+      '"Secondedition"',
+    ])
+    expect(await d.guest('document.querySelector("h1").textContent')).toBe('Second edition')
+  } finally {
+    site.close()
+  }
+})
+
+test('an uncached restore sends the selected request once and never loads either neighbor', async ({
+  desktop: d,
+}) => {
+  const site = await readingServer('no-store')
+  try {
+    await d.skip()
+    await d.open(site.address + '/start')
+    await d.ready('Introduction')
+    await visit(d, '/article', 'First edition')
+    await visit(d, '/later', 'Afterword')
+    await step(d, 'Back', 'First edition')
+    await d.shutdown()
+    site.requests.length = 0
+    await d.launch()
+    await d.ready('First edition')
+    expect(site.requests.map((r) => r.path)).toEqual(['/article'])
+    expect(await d.guest('history.length')).toBe(3)
+  } finally {
+    site.close()
+  }
+})
+
+test('a saved one-page Today tab loads current content when selected after restart', async ({
+  desktop: d,
+}) => {
+  const site = await readingServer()
+  try {
+    await d.skip()
+    await d.open(site.address + '/article')
+    await d.ready('First edition')
+    await d.open(site.address + '/start')
+    await d.ready('Introduction')
+    site.update()
+    await d.restart()
+    await d.ready('Introduction')
+    const article = () => site.requests.filter((r) => r.path === '/article')
+    expect(article()).toHaveLength(1)
+    await d.page.locator('.today .side-row').filter({ hasText: 'First edition' }).click()
+    await d.ready('Second edition')
+    expect(article().map((r) => r.cache)).toEqual([undefined, 'max-age=0'])
+    // The same address reached as a normal link can still use the cache.
+    await d.page.locator('.today .side-row').filter({ hasText: 'Introduction' }).click()
+    await d.ready('Introduction')
+    await visit(d, '/article', 'Second edition')
+    expect(article()).toHaveLength(2)
+  } finally {
+    site.close()
+  }
 })

@@ -336,6 +336,8 @@ Under **More Settings → Performance**, choose a Memory Saver level. Moderate w
 
 Turn on **Inactive tabs appearance** to mark unloaded tabs with a dotted ring. To decide when to pause a busy tab, turn on **Performance issue alerts** and turn off **Pause busy background tabs**. Choose **Review** when an alert appears. Selecting a paused tab resumes it.
 
+Reopening a saved tab or a closed pin checks for a newer copy of the page. Other saved tabs wait until you visit them. Back and Forward keep their own reading positions. A restored page can require another sign-in. Unsubmitted form contents are kept out of the saved navigation history.
+
 In **More Settings → Performance → Always keep these sites active**, choose **Add** to keep an open site running or enter a rule manually. Use `example.com` for a domain and its subdomains, `.example.com` for one host or `https://.example.com/desk` for a path on that host. These exceptions apply to Memory Saver in the current Profile. Auto-Archive has its own timer.
 
 Open **More Settings → Performance → Speed** to [prepare HTTPS connections](docs/privacy.md#preloading-connections) as you hover. Standard stays within a site. Extended can connect directly to other sites, which can see your IP address before you click. Both leave the page request until you open the link. Preloading starts off in each Profile.
