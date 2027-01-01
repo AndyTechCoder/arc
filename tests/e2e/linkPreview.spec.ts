@@ -498,9 +498,7 @@ test('links stay visible when the other split changes address or opens a documen
 })
 
 for (const target of ['frame', 'frame in a component', 'link in a component']) {
-  test(`the preview over a ${target} survives removal of an unrelated frame`, async ({
-    desktop: d,
-  }) => {
+  test(`the preview over a ${target} survives removal of an unrelated frame`, async ({ desktop: d }) => {
     await d.skip()
     await d.open()
     await d.ready('Hotel de Russie')
@@ -545,3 +543,57 @@ for (const target of ['frame', 'frame in a component', 'link in a component']) {
     await expect(pill).toHaveCount(0)
   })
 }
+
+test('a changing link cannot leave a preview for a destination no longer under the pointer', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(
+    `document.body.insertAdjacentHTML('beforeend','<section id="test-links" style="position:fixed;left:100px;top:80px;z-index:100"><a id="first" style="display:block;width:220px;height:60px" href="https://fast.com/"><em>First call</em></a><a id="second" style="display:block;width:220px;height:60px" href="https://fast.com/"><em>Second call</em></a></section>');true`,
+  )
+  const pill = d.page.locator('.status-pill')
+  await pointer(d, '#first')
+  await expect(pill).toHaveText('fast.com')
+  const id = await pointer(d, '#second')
+  await expect.poll(() => d.guest('second.matches(":hover")')).toBe(true)
+  await d.guest(`new Promise(done=>{
+    first.replaceWith(Object.assign(document.createElement('div'),{style:'height:60px'}))
+    requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))
+  })`)
+  await hold(d, id, 'Shift', ['shift'])
+  await expect(pill).toHaveText('Open https://fast.com in Peek')
+  await hold(d, id, 'Shift', [], true)
+  await d.guest(`second.removeAttribute('href');true`)
+  await expect(pill).toHaveCount(0)
+})
+
+test('two links with the same destination keep the preview with the link under the pointer', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.body.insertAdjacentHTML('beforeend','<section style="position:fixed;left:100px;top:80px;z-index:100"><div id="first"></div><div id="second"></div></section>')
+    for(const host of [first,second]){
+      host.style.height='60px'
+      const root=host.attachShadow({mode:'open'})
+      root.innerHTML='<a href="https://fast.com/" style="display:block;width:220px;height:60px"><em>Test the connection</em></a>'
+    }
+    true`)
+  const pill = d.page.locator('.status-pill')
+  await pointer(d, '#first')
+  await expect(pill).toHaveText('fast.com')
+  const id = await pointer(d, '#second')
+  await expect.poll(() => d.guest('second.shadowRoot.querySelector("a").matches(":hover")')).toBe(true)
+  await d.guest(`new Promise(done=>{
+    first.shadowRoot.querySelector("a").remove()
+    requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))
+  })`)
+  await hold(d, id, 'Shift', ['shift'])
+  await expect(pill).toHaveText('Open https://fast.com in Peek')
+  await hold(d, id, 'Shift', [], true)
+  await d.guest(`second.remove();true`)
+  await expect(pill).toHaveCount(0)
+})
