@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { createWorkspace, makeFolder, newProfile, newSpace, openTab } from '../../src/shared/workspace'
 import { test, expect, mod, primary } from './browser'
 import { applicationAction } from './nativeMenu'
+import { windowPixel } from './windowCapture'
 
 test('keyboard, Dock and swipe switch the Space under the open search and refresh its results', async ({
   desktop: d,
@@ -593,6 +594,16 @@ test('pin notices follow the actual Space for the shortcut, menu and Command Bar
   await expect(note).toHaveAttribute('role', 'status')
   expect(await d.guest('document.activeElement.value')).toBe('working')
   await expect(p.locator('.pinned .side-row.current')).toContainText('Hotel de Russie')
+  // The host window can still show the Today frame after the DOM has
+  // moved the row. Check for the violet notice over the cream page.
+  await expect
+    .poll(async () => {
+      const box = await note.boundingBox()
+      if (!box || box.width < 100) return 0
+      const [, green, blue] = await windowPixel(d, Math.round(box.x + 23), Math.round(box.y + 7))
+      return blue - green
+    })
+    .toBeGreaterThan(12)
   await d.snap(info.outputPath('sidebar-pin-notice.png'))
   await applicationAction(d, 'pin')
   await expect(note).toHaveText('Un-Pinned Tab from “Personal”')
